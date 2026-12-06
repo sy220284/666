@@ -159,7 +159,7 @@
 
   .planning-mode-switch .is-active {
     border-color: var(--color-accent-primary);
-    background: color-mix(in srgb, var(--color-accent-primary) 10%, white);
+    background: color-mix(in srgb, var(--color-accent-primary) 10%, var(--color-bg-paper));
   }
 
   .brief-rule-grid {
@@ -181,7 +181,7 @@
   .plot-node__child-drop.is-drag-over,
   .plot-node.is-drag-over {
     border-color: var(--color-accent-primary);
-    background: color-mix(in srgb, var(--color-accent-primary) 8%, white);
+    background: color-mix(in srgb, var(--color-accent-primary) 8%, var(--color-bg-paper));
   }
 
   .outline-tree {

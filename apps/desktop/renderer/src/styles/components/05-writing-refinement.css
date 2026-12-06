@@ -156,7 +156,7 @@
     padding: 0;
     background: transparent;
     color: var(--color-text-secondary);
-    font-size: 0.78rem;
+    font-size: var(--type-caption);
   }
 
   .draft-statusbar .draft-state {
@@ -165,7 +165,7 @@
     padding: 0;
     border: 0;
     color: var(--color-text-secondary);
-    font-size: 0.78rem;
+    font-size: var(--type-caption);
     text-align: right;
   }
 

@@ -46,7 +46,7 @@
     justify-content: space-between;
     gap: 12px;
     padding: 10px;
-    border: 1px solid var(--line-color, #d8d5cf);
+    border: 1px solid var(--color-border-subtle);
     border-radius: 10px;
   }
 
@@ -79,7 +79,7 @@
     gap: 12px;
     margin-top: 18px;
     padding: 16px;
-    border: 1px solid var(--border-color, #d8d4cc);
+    border: 1px solid var(--color-border-subtle);
     border-radius: 12px;
   }
   .text-io-section > header {
@@ -111,7 +111,7 @@
     display: grid;
     gap: 8px;
     padding: 12px;
-    border: 1px solid var(--border-color, #d8d4cc);
+    border: 1px solid var(--color-border-subtle);
     border-radius: 10px;
   }
   .text-io-plan-row header {
@@ -133,7 +133,7 @@
     gap: 10px;
     align-items: center;
     padding: 9px 10px;
-    border: 1px solid var(--border-color, #d8d4cc);
+    border: 1px solid var(--color-border-subtle);
     border-radius: 8px;
   }
 
@@ -234,7 +234,7 @@
   .plot-node__actions button {
     min-height: 26px;
     padding: 2px 7px;
-    font-size: 0.78em;
+    font-size: var(--type-caption);
   }
 
   .plot-node__child-drop {
@@ -242,7 +242,7 @@
     border: 1px dashed transparent;
     border-radius: var(--radius-sm);
     color: var(--color-text-muted);
-    font-size: 0.76em;
+    font-size: var(--type-caption);
   }
 
   .plot-node__children {
@@ -425,7 +425,7 @@
   }
 
   .react-foundation-status[data-state='failed'] {
-    background: color-mix(in srgb, var(--color-danger, #b54a46) 9%, #fff);
+    background: color-mix(in srgb, var(--color-danger) 9%, var(--color-bg-paper));
     border-bottom-color: var(--color-danger, #b54a46);
     color: var(--color-danger, #b54a46);
   }
@@ -458,7 +458,7 @@
   .react-brand span {
     overflow: hidden;
     color: var(--color-text-muted);
-    font-size: 0.72rem;
+    font-size: var(--type-caption);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

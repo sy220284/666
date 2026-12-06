@@ -10,10 +10,16 @@
     --color-bg-elevated: #ffffff;
     --color-text-primary: #242321;
     --color-text-secondary: #5f5d59;
-    --color-text-muted: #8b8882;
+    --color-text-muted: #68645e;
     --color-border-subtle: #e6e2dc;
     --color-border-strong: #cfc8be;
     --color-accent-primary: #3f5f7d;
+    --color-on-accent: #fffdfc;
+    --color-warning: #89501e;
+    --type-caption: clamp(12px, calc(12px * var(--ui-scale)), 18px);
+    --type-control: clamp(13px, calc(13px * var(--ui-scale)), 20px);
+    --control-height: clamp(34px, calc(36px * var(--ui-scale)), 54px);
+    --motion-ease: cubic-bezier(0.2, 0, 0.2, 1);
     --color-success: #4e775b;
     --color-danger: #b54a46;
     --ui-scale: 1;
@@ -28,7 +34,7 @@
     --radius-lg: 12px;
     --shadow-popover: 0 18px 50px rgb(36 35 33 / 14%);
     --motion-fast: 120ms;
-    --motion-normal: 160ms;
+    --motion-normal: 180ms;
     font-family:
       Inter,
       ui-sans-serif,
@@ -55,6 +61,9 @@
   }
 
   body {
+    --color-selection: color-mix(in srgb, var(--color-accent-primary) 11%, var(--color-bg-paper));
+    --color-hover: color-mix(in srgb, var(--color-accent-primary) 6%, var(--color-bg-paper));
+    --color-warning-surface: color-mix(in srgb, var(--color-warning) 9%, var(--color-bg-paper));
     min-height: 100vh;
     background: var(--color-bg-canvas);
     font-size: clamp(13px, calc(14px * var(--ui-scale)), 21px);
@@ -73,6 +82,7 @@
   }
 
   button:focus-visible,
+  summary:focus-visible,
   select:focus-visible,
   input:focus-visible,
   textarea:focus-visible,

@@ -201,9 +201,9 @@
   .writing-editor-card {
     min-width: 0;
     min-height: 38rem;
-    border: 1px solid var(--border, rgba(120, 120, 120, 0.28));
+    border: 1px solid var(--color-border-subtle);
     border-radius: 0.9rem;
-    background: var(--surface, rgba(255, 255, 255, 0.04));
+    background: var(--color-bg-paper);
     overflow: hidden;
   }
 
@@ -226,7 +226,7 @@
   .draft-state {
     margin: 0;
     padding: 0.65rem 0.85rem;
-    border-bottom: 1px solid var(--border, rgba(120, 120, 120, 0.22));
+    border-bottom: 1px solid var(--color-border-subtle);
   }
 
   .draft-metrics span,
@@ -262,7 +262,7 @@
 
   .writing-assistance__sections > section {
     padding-top: 0.75rem;
-    border-top: 1px solid var(--border, rgba(120, 120, 120, 0.22));
+    border-top: 1px solid var(--color-border-subtle);
   }
 
   .writing-assistance__sections h3 {
@@ -279,7 +279,7 @@
   .writing-assistance__item {
     padding: 0.65rem;
     border-radius: 0.65rem;
-    background: var(--surface-muted, rgba(120, 120, 120, 0.1));
+    background: var(--color-bg-panel);
   }
 
   .writing-assistance blockquote {
@@ -505,7 +505,7 @@
   }
 
   .generation-provenance dt {
-    font-size: 0.76rem;
+    font-size: var(--type-caption);
     opacity: 0.72;
   }
 

@@ -52,7 +52,7 @@
 
   .react-recent-card em {
     color: var(--color-danger);
-    font-size: 0.78rem;
+    font-size: var(--type-caption);
     font-style: normal;
   }
 
@@ -212,7 +212,7 @@
 
   .longform-memory-list em {
     color: var(--color-success);
-    font-size: 0.78rem;
+    font-size: var(--type-caption);
     font-style: normal;
   }
 
@@ -306,7 +306,7 @@
   }
 
   .react-safety-banner[data-kind='warning'] {
-    border-color: #b27a2d;
+    border-color: var(--color-warning);
   }
 
   .react-task-bar {
@@ -339,7 +339,7 @@
     padding: 8px;
     border-radius: var(--radius-sm);
     background: var(--color-bg-panel);
-    font-size: 0.78rem;
+    font-size: var(--type-caption);
   }
 
   .react-task-bar__item[data-foreground='true'] {
@@ -415,7 +415,7 @@
 
   .eyebrow {
     color: var(--color-accent-primary);
-    font-size: 0.76rem;
+    font-size: var(--type-caption);
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -615,7 +615,7 @@
     background: var(--color-bg-panel);
     color: var(--color-text-secondary);
     font: inherit;
-    font-size: 0.78rem;
+    font-size: var(--type-caption);
   }
 
   .command-palette-backdrop {
@@ -696,7 +696,7 @@
 
   .command-palette__result em {
     flex: none;
-    font-size: 0.78rem;
+    font-size: var(--type-caption);
     font-style: normal;
   }
 

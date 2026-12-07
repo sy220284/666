@@ -94,9 +94,9 @@ test('Phase 3 accessibility scan covers home, modal focus, writing and Theme B v
       await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-b');
       await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', variant);
       await assertAccessibleSurface(page, `theme-b-${variant}-settings`);
-      const transitionDuration = await page.locator('[data-close-settings]').evaluate((element) =>
-        Number.parseFloat(getComputedStyle(element).transitionDuration),
-      );
+      const transitionDuration = await page
+        .locator('[data-close-settings]')
+        .evaluate((element) => Number.parseFloat(getComputedStyle(element).transitionDuration));
       expect(transitionDuration).toBeLessThan(0.001);
 
       await page.locator('[data-close-settings]').click();

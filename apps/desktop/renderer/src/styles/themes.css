@@ -27,10 +27,12 @@
     --color-bg-elevated: #272b2f;
     --color-text-primary: #f1eee8;
     --color-text-secondary: #c4c0b9;
-    --color-text-muted: #918d86;
+    --color-text-muted: #a6a39d;
     --color-border-subtle: #363b40;
     --color-border-strong: #555d64;
     --color-accent-primary: #86a9c8;
+    --color-on-accent: #17191b;
+    --color-warning: #e2b178;
     --color-success: #80ad8b;
     --color-danger: #ec7b74;
   }
@@ -63,7 +65,7 @@
     --color-bg-elevated: #fffdf8;
     --color-text-primary: #29221b;
     --color-text-secondary: #66584a;
-    --color-text-muted: #8b7966;
+    --color-text-muted: #705e4e;
     --color-border-subtle: #ded1bf;
     --color-border-strong: #bca88d;
     --color-accent-primary: #784c33;
@@ -79,10 +81,12 @@
     --color-bg-elevated: #302821;
     --color-text-primary: #f4eadb;
     --color-text-secondary: #ccbaa5;
-    --color-text-muted: #9e8973;
+    --color-text-muted: #b5a18d;
     --color-border-subtle: #453a31;
     --color-border-strong: #6c5a49;
     --color-accent-primary: #d49b72;
+    --color-on-accent: #1e1a17;
+    --color-warning: #e2b178;
     --color-success: #82ad89;
     --color-danger: #ec7a70;
   }
@@ -99,8 +103,7 @@
   .react-dialog,
   input,
   select,
-  textarea,
-  button {
+  textarea {
     color: var(--color-text-primary);
   }
 
@@ -273,7 +276,7 @@
     --color-bg-elevated: #faf7e8;
     --color-text-primary: #29271f;
     --color-text-secondary: #615d4d;
-    --color-text-muted: #7b7561;
+    --color-text-muted: #665f4b;
     --color-border-subtle: #d1ccb4;
     --color-border-strong: #aaa288;
     --color-accent-primary: #6f5941;

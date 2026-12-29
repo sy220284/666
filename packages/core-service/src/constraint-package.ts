@@ -1,3 +1,4 @@
+import { recallEarlierChapters } from './story-recall.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -177,6 +178,7 @@ function loadBaseContext(
   connection: DatabaseSync,
   projectId: string,
   chapterId: string,
+  query: string,
 ): BaseContext {
   const project = connection
     .prepare('SELECT id, name, channel FROM projects WHERE id = ?')
@@ -345,7 +347,13 @@ function loadBaseContext(
   const eligibleChapterIds = chapters
     .slice(0, chapterIndex)
     .map((row) => text(row.id, 'chapter.id'));
-  const recentChapterIds = eligibleChapterIds.slice(-12);
+  const recalled = recallEarlierChapters(
+    connection,
+    projectId,
+    eligibleChapterIds.slice(0, -12),
+    query,
+  );
+  const recentChapterIds = [...eligibleChapterIds.slice(-12), ...recalled];
   const priorFinals = new Set(chapters.slice(0, chapterIndex).map((row) => row.finalVersionId));
   const storyDigests = sqliteResult<Record<string, unknown>[]>(
     connection
@@ -393,17 +401,22 @@ function loadBaseContext(
     arcs,
     validationExceptions,
     draftBlocks,
-    storyDigests: storyDigests.filter((digest) => {
-      const ids: unknown = parseJson(
-        digest.sourceVersionIdsJson,
-        'storyDigest.sourceVersionIdsJson',
-      );
-      return (
-        Array.isArray(ids) &&
-        ids.length > 0 &&
-        ids.every((id) => typeof id === 'string' && priorFinals.has(id))
-      );
-    }),
+    storyDigests: storyDigests
+      .map((digest): Record<string, unknown> => ({
+        ...digest,
+        recalled: recalled.includes(String(digest.scopeId)),
+      }))
+      .filter((digest) => {
+        const ids: unknown = parseJson(
+          digest.sourceVersionIdsJson,
+          'storyDigest.sourceVersionIdsJson',
+        );
+        return (
+          Array.isArray(ids) &&
+          ids.length > 0 &&
+          ids.every((id) => typeof id === 'string' && priorFinals.has(id))
+        );
+      }),
     activeStyleProfile,
   };
 }
@@ -538,7 +551,7 @@ export class ConstraintPackageService {
       );
     }
     const context = this.#workspace.readProject(input.projectId, (connection) =>
-      loadBaseContext(connection, input.projectId, input.chapterId),
+      loadBaseContext(connection, input.projectId, input.chapterId, input.query ?? ''),
     );
     const snapshotChapterId = context.chapter.previousChapterId ?? input.chapterId;
     const snapshotResult = context.chapter.previousChapterId
@@ -827,7 +840,13 @@ export class ConstraintPackageService {
           ),
           summary: text(digest.content, 'storyDigest.content'),
         },
-        relevance: scopeType === 'chapter' ? 0.92 : scopeType === 'volume' ? 0.86 : 0.72,
+        relevance: digest.recalled
+          ? 0.99
+          : scopeType === 'chapter'
+            ? 0.92
+            : scopeType === 'volume'
+              ? 0.86
+              : 0.72,
       });
     }
     if (context.activeStyleProfile) {

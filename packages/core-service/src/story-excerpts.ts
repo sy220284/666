@@ -50,3 +50,21 @@ export function storyExcerpt(paragraphs: readonly string[], limit = 2400): strin
     })
     .join('\n');
 }
+
+// Use bounded query terms only for ranking historical evidence. They never alter prose.
+export function memoryTerms(query: string): string[] {
+  const terms = new Set<string>();
+  const chunks = query.toLowerCase().match(/[\p{Script=Han}]{2,}|[a-z0-9]{3,}/gu) ?? [];
+  for (const word of chunks) {
+    if (/^[a-z0-9]/u.test(word)) terms.add(word);
+    else {
+      const letters = Array.from(word);
+      for (let i = 1; i < letters.length && terms.size < 24; i++) {
+        const term = letters.slice(i - 1, i + 1).join('');
+        if (!/[的了是在和与]/u.test(term)) terms.add(term);
+      }
+    }
+    if (terms.size >= 24) break;
+  }
+  return [...terms];
+}

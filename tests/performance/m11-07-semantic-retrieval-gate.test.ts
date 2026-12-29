@@ -129,8 +129,42 @@ describe('M11-07 semantic retrieval evidence gate', () => {
         item.chapters.map((chapter) => chapter.title),
       );
 
+      let distant = second;
+      for (let i = 0; i < 12; i++) {
+        const updated = await structureService.createChapter(randomUUID(), {
+          projectId: project.projectId,
+          volumeId: volume.id,
+          title: `间隔章${i + 1}`,
+          placement: { kind: 'end' },
+        });
+        distant = updated.volumes[0]!.chapters.at(-1)!;
+      }
+      const recall = (query: string) =>
+        Object.values(
+          memory.build({
+            projectId: project.projectId,
+            chapterId: distant.id,
+            taskType: 'chapter',
+            query,
+            maxSupplementalResults: 0,
+          }).sections,
+        )
+          .flat()
+          .filter((s) => s.sourceType === 'chapter_digest');
+      expect(recall('无关的荒野')).toHaveLength(0);
+      expect(recall('人物履行早先约定').map((s) => s.chapterId)).toEqual([first.id]);
+
       const results = config.scenarios.map((scenario) => {
-        if (scenario.route === 'fts' || scenario.route === 'semantic-only') {
+        if (scenario.route === 'semantic-only') {
+          return {
+            ...scenario,
+            passed: recall(scenario.query).some(
+              (source) =>
+                source.chapterId === first.id && source.content.includes(scenario.expectedNeedle),
+            ),
+          };
+        }
+        if (scenario.route === 'fts') {
           const result = search.search({
             projectId: project.projectId,
             query: scenario.query,
@@ -186,6 +220,9 @@ describe('M11-07 semantic retrieval evidence gate', () => {
 
       expect(criticalCoverage).toBeGreaterThanOrEqual(config.decisionRule.minimumCriticalCoverage);
       expect(ftsRecall).toBeGreaterThanOrEqual(config.decisionRule.minimumFtsRecall);
+      expect(paraphraseMissRate).toBeLessThanOrEqual(
+        config.decisionRule.maximumSemanticOnlyCriticalMissRate,
+      );
       const vectorTables = workspace.readProject(project.projectId, (database) =>
         database
           .prepare(

@@ -5,7 +5,7 @@ import {
   JournalDeterministicSummarySchema,
   JournalEntrySchema,
 } from '@worldforge/contracts';
-import { journalSummaryPrompt } from '@worldforge/prompts';
+import { journalSummaryPrompt } from '../../packages/prompts/src/index.js';
 
 const PROJECT_ID = '00000000-0000-4000-8000-000000000001';
 const ENTRY_ID = '00000000-0000-4000-8000-000000000002';

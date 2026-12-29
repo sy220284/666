@@ -123,3 +123,11 @@ Integration Branch Synchronization负责Ref同步；Branch Inventory/Hygiene负�
 - CI验证已提交的PR Head，正式源码、任务状态与Evidence不得由CI临时写回分支。
 - 只有Controlled Merge可以正常写main；Integration Branch Synchronization只能更新`work/governance`集成Ref。
 - 新增永久能力必须同步自动化库存、CI策略、当前权威文档和测试。
+
+## PR Policy 触发迁移
+
+Quality 的 PR 运行进入 `in_progress` 时，主线上的 PR Policy 通过 `workflow_run` 独立启动。仅接受本仓库的 `work` 和 `governance`，校验 Quality 路径、事件、唯一开放 PR、主线与候选提交。运行过程中任一提交变化均需重新验证。
+
+校验作业使用只读权限，从触发时的主线提交加载脚本和锁定依赖。发布作业在独立运行器中仅检出可信主线，重新查询 PR 并核对编号和提交，再向确切的候选提交发布 `pr-policy`。发布作业不接收候选代码或构建产物。四项门禁和受控合并流程保持不变。
+
+迁移时旧主线仍要求 `pull_request_target`。过渡版只为指向主线的重新打开事件保留该入口。第一次治理合并仍需管理员允许旧主线运行可信校验。主线验证成功后，通过下一次治理变更移除兼容入口。已有产品 PR 必须同步经过验证的主线并在新提交重新执行全部检查。

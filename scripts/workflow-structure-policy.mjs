@@ -133,11 +133,49 @@ export function validateWorkflowStructure(file, source) {
   }
 
   if (file === 'pr-policy.yml') {
-    const types = workflow.on?.pull_request_target?.types ?? [];
-    if (Array.isArray(types) && types.includes('closed')) {
+    const run = workflow.on.workflow_run;
+    const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+    if (
+      !same(run?.workflows, ['Quality']) ||
+      !same(run?.types, ['in_progress']) ||
+      !same(run?.branches, ['work', 'governance']) ||
+      Object.keys(workflow.on).some(
+        (name) => !['workflow_run', 'pull_request_target'].includes(name),
+      )
+    ) {
+      errors.push('pr-policy.yml: require Quality integration runs only');
+    }
+    const recovery = workflow.on.pull_request_target;
+    if (recovery && (!same(recovery.branches, ['main']) || !same(recovery.types, ['reopened']))) {
+      errors.push('pr-policy.yml: legacy recovery may only handle reopened main PRs');
+    }
+    const { validate, publish } = workflow.jobs;
+    const checkoutRefs = (job) =>
+      (job?.steps ?? [])
+        .filter((step) => step.uses?.startsWith('actions/checkout@'))
+        .map((step) => step.with?.ref);
+    if (
+      !same(workflow.permissions, {}) ||
+      !same(Object.keys(workflow.jobs).sort(), ['publish', 'validate']) ||
+      !same(validate?.permissions, { contents: 'read', 'pull-requests': 'read' }) ||
+      !same(checkoutRefs(validate), ['${{ github.sha }}', '${{ steps.bind.outputs.sha }}'])
+    ) {
       errors.push(
-        'pr-policy.yml: merged/closed events must not rewrite the pre-merge pr-policy status',
+        'pr-policy.yml: validation requires read-only access and pinned trusted and candidate trees',
       );
+    }
+    if (
+      publish?.needs !== 'validate' ||
+      !same(publish?.permissions, {
+        contents: 'read',
+        'pull-requests': 'read',
+        statuses: 'write',
+      }) ||
+      !same(checkoutRefs(publish), ['${{ github.sha }}']) ||
+      publish?.steps?.length !== 2 ||
+      !publish?.steps?.[1]?.run?.includes('await verifyPublication();')
+    ) {
+      errors.push('pr-policy.yml: status publication must recheck the binding on a trusted runner');
     }
   }
 

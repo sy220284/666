@@ -178,7 +178,11 @@ async function main() {
 
   const prPolicy = workflows.get('pr-policy.yml');
   requireText(errors, 'pr-policy.yml', prPolicy, [
-    'pull_request_target:',
+    'workflow_run:',
+    'workflows: [Quality]',
+    'types: [in_progress]',
+    'single-work-policy.mjs bind',
+    'await verifyPublication();',
     'path: trusted',
     'path: candidate',
     'pnpm install --frozen-lockfile --ignore-scripts',

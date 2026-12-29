@@ -8,7 +8,7 @@ import {
   nextPagePath,
   requiredCheckState,
 } from '../../scripts/automerge.mjs';
-import { validatePullRequestShape } from './single-work-policy.mjs';
+import { bindOpenPull, candidateFromEvent, validatePullRequestShape } from './single-work-policy.mjs';
 
 const job = (name, conclusion = 'success', steps = []) => ({
   name,
@@ -64,4 +64,38 @@ assert.equal(
 );
 assert.deepEqual(validatePullRequestShape({ head: 'work', base: 'main' }), []);
 assert.ok(validatePullRequestShape({ head: 'work/task', base: 'main' }).length > 0);
+
+const repo = { full_name: 'owner/book' };
+const base = { ref: 'main', repo, sha: 'a'.repeat(40) };
+for (const ref of ['work', 'governance']) {
+  const head = { ref, repo, sha: 'b'.repeat(40) };
+  const pull = { number: 12, state: 'open', head, base };
+  const run = {
+    name: 'Quality',
+    path: '.github/workflows/quality.yml',
+    event: 'pull_request',
+    head_branch: ref,
+    head_sha: head.sha,
+    head_repository: repo,
+  };
+  const resolve = (changes) =>
+    candidateFromEvent({ action: 'in_progress', workflow_run: { ...run, ...changes } }, repo.full_name);
+  const bind = (pulls) => bindOpenPull(resolve({}), pulls, repo.full_name, base.sha);
+  assert.deepEqual(bind([pull]), { number: 12, sha: head.sha });
+  for (const changes of [
+    { event: 'push' },
+    { path: '.github/workflows/fake.yml' },
+    { head_branch: 'main' },
+    { head_sha: 'bad' },
+    { head_repository: { full_name: 'other/book' } },
+  ]) assert.throws(() => resolve(changes));
+  for (const pulls of [
+    [],
+    [pull, pull],
+    [{ ...pull, state: 'closed' }],
+    [{ ...pull, head: { ...head, sha: 'c'.repeat(40) } }],
+    [{ ...pull, base: { ...base, sha: 'c'.repeat(40) } }],
+    [{ ...pull, head: { ...head, repo: null } }],
+  ]) assert.throws(() => bind(pulls));
+}
 console.log('PR policy self-test passed.');

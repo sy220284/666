@@ -9,7 +9,10 @@ import {
   type SearchResultItem,
 } from '@worldforge/contracts';
 
-import { applyConstraintAuthorityPolicy } from './constraint-package-authority.js';
+import {
+  applyConstraintAuthorityPolicy,
+  type ConstraintInput,
+} from './constraint-package-authority.js';
 import {
   ConstraintPackageService as BaseConstraintPackageService,
   type ConstraintPackageServiceOptions,
@@ -93,7 +96,7 @@ export class HardenedConstraintPackageService extends BaseConstraintPackageServi
   override build(raw: ConstraintPackageBuildInput): ConstraintPackage {
     const input = ConstraintPackageBuildInputSchema.parse(raw);
     if (!this.#contextualSearch) {
-      return applyConstraintAuthorityPolicy(this.#workspace, input, super.build(input));
+      return super.build(input);
     }
 
     const chapterIds = this.#workspace.readProject(input.projectId, (connection) =>
@@ -111,10 +114,10 @@ export class HardenedConstraintPackageService extends BaseConstraintPackageServi
     );
     const chapterIndex = chapterIds.indexOf(input.chapterId);
     if (chapterIndex < 0) {
-      return applyConstraintAuthorityPolicy(this.#workspace, input, super.build(input));
+      return super.build(input);
     }
 
-    const packageValue = this.#contextualSearch.runWithContext(
+    return this.#contextualSearch.runWithContext(
       {
         projectId: input.projectId,
         currentChapterId: input.chapterId,
@@ -122,6 +125,12 @@ export class HardenedConstraintPackageService extends BaseConstraintPackageServi
       },
       () => super.build(input),
     );
-    return applyConstraintAuthorityPolicy(this.#workspace, input, packageValue);
+  }
+
+  protected override finalize(
+    input: ConstraintPackageBuildInput,
+    value: ConstraintInput,
+  ): ConstraintPackage {
+    return applyConstraintAuthorityPolicy(this.#workspace, input, value);
   }
 }

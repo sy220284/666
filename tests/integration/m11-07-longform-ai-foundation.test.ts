@@ -161,6 +161,17 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
         versionId: secondVersion.versionId,
       });
 
+      const earlier = harness.constraints.build({
+        projectId: project.projectId,
+        chapterId: firstChapter.id,
+        taskType: 'chapter',
+        maxSupplementalResults: 0,
+      });
+      expect(
+        Object.values(earlier.sections)
+          .flat()
+          .filter((item) => item.sourceType.endsWith('_digest')),
+      ).toEqual([]);
       const digestList = harness.longform.listDigests({ projectId: project.projectId });
       expect(digestList.digests).toHaveLength(5);
       expect(digestList.digests.filter((digest) => digest.scopeType === 'chapter')).toHaveLength(2);
@@ -430,8 +441,8 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
       });
       const sources = Object.values(constraints.sections).flat();
       expect(sources.some((source) => source.sourceType === 'chapter_digest')).toBe(true);
-      expect(sources.some((source) => source.sourceType === 'volume_digest')).toBe(true);
-      expect(sources.some((source) => source.sourceType === 'project_digest')).toBe(true);
+      expect(sources.some((source) => source.sourceType === 'volume_digest')).toBe(false);
+      expect(sources.some((source) => source.sourceType === 'project_digest')).toBe(false);
       expect(sources.some((source) => source.sourceType === 'style_profile')).toBe(true);
 
       const replacementVersion = await createVersion(
@@ -503,6 +514,7 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
         versionId: version.versionId,
       });
       expect(finalized.finalized).toBe(true);
+      expect(finalized.digestUpdateFailed).toBe(true);
       expect(errors).toHaveLength(1);
       expect(
         harness.structure.list(project.projectId).volumes[0]!.chapters[0]!.finalVersionId,

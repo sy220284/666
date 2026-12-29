@@ -1,3 +1,4 @@
+import { storyExcerpt } from './story-excerpts.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -158,14 +159,6 @@ function digestSelect(where: string): string {
 
 function normalizeParagraph(value: string): string {
   return value.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replace(/\s+/gu, ' ').trim();
-}
-
-function boundedExcerpt(paragraphs: readonly string[], limit = 2_400): string {
-  const eligible = paragraphs.map(normalizeParagraph).filter(Boolean);
-  if (eligible.length === 0) return '';
-  const selected = [...eligible.slice(0, 3), ...eligible.slice(-2)];
-  const unique = [...new Set(selected)];
-  return unique.join('\n').slice(0, limit).trim();
 }
 
 function styleMetrics(paragraphs: readonly { text: string; blockType: string }[]) {
@@ -581,12 +574,12 @@ export class LongformAiService {
       return null;
     }
     const blocks = versionBlocks(database, row.finalVersionId);
-    const excerpt = boundedExcerpt(blocks.map((block) => block.text));
+    const excerpt = storyExcerpt(blocks.map((block) => block.text));
     const content = [
       `章节：${row.chapterTitle}`,
       `所属卷：${row.volumeTitle}`,
       `定稿字数：${Number(row.wordCount ?? 0)}`,
-      excerpt ? `关键内容：\n${excerpt}` : '关键内容：本章定稿为空。',
+      excerpt ? `原文摘录：\n${excerpt}` : '关键内容：本章定稿为空。',
     ].join('\n');
     const digest = this.#upsertDigest(database, {
       projectId,

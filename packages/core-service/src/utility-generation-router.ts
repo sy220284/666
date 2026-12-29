@@ -1,3 +1,4 @@
+import { outputLimit, retrievalHint } from './generation-limits.js';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -167,7 +168,7 @@ function request(
     model,
     systemPrompt: bundle.system,
     messages: bundle.messages,
-    maxOutputTokens: Math.min(1_000_000, Math.max(512, maxOutputTokens)),
+    maxOutputTokens: outputLimit(maxOutputTokens),
     ...(bundle.structuredOutput ? { structuredOutput: bundle.structuredOutput } : {}),
     metadata: bundle.metadata,
   });
@@ -235,7 +236,7 @@ async function skeletonWorkflow({ services, requestId, operation }: GenerationWo
     projectId: input.projectId,
     chapterId,
     taskType: 'skeleton',
-    query: intent.chapterGoal,
+    query: retrievalHint(intent.chapterGoal),
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
@@ -342,10 +343,11 @@ async function chapterWorkflow({ services, requestId, operation }: GenerationWor
     projectId: input.projectId,
     chapterId,
     taskType: 'chapter',
-    query:
+    query: retrievalHint(
       resolved.source.sourceType === 'direct_chapter_goal'
         ? resolved.source.chapterGoal
-        : JSON.stringify(resolved.source),
+        : resolved.source.beats.map((beat) => beat.event).join('；'),
+    ),
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
@@ -468,7 +470,7 @@ async function rewriteWorkflow({ services, requestId, operation }: GenerationWor
     projectId: input.projectId,
     chapterId,
     taskType: 'rewrite',
-    query: intent.instruction,
+    query: retrievalHint(intent.instruction),
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
@@ -534,7 +536,7 @@ async function mergeWorkflow({ services, requestId, operation }: GenerationWorkf
     projectId: input.projectId,
     chapterId,
     taskType: 'merge',
-    query: intent.instruction ?? '融合作者选定的来源单元',
+    query: retrievalHint(intent.instruction ?? '融合作者选定的来源单元'),
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,

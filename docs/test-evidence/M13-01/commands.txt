@@ -51,3 +51,9 @@ for p in packages/domain packages/contracts packages/prompts packages/editor-cor
 vitest run tests/unit/ar08-contracts-public-surface.test.ts tests/unit/candidate-semantic-review-ui.test.ts tests/unit/m10-12-renderer-generation-epoch.test.ts tests/unit/semantic-evidence-policy.test.ts tests/unit/skeleton-branch-comparison.test.ts tests/integration/candidate-review-authority.test.ts tests/integration/m13-candidate-repair.test.ts tests/integration/m13-creative-closed-loop.test.ts tests/integration/m13-skeleton-branch-comparison.test.ts tests/migration/candidate-semantic-review-migration.test.ts tests/performance/m13-01-creative-quality-eval.test.ts --maxWorkers=2 --reporter=dot
 # 11 files passed; 34 passed, 1 skipped (explicit real model eval disabled).
 # 正在运行新提交完整集成与迁移；不在本次阶段证据宣称终态。
+
+# 恢复复验：项目身份迁移/真实复审、恢复服务及故障恢复相关测试，22/22。
+vitest run tests/integration/recovery-identity-remap.test.ts
+vitest run tests/integration/recovery-service.test.ts --no-file-parallelism
+prettier --check packages/core-service/src/recovery/backup-restore.ts packages/core-service/src/recovery/project-clone-policy.ts tests/integration/recovery-identity-remap.test.ts
+eslint packages/core-service/src/recovery/backup-restore.ts packages/core-service/src/recovery/project-clone-policy.ts tests/integration/recovery-identity-remap.test.ts

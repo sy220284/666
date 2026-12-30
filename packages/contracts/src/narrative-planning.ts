@@ -121,12 +121,27 @@ export const CharacterArcSchema = z.strictObject({
 });
 
 export const NarrativePlanningCatalogSchema = z.strictObject({
+  sceneMatches: z
+    .strictObject({
+      items: z
+        .array(
+          z.strictObject({
+            chapterId: z.uuid(),
+            sceneId: z.uuid(),
+            title: z.string().min(1).max(240),
+          }),
+        )
+        .max(500),
+      truncated: z.boolean(),
+    })
+    .optional(),
   projectId: ProjectIdSchema,
   foreshadowings: z.array(ForeshadowingSchema),
   characterArcs: z.array(CharacterArcSchema),
 });
 
 export const NarrativePlanningListInputSchema = z.strictObject({
+  sceneFilter: z.strictObject({ kind: z.enum(['entity', 'plot']), id: z.uuid() }).optional(),
   projectId: ProjectIdSchema,
   query: z.string().trim().max(240).default(''),
   includeResolved: z.boolean().default(true),

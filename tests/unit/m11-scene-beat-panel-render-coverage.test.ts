@@ -1,3 +1,5 @@
+import { StoryMap } from '../../apps/desktop/renderer/src/features/planning/story-map.js';
+import type { ProjectStructure, NarrativePlanningCatalog } from '@worldforge/contracts';
 import { createRequire } from 'node:module';
 
 import { describe, expect, it } from 'vitest';
@@ -66,4 +68,38 @@ it('uses the same before/after placement for dragging and keyboard moves', () =>
   expect(scenePlacement(ids, 'a', 'a')).toBeNull();
   expect(scenePlacement(ids, 'removed', 'a')).toBeNull();
   expect(scenePlacement(ids, 'a', 'other-chapter')).toBeNull();
+});
+
+it('keeps same-title scenes distinct and links only the selected chapter', () => {
+  const html = renderToStaticMarkup(
+    createElement(StoryMap, {
+      structure: contractInput<ProjectStructure>({
+        volumes: [
+          {
+            id: 'v',
+            title: '卷一',
+            chapters: [
+              { id: chapterId, title: '入夜' },
+              { id: 'other', title: '不关联章节' },
+            ],
+          },
+        ],
+      }),
+      catalog: contractInput<NarrativePlanningCatalog>({
+        foreshadowings: [],
+        characterArcs: [],
+        sceneMatches: {
+          items: ['one', 'two'].map((sceneId) => ({ chapterId, sceneId, title: '重逢' })),
+          truncated: true,
+        },
+      }),
+      entities: [],
+      selected: chapterId,
+      select: () => undefined,
+    }),
+  );
+  expect(html).toContain('#story-scene-one');
+  expect(html).toContain('#story-scene-two');
+  expect(html).toContain('前 500 个场景');
+  expect(html).not.toContain('不关联章节');
 });

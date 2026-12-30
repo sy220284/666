@@ -52,6 +52,29 @@ describe('M11-04 故事知识有界投影', () => {
         placement: { kind: 'end' },
       });
 
+      const listScope = {
+        projectId: seeded.project.projectId,
+        query: '',
+        includeResolved: true,
+        referenceChapterId: null,
+      };
+      expect(harness.narrative.list(listScope).sceneMatches).toBeUndefined();
+      for (const sceneFilter of [
+        { kind: 'entity' as const, id: seeded.character.id },
+        { kind: 'plot' as const, id: goalNode.id },
+      ]) {
+        const result = harness.narrative.list({ ...listScope, sceneFilter });
+        expect(result.sceneMatches).toMatchObject({
+          truncated: false,
+          items: [{ chapterId: seeded.chapter2.id, title: '河边试探' }],
+        });
+        expect(
+          harness.narrative.list({
+            ...listScope,
+            sceneFilter: { ...sceneFilter, id: randomUUID() },
+          }).sceneMatches?.items,
+        ).toEqual([]);
+      }
       await harness.continuity.setEntityState(randomUUID(), {
         projectId: seeded.project.projectId,
         authority: 'author',

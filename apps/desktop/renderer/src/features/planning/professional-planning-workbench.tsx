@@ -41,22 +41,37 @@ export function PlanningWorkbench({
     () => bridge.canon.list({ projectId, includeArchived: false }, { mode: 'replace' }),
     [bridge, projectId],
   );
+  const [sceneFilter, setSceneFilter] = useState('');
+  const [mapOpen, setMapOpen] = useState(false);
+  const scope = mapOpen ? sceneFilter : '';
   const loadNarrative = useCallback(
     () =>
       bridge.narrativePlanning.list(
-        { projectId, query: '', includeResolved: true, referenceChapterId: selectedChapterId },
+        {
+          projectId,
+          query: '',
+          includeResolved: true,
+          ...(scope
+            ? {
+                sceneFilter: {
+                  kind: scope.startsWith('plot:') ? ('plot' as const) : ('entity' as const),
+                  id: scope.slice(scope.indexOf(':') + 1),
+                },
+              }
+            : {}),
+          referenceChapterId: selectedChapterId,
+        },
         { mode: 'replace' },
       ),
-    [bridge, projectId, selectedChapterId],
+    [bridge, projectId, selectedChapterId, scope],
   );
   const brief = useBridgeQuery(`brief:${projectId}`, loadBrief);
   const outline = useBridgeQuery(`outline:${projectId}`, loadOutline);
   const entities = useBridgeQuery(`planning-entities:${projectId}`, loadEntities);
   const narrative = useBridgeQuery(
-    `planning-narrative:${projectId}:${selectedChapterId ?? 'all'}`,
+    `planning-narrative:${projectId}:${selectedChapterId ?? 'all'}:${scope}`,
     loadNarrative,
   );
-  const [mapOpen, setMapOpen] = useState(false);
   const [briefSkipped, setBriefSkipped] = useState(false);
   const [plotEditor, setPlotEditor] = useState<{ node?: PlotNode; parentId: string | null } | null>(
     null,
@@ -93,10 +108,38 @@ export function PlanningWorkbench({
           renderOverview={(structure, select) => (
             <details open={mapOpen} onToggle={(event) => setMapOpen(event.currentTarget.open)}>
               <summary>故事地图 · 伏笔与人物弧光</summary>
+              {mapOpen && (
+                <label>
+                  按场景关联筛选
+                  <select
+                    value={sceneFilter}
+                    onChange={(e) => setSceneFilter(e.currentTarget.value)}
+                  >
+                    <option value="">全部卷章</option>
+                    <optgroup label="人物与地点">
+                      {entities.data?.entities
+                        .filter((e) => e.entityType === 'character' || e.entityType === 'location')
+                        .map((e) => (
+                          <option key={e.id} value={'entity:' + e.id}>
+                            {e.entityType === 'character' ? '人物' : '地点'} · {e.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                    <optgroup label="大纲节点">
+                      {outline.data?.nodes.map((n) => (
+                        <option key={n.id} value={'plot:' + n.id}>
+                          {n.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
+              )}
               {mapOpen &&
                 (narrative.data ? (
                   <StoryMap
                     structure={structure}
+                    entities={entities.data?.entities ?? []}
                     catalog={narrative.data}
                     selected={selectedChapterId}
                     select={select}
@@ -176,6 +219,7 @@ export function PlanningWorkbench({
           {selectedChapterId ? (
             <SceneBeatPanel
               bridge={bridge}
+              onChanged={scope ? narrative.refresh : undefined}
               chapterId={selectedChapterId}
               entities={entities.data?.entities ?? []}
               plotNodes={outline.data?.nodes ?? []}

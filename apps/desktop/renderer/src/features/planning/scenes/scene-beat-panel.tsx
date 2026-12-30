@@ -26,7 +26,9 @@ export function SceneBeatPanel({
   projectId,
   readOnly,
   onStatus,
+  onChanged,
 }: {
+  readonly onChanged?: (() => Promise<void>) | undefined;
   readonly bridge: RendererBridgeAdapter;
   readonly chapterId: string;
   readonly entities: readonly Entity[];
@@ -49,7 +51,10 @@ export function SceneBeatPanel({
     readonly beat: SceneBeat | null;
     readonly logicalBlockIds: readonly string[];
   } | null>(null);
-  const command = useBridgeCommand(resource.refresh);
+  const refresh = async () => {
+    await Promise.all([resource.refresh(), onChanged?.()]);
+  };
+  const command = useBridgeCommand(refresh);
   const previewCommand = useBridgeCommand();
   const { pickMultipleBlocks, picker } = useDraftBlockPicker();
   const names = new Map(entities.map((item) => [item.id, item.name]));
@@ -212,6 +217,8 @@ export function SceneBeatPanel({
         {resource.data?.beats.length === 0 ? <p>当前章节尚无场景。</p> : null}
         {resource.data?.beats.map((beat, index) => (
           <article
+            id={'story-scene-' + beat.id}
+            tabIndex={-1}
             className="scene-beat-card"
             key={beat.id}
             draggable={!blocked}
@@ -328,7 +335,7 @@ export function SceneBeatPanel({
           onClose={() => setEditor(null)}
           onSaved={async () => {
             setEditor(null);
-            await resource.refresh();
+            await refresh();
             onStatus('场景已保存；正文未发生变化。');
           }}
         />

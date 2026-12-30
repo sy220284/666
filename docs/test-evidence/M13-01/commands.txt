@@ -45,3 +45,9 @@ vitest run tests/performance/m11-07-semantic-retrieval-gate.test.ts tests/perfor
 # 3/3
 # 官方 pnpm 离线再安装尝试：缺少 package mirror metadata；无替换锁文件，无在线补包。
 # 真实 Electron 可执行文件缺失，完整平台验证由 PR 工作流执行。
+
+# 第二阶段本地验证
+for p in packages/domain packages/contracts packages/prompts packages/editor-core packages/core-service packages/testkit apps/desktop/main apps/desktop/preload apps/desktop/renderer; do tsc -p "$p/tsconfig.json"; done
+vitest run tests/unit/ar08-contracts-public-surface.test.ts tests/unit/candidate-semantic-review-ui.test.ts tests/unit/m10-12-renderer-generation-epoch.test.ts tests/unit/semantic-evidence-policy.test.ts tests/unit/skeleton-branch-comparison.test.ts tests/integration/candidate-review-authority.test.ts tests/integration/m13-candidate-repair.test.ts tests/integration/m13-creative-closed-loop.test.ts tests/integration/m13-skeleton-branch-comparison.test.ts tests/migration/candidate-semantic-review-migration.test.ts tests/performance/m13-01-creative-quality-eval.test.ts --maxWorkers=2 --reporter=dot
+# 11 files passed; 34 passed, 1 skipped (explicit real model eval disabled).
+# 正在运行新提交完整集成与迁移；不在本次阶段证据宣称终态。

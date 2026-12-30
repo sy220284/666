@@ -1,23 +1,23 @@
 {
   "schemaVersion": 2,
   "taskId": "M13-01",
-  "implementationCommit": "cd4948599affd6269c9a8641fe06807d0122dad0",
-  "generatedAt": "2026-12-30T03:40:32Z",
+  "implementationCommit": "75b3b53765f451fea6cb050b1f311c4e50bab14b",
+  "generatedAt": "2026-12-30T04:16:22Z",
   "files": [
     {
       "path": "commands.txt",
-      "bytes": 2648,
-      "sha256": "45ef7b1479622d4a08cfc296ea6788b632f4f16f04ef551e27af7cfd3dd50976"
+      "bytes": 3661,
+      "sha256": "5ed2576109aaecf750eecca6e8dbc238e0b0bb571d9aa20e358d25671cba92f9"
     },
     {
       "path": "known-risks.md",
-      "bytes": 1340,
-      "sha256": "c26fcb690af7edfed625f5612d1063fb016d82d81f97dd77407e27af0e9d347b"
+      "bytes": 1416,
+      "sha256": "6e33dbdfd0e27a043f2818cc5ea0632176e781772de2ffb1b48b443174f57618"
     },
     {
       "path": "summary.md",
-      "bytes": 1653,
-      "sha256": "2e0f41cdfb9b93fc61f26a52b7f36f40a9252dbef8daf698f9fa3fff0bde79dd"
+      "bytes": 2659,
+      "sha256": "94d1e2cfb475a3a2cbe0d0e0fde60d0058138320161466ac77f7568c72d103f2"
     }
   ]
 }

@@ -42,7 +42,7 @@ export function validateActiveDocumentation(documents) {
     'Windows Authenticode',
     'macOS Developer ID',
   ]);
-  requireMarkers(errors, 'README', documents.readme ?? '', ['MIT-NC', 'MIT No Claude']);
+  requireMarkers(errors, 'README', documents.readme ?? '', ['MIT License']);
 
   if (
     (documents.execution ?? '').includes('ACTIVE_TASK.json') &&

@@ -136,8 +136,32 @@ describe('M1-09 TXT and Markdown import/export', () => {
         format: 'txt' as const,
         fileName: '定稿',
       };
-      const exported = await value.service.exportVersions(input, value.exportDirectory);
-      expect(await readFile(exported.filePath, 'utf8')).toContain('沈砚走进南城。');
+      for (const format of ['txt', 'markdown', 'docx', 'epub'] as const) {
+        const exported = await value.service.exportVersions(
+          { ...input, format },
+          value.exportDirectory,
+        );
+        expect(exported.versionIds).toEqual([versionId]);
+        const bytes = await readFile(exported.filePath);
+        let text: string;
+        if (format === 'epub') {
+          const files = unzipSync(bytes);
+          expect(Object.keys(files).filter((name) => name.startsWith('chapter-'))).toEqual([
+            'chapter-1.xhtml',
+          ]);
+          expect(strFromU8(files['nav.xhtml']!)).not.toContain('第二章');
+          text = strFromU8(files['chapter-1.xhtml']!);
+        } else if (format === 'docx') {
+          text = strFromU8(unzipSync(bytes)['word/document.xml']!);
+        } else {
+          text = bytes.toString('utf8');
+        }
+        expect(text).toContain('第一章');
+        expect(text).toContain('沈砚走进南城。');
+        expect(text).not.toContain('顾舟走进南城。');
+        expect(text).not.toContain('顾舟拆开了信。');
+        expect(text).not.toMatch(/第[二三四]章/u);
+      }
       await value.versions.restore(randomUUID(), {
         projectId,
         chapterId,

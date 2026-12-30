@@ -20,6 +20,12 @@ describe('M4-04 full-project search, safe replacement and rhythm metrics', () =>
     const harness = await createContinuityHarness();
     try {
       const seeded = await seedContinuity(harness);
+      await harness.canon.update(randomUUID(), {
+        projectId: seeded.project.projectId,
+        entityId: seeded.character.id,
+        authority: 'author',
+        patch: { aliases: ['旧名'] },
+      });
       const firstBlock = seeded.draft.blocks[0]!;
       let draft = await harness.drafts.applyPatch(randomUUID(), {
         projectId: seeded.project.projectId,
@@ -110,6 +116,14 @@ describe('M4-04 full-project search, safe replacement and rhythm metrics', () =>
         skippedLockedCount: 1,
       });
       expect(applied.checkpoint.operation).toBe('replace');
+      const catalog = harness.canon.list({
+        projectId: seeded.project.projectId,
+        includeArchived: false,
+      });
+      expect(catalog.entities.find((entity) => entity.id === seeded.character.id)).toMatchObject({
+        name: seeded.character.name,
+        aliases: ['旧名'],
+      });
       const updated = await harness.drafts.open(randomUUID(), {
         projectId: seeded.project.projectId,
         chapterId: seeded.chapter1.id,

@@ -57,3 +57,9 @@ vitest run tests/integration/recovery-identity-remap.test.ts
 vitest run tests/integration/recovery-service.test.ts --no-file-parallelism
 prettier --check packages/core-service/src/recovery/backup-restore.ts packages/core-service/src/recovery/project-clone-policy.ts tests/integration/recovery-identity-remap.test.ts
 eslint packages/core-service/src/recovery/backup-restore.ts packages/core-service/src/recovery/project-clone-policy.ts tests/integration/recovery-identity-remap.test.ts
+
+# 权威安全锁：GitHub Actions Toolchain Snapshot Maintenance run 52682433861 artifact 18212770801；候选 e1656b8e35f04464064ba978dab30df6014e9dd0。
+sha256sum -c SHA256SUMS.txt
+# 5/5；ZIP digest、12 manifests、base/source tree、候选lock及两个真实审计报告校验。
+# 工作流实际 pnpm lock-only resolve / canonical Prettier / 独立 offline frozen install / pnpm audit high、full均通过。
+# 无本地联网解析或安装；新锁新工具链由正式CI输出。

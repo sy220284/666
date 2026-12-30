@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { ImportPlan, ImportPlanBlock } from '@worldforge/contracts';
+import type { DraftBlock, ImportPlan, ImportPlanBlock } from '@worldforge/contracts';
 
 import type { DatabaseClock } from '../database/index.js';
 import { stableJson } from '../stable-json.js';
@@ -70,7 +70,7 @@ export interface ImportedVersionBlock {
   readonly orderKey: string;
   readonly blockType: ImportPlanBlock['blockType'];
   readonly text: string;
-  readonly attributes: Record<string, never>;
+  readonly attributes: DraftBlock['attributes'];
   readonly source: 'imported';
   readonly locked: false;
   readonly contentHash: string;
@@ -81,18 +81,6 @@ export function sha256(value: Uint8Array | string): string {
 
 export function stable(value: unknown): string {
   return stableJson(value);
-}
-
-export function blockHash(block: ImportPlanBlock): string {
-  return sha256(
-    stable({
-      blockType: block.blockType,
-      text: block.text.replaceAll('\r\n', '\n').replaceAll('\r', '\n'),
-      attributes: {},
-      source: 'imported',
-      locked: false,
-    }),
-  );
 }
 
 export function versionHash(blocks: readonly ImportedVersionBlock[]): string {

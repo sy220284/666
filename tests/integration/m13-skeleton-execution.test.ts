@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { ConstraintPackageSchema, type SkeletonCandidateOutput } from '@worldforge/contracts';
-import { chapterPrompt, getPromptDefinition } from '@worldforge/prompts';
+import { chapterPrompt, getPromptDefinition } from '../../packages/prompts/src/registry.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { GenerationRunService } from '../../packages/core-service/src/generation-run.js';

@@ -18,6 +18,7 @@ export interface HistoricalEvidence {
   readonly blockId: string;
   readonly excerpt: string;
   readonly relevance: number;
+  readonly authorBound?: boolean;
 }
 
 interface StoryMemoryRecall {
@@ -148,6 +149,7 @@ function rankTerms(weights: ReadonlyMap<string, number>): RecallTerm[] {
 }
 
 interface ChapterDependency {
+  readonly blockId: string | null;
   readonly chapterId: string;
   readonly description: string;
 }
@@ -172,17 +174,23 @@ function chapterDependencies(
        JOIN active_foreshadowings root ON root.id = relation.source_foreshadowing_id
        WHERE relation.project_id = ? AND relation.relation_kind IN ('depends_on', 'reinforces')
      )
-     SELECT link.chapter_id AS id, item.title || ' ' || item.description AS description FROM foreshadowing_chapters link
+     SELECT link.chapter_id AS id, item.title || ' ' || item.description AS description,
+            link.evidence_block_id AS blockId FROM foreshadowing_chapters link
      JOIN related_foreshadowings related ON related.id = link.foreshadowing_id
      JOIN foreshadowings item ON item.id = related.id AND item.project_id = link.project_id AND item.status <> 'cancelled'
      WHERE link.project_id = ? AND link.role IN ('plant', 'reinforce', 'partial_reveal', 'reveal')
+       AND (link.evidence_version_id IS NULL OR EXISTS (
+         SELECT 1 FROM chapters ch JOIN versions v ON v.id=ch.final_version_id AND v.chapter_id=ch.id
+         JOIN version_blocks b ON b.version_id=v.id
+         WHERE ch.id=link.chapter_id AND ch.deleted_at IS NULL AND v.id=link.evidence_version_id
+           AND b.logical_block_id=link.evidence_block_id AND b.content_hash=link.evidence_hash))
      UNION
-     SELECT prerequisite.chapter_id AS id, prerequisite.title || ' ' || prerequisite.description AS description FROM timeline_event_dependencies dependency
+     SELECT prerequisite.chapter_id AS id, prerequisite.title || ' ' || prerequisite.description AS description, NULL AS blockId FROM timeline_event_dependencies dependency
      JOIN timeline_events current_event ON current_event.id = dependency.event_id AND current_event.project_id = dependency.project_id
      JOIN timeline_events prerequisite ON prerequisite.id = dependency.dependency_event_id AND prerequisite.project_id = dependency.project_id
      WHERE dependency.project_id = ? AND current_event.chapter_id = ? AND current_event.status = 'active'
        AND prerequisite.status = 'active' AND prerequisite.chapter_id IS NOT NULL
-     ORDER BY id, description`,
+     ORDER BY id, description, blockId`,
     )
     .all(
       projectId,
@@ -195,7 +203,11 @@ function chapterDependencies(
       projectId,
       chapterId,
     );
-  return rows.map((row) => ({ chapterId: String(row.id), description: String(row.description) }));
+  return rows.map((row) => ({
+    chapterId: String(row.id),
+    description: String(row.description),
+    blockId: typeof row.blockId === 'string' ? row.blockId : null,
+  }));
 }
 
 function extractEvidenceRows(
@@ -215,6 +227,7 @@ function extractEvidenceRows(
         blockId: row.blockId,
         excerpt,
         relevance,
+        ...(row.pinned === 1 ? { authorBound: true } : {}),
       },
     ];
   });
@@ -280,12 +293,18 @@ export function recallStoryMemory(
   query: string,
 ): StoryMemoryRecall {
   if (priorChapterIds.length === 0) return { chapterIds: [], evidence: [] };
-  const older = priorChapterIds.slice(0, -12);
-  const olderSet = new Set(older);
   const priorSet = new Set(priorChapterIds);
   const links = chapterDependencies(db, projectId, chapterId).filter((link) =>
     priorSet.has(link.chapterId),
   );
+  // Explicit evidence competes for the same four slots as other dependencies.
+  // Keep the author's chapter order and never duplicate a recent fallback.
+  const pinned = links.filter((link) => link.blockId !== null);
+  const pinnedIds = new Set(pinned.map((link) => link.chapterId));
+  const older = priorChapterIds.filter(
+    (id, index) => index < priorChapterIds.length - 12 || pinnedIds.has(id),
+  );
+  const olderSet = new Set(older);
   const dependencies = [
     ...new Set(links.map((link) => link.chapterId).filter((id) => olderSet.has(id))),
   ];
@@ -302,7 +321,13 @@ export function recallStoryMemory(
   ].slice(0, 12);
   for (const term of dependencyTerms) weights.set(term, Math.max(weights.get(term) ?? 0, 4));
   const terms = rankTerms(weights);
-  const recentEvidence = recentFallbackEvidence(db, projectId, priorChapterIds.slice(-12), terms);
+  const anchors = JSON.stringify(pinned.map(({ chapterId, blockId }) => [chapterId, blockId]));
+  const recentEvidence = recentFallbackEvidence(
+    db,
+    projectId,
+    priorChapterIds.slice(-12).filter((id) => !pinnedIds.has(id)),
+    terms,
+  );
   if (older.length === 0 || (terms.length === 0 && dependencies.length === 0)) {
     return { chapterIds: [], evidence: recentEvidence };
   }
@@ -322,11 +347,14 @@ export function recallStoryMemory(
      ), block_scores AS MATERIALIZED (
        SELECT eligible.id AS chapter_id, block.logical_block_id AS block_id, eligible.version_id,
               block.order_key, eligible.position, eligible.dependency_score,
+              (eligible.id, block.logical_block_id) IN (
+                SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)
+              ) AS pinned,
               COALESCE((SELECT SUM(weight) FROM terms WHERE instr(CASE WHEN term GLOB '*[a-z]*' THEN lower(block.text) ELSE block.text END, term) > 0), 0) AS lexical_score
        FROM eligible JOIN version_blocks block ON block.version_id = eligible.version_id
        WHERE length(trim(block.text)) > 0
      ), best_blocks AS (
-       SELECT *, ROW_NUMBER() OVER (PARTITION BY chapter_id ORDER BY lexical_score DESC, order_key, block_id) AS choice
+       SELECT *, ROW_NUMBER() OVER (PARTITION BY chapter_id ORDER BY pinned DESC, lexical_score DESC, order_key, block_id) AS choice
        FROM block_scores WHERE lexical_score > 0 OR dependency_score > 0
      ), digest_scores AS (
        SELECT eligible.id AS chapter_id, eligible.position,
@@ -336,24 +364,25 @@ export function recallStoryMemory(
          AND json_array_length(digest.source_version_ids_json) = 1
          AND json_extract(digest.source_version_ids_json, '$[0]') = eligible.version_id
      ), ranked AS (
-       SELECT chapter_id, position, lexical_score + dependency_score AS score FROM best_blocks WHERE choice = 1
-       UNION ALL SELECT chapter_id, position, lexical_score FROM digest_scores WHERE lexical_score > 0
+       SELECT chapter_id, position, lexical_score + dependency_score AS score, pinned FROM best_blocks WHERE choice = 1
+       UNION ALL SELECT chapter_id, position, lexical_score, 0 AS pinned FROM digest_scores WHERE lexical_score > 0
      ), selected AS (
-       SELECT chapter_id, MAX(score) AS score, MAX(position) AS position
-       FROM ranked GROUP BY chapter_id ORDER BY score DESC, position DESC, chapter_id LIMIT ?
+       SELECT chapter_id, MAX(pinned) AS pinned, MAX(score) AS score, MAX(position) AS position
+       FROM ranked GROUP BY chapter_id ORDER BY pinned DESC, score DESC, position DESC, chapter_id LIMIT ?
      )
      SELECT selected.chapter_id AS chapterId, eligible.title AS chapterTitle, eligible.version_id AS versionId,
-            best.block_id AS blockId, block.text AS body
+            best.block_id AS blockId, block.text AS body, best.pinned AS pinned
      FROM selected JOIN eligible ON eligible.id = selected.chapter_id
      LEFT JOIN best_blocks best ON best.chapter_id = eligible.id AND best.choice = 1
      LEFT JOIN version_blocks block ON block.version_id = best.version_id AND block.logical_block_id = best.block_id
-     ORDER BY selected.score DESC, selected.position DESC, selected.chapter_id`,
+     ORDER BY selected.pinned DESC, selected.score DESC, selected.position DESC, selected.chapter_id`,
     )
     .all(
       JSON.stringify(dependencies),
       JSON.stringify(older),
       projectId,
       JSON.stringify(terms),
+      anchors,
       projectId,
       RECALL_LIMIT,
     );

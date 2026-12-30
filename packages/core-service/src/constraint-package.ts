@@ -422,7 +422,7 @@ function loadBaseContext(
     recallQuery.slice(0, 500),
   );
   const recalled = memory.chapterIds;
-  const recentChapterIds = [...eligibleChapterIds.slice(-12), ...recalled];
+  const recentChapterIds = [...new Set([...eligibleChapterIds.slice(-12), ...recalled])];
   const priorFinalVersionIds = new Map(
     chapters
       .slice(0, chapterIndex)
@@ -934,7 +934,9 @@ export class ConstraintPackageService {
         sourceVersionId: evidence.versionId,
         chapterId: evidence.chapterId,
         semanticKey: `supplemental:${anchor}`,
-        label: `前文定稿原文 ${evidence.chapterTitle}`,
+        label: evidence.authorBound
+          ? `作者绑定的伏笔原文 ${evidence.chapterTitle}`
+          : `前文定稿原文 ${evidence.chapterTitle}`,
         content: evidence.excerpt,
         relevance: evidence.relevance,
         temporalStatus: 'historical',

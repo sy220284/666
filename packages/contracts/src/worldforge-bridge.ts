@@ -312,6 +312,10 @@ export interface WorldforgeBridge {
   readonly providers: {
     readonly list: () => Promise<CommandResult<{ readonly providers: ProviderSummary[] }>>;
     readonly save: (input: ProviderSaveInput) => Promise<CommandResult<ProviderSummary>>;
+    readonly cancelSignIn: (
+      providerId: string,
+      attemptId: string,
+    ) => Promise<CommandResult<{ readonly cancelled: boolean }>>;
     readonly remove: (providerId: string) => Promise<CommandResult<{ readonly removed: boolean }>>;
     readonly listModels: (
       input: ProviderModelCatalogInput,

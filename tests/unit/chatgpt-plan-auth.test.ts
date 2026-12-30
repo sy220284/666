@@ -129,6 +129,46 @@ describe('official ChatGPT plan authorization', () => {
     await expect(service.signIn('chatgpt-plan-test')).rejects.toThrow();
     expect(requests).toHaveLength(0);
   });
+  it('cancels an abandoned browser sign-in immediately and closes its callback', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'wf-auth-cancel-'));
+    directories.push(root);
+    const controller = new AbortController();
+    let authorization!: URL;
+    let browserOpened!: () => void;
+    const opened = new Promise<void>((resolve) => {
+      browserOpened = resolve;
+    });
+    let tokenCalls = 0;
+    const service = new ChatGptOAuth(
+      root,
+      async (href) => {
+        authorization = new URL(href);
+        browserOpened();
+      },
+      async () => {
+        tokenCalls++;
+        throw new Error('Unexpected token exchange');
+      },
+    );
+    const settled = service.signIn('chatgpt-plan-cancel', undefined, controller.signal).then(
+      () => 'connected',
+      (error: Error) => error.message,
+    );
+    await opened;
+    controller.abort();
+    const first = await Promise.race([
+      settled,
+      new Promise<string>((resolve) => setTimeout(() => resolve('still-waiting'), 200)),
+    ]);
+    // This callback also releases the pre-fix implementation without waiting ten minutes.
+    const late = new URL(authorization.searchParams.get('redirect_uri')!);
+    late.searchParams.set('state', authorization.searchParams.get('state')!);
+    late.searchParams.set('error', 'access_denied');
+    await fetch(late).catch(() => undefined);
+    await settled;
+    expect(first).toBe('CHATGPT_SIGNIN_CANCELLED');
+    expect(tokenCalls).toBe(0);
+  });
   it('keeps identity but does not enable inference without granted permission', async () => {
     const { service } = await fixture({ noPermission: true });
     const profile = await service.signIn('chatgpt-plan-test');

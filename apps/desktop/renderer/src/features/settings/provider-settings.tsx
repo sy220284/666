@@ -65,6 +65,22 @@ export function ProviderSettings({
   const commandCoordinator = useRef(new RendererCommandCoordinator()).current;
   const loaded = useRef(false);
   const pendingChatGptId = useRef<string | null>(null);
+  const [activeSignIn, setActiveSignIn] = useState<{
+    providerId: string;
+    attemptId: string;
+  } | null>(null);
+  const [cancelPending, setCancelPending] = useState(false);
+  const signInRef = useRef<typeof activeSignIn>(null);
+  useEffect(
+    () => () => {
+      const attempt = signInRef.current;
+      if (attempt)
+        void bridge.providers
+          .cancelSignIn(attempt.providerId, attempt.attemptId)
+          .catch(() => undefined);
+    },
+    [bridge],
+  );
   const [editingSaved, setEditingSaved] = useState(false);
   const savedProvider = editingSaved
     ? (providers.find(
@@ -217,13 +233,31 @@ export function ProviderSettings({
       setMessage,
       operation: async (scope) => {
         setMessage(signOut ? '正在退出 ChatGPT…' : '请在打开的浏览器中登录并授权套餐用量。');
-        const outcome = await bridge.providers.save({
-          config,
-          credential: { action: signOut ? 'chatgpt_sign_out' : 'chatgpt_sign_in' },
-        });
+        const attempt = signOut ? null : { providerId: config.id, attemptId: crypto.randomUUID() };
+        signInRef.current = attempt;
+        setActiveSignIn(attempt);
+        let outcome;
+        try {
+          outcome = await bridge.providers.save({
+            config,
+            credential: attempt
+              ? { action: 'chatgpt_sign_in', attemptId: attempt.attemptId }
+              : { action: 'chatgpt_sign_out' },
+          });
+        } finally {
+          if (signInRef.current === attempt) {
+            signInRef.current = null;
+            setActiveSignIn(null);
+            setCancelPending(false);
+          }
+        }
         if (!scope.isCurrent()) return;
         if (outcome.state === 'failure') {
-          setMessage('ChatGPT 连接未完成。请确认授权、网络或套餐权限。');
+          setMessage(
+            outcome.error.code === 'COMMON_CANCELLED_004'
+              ? '已取消登录。'
+              : 'ChatGPT 连接未完成。请确认授权、网络或套餐权限。',
+          );
           return;
         }
         if (outcome.state !== 'success') return;
@@ -258,6 +292,27 @@ export function ProviderSettings({
         }
       },
     });
+  };
+
+  const cancelChatGptSignIn = async (): Promise<void> => {
+    const attempt = signInRef.current;
+    if (!attempt || cancelPending) return;
+    setCancelPending(true);
+    try {
+      const result = await bridge.providers.cancelSignIn(attempt.providerId, attempt.attemptId);
+      if (signInRef.current !== attempt) return;
+      setMessage(
+        result.state === 'success'
+          ? result.data.cancelled
+            ? '正在取消登录…'
+            : '正在完成连接…'
+          : '取消未完成，请重试。',
+      );
+    } catch {
+      if (signInRef.current === attempt) setMessage('取消未完成，请重试。');
+    } finally {
+      if (signInRef.current === attempt) setCancelPending(false);
+    }
   };
 
   const remove = async (provider: ProviderSummary): Promise<void> => {
@@ -361,6 +416,16 @@ export function ProviderSettings({
         >
           {pending === 'chatgpt-signin' ? '等待浏览器授权…' : '使用 ChatGPT 登录'}
         </button>
+        {activeSignIn ? (
+          <button
+            type="button"
+            disabled={cancelPending}
+            data-chatgpt-cancel-sign-in
+            onClick={() => void cancelChatGptSignIn()}
+          >
+            取消登录
+          </button>
+        ) : null}
       </div>
       <div className="provider-preset-grid" data-provider-presets>
         {PROVIDER_PRESETS.map((preset) => (

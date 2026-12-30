@@ -62,8 +62,18 @@ describe('ChatGPT plan provider settings entry point', () => {
       },
       path.join(root, 'creds.json'),
     );
+    let abandonBrowser = false;
+    let onBrowserOpened: (() => void) | undefined;
     const oauth = {
-      signIn: vi.fn(async () => profile),
+      signIn: vi.fn(async (_id: string, _previous?: ChatGptProfile, signal?: AbortSignal) => {
+        if (!abandonBrowser) return profile;
+        onBrowserOpened?.();
+        return new Promise<ChatGptProfile>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('CHATGPT_SIGNIN_CANCELLED')), {
+            once: true,
+          });
+        });
+      }),
       signOut: vi.fn(async () => ({
         profile: {
           ...profile,
@@ -134,6 +144,34 @@ describe('ChatGPT plan provider settings entry point', () => {
         command,
         payload,
       });
+    // The cancel command must target only this attempt, bypass the waiting save and leave no profile.
+    abandonBrowser = true;
+    const opened = new Promise<void>((resolve) => {
+      onBrowserOpened = resolve;
+    });
+    const attemptId = randomUUID();
+    const blocked = call(IPC_CHANNELS.providerSave, APP_COMMANDS.providerSave, {
+      config: input,
+      credential: { action: 'chatgpt_sign_in', attemptId },
+    });
+    expect(handlers.has('worldforge:provider:cancel-sign-in')).toBe(true);
+    await opened;
+    expect(
+      await call('worldforge:provider:cancel-sign-in', 'ai.provider.cancelSignIn', {
+        providerId: input.id,
+        attemptId: randomUUID(),
+      }),
+    ).toMatchObject({ ok: true, data: { cancelled: false } });
+    expect(
+      await call('worldforge:provider:cancel-sign-in', 'ai.provider.cancelSignIn', {
+        providerId: input.id,
+        attemptId,
+      }),
+    ).toMatchObject({ ok: true, data: { cancelled: true } });
+    expect(await blocked).toMatchObject({ ok: false, error: { code: 'COMMON_CANCELLED_004' } });
+    expect(saved).toBeNull();
+    expect(ops.some((op) => op.operation === PROVIDER_CORE_OPERATIONS.upsert)).toBe(false);
+    abandonBrowser = false;
     const connected = await call(IPC_CHANNELS.providerSave, APP_COMMANDS.providerSave, {
       config: input,
       credential: { action: 'chatgpt_sign_in' },
@@ -155,6 +193,45 @@ describe('ChatGPT plan provider settings entry point', () => {
     const ref = (saved as ProviderConfig | null)?.credentialRef;
     expect(ref).toBeTruthy();
     expect(await broker.resolveForProvider(input.id, ref!)).toContain('fake-refresh-secret');
+    abandonBrowser = true;
+    const reopening = new Promise<void>((resolve) => {
+      onBrowserOpened = resolve;
+    });
+    const anotherAttempt = randomUUID();
+    const retry = call(IPC_CHANNELS.providerSave, APP_COMMANDS.providerSave, {
+      config: { ...input, model: 'gpt-6.2-sol', options: { chatgptPlan: 'enabled' } },
+      credential: { action: 'chatgpt_sign_in', attemptId: anotherAttempt },
+    });
+    await reopening;
+    expect(
+      await handlers.get(IPC_CHANNELS.providerCancelSignIn)!(
+        { senderFrame: { url: 'https://example.invalid' } } as IpcMainInvokeEvent,
+        {
+          protocolVersion: PROTOCOL_VERSION,
+          requestId: randomUUID(),
+          sentAt: new Date().toISOString(),
+          command: APP_COMMANDS.providerCancelSignIn,
+          payload: { providerId: input.id, attemptId: anotherAttempt },
+        },
+      ),
+    ).toMatchObject({ ok: false });
+    expect(
+      await call(IPC_CHANNELS.providerCancelSignIn, APP_COMMANDS.providerCancelSignIn, {
+        providerId: 'different-provider',
+        attemptId: anotherAttempt,
+      }),
+    ).toMatchObject({ ok: true, data: { cancelled: false } });
+    expect(
+      await call(IPC_CHANNELS.providerCancelSignIn, APP_COMMANDS.providerCancelSignIn, {
+        providerId: input.id,
+        attemptId: anotherAttempt,
+      }),
+    ).toMatchObject({ ok: true, data: { cancelled: true } });
+    expect(await retry).toMatchObject({ ok: false, error: { code: 'COMMON_CANCELLED_004' } });
+    expect(await broker.resolveForProvider(input.id, ref!)).toContain('fake-refresh-secret');
+    expect(saved).toMatchObject({ options: { chatgptPlan: 'enabled' } });
+    abandonBrowser = false;
+
     expect(
       await call(IPC_CHANNELS.providerSave, APP_COMMANDS.providerSave, {
         config: { ...input, options: {} },

@@ -350,7 +350,7 @@ describe('M10 智能连接设置交互覆盖', () => {
           baseUrl: 'https://api.openai.com/v1',
           options: { chatgptPlan: 'disconnected' },
         }),
-        credential: { action: 'chatgpt_sign_in' },
+        credential: { action: 'chatgpt_sign_in', attemptId: expect.any(String) },
       }),
     );
     expect(
@@ -366,6 +366,50 @@ describe('M10 智能连接设置交互覆盖', () => {
     const { resetAuthorDialogsForTesting } =
       await import('../../apps/desktop/renderer/src/runtime/author-dialog.js');
     resetAuthorDialogsForTesting();
+    await act(async () => renderer.unmount());
+  });
+
+  it('浏览器未回调时可取消登录且界面恢复原连接', async () => {
+    let complete!: (value: Awaited<ReturnType<RendererBridgeAdapter['providers']['save']>>) => void;
+    const waiting = new Promise<Awaited<ReturnType<RendererBridgeAdapter['providers']['save']>>>(
+      (resolve) => {
+        complete = resolve;
+      },
+    );
+    const save = vi.fn(
+      (_input: Parameters<RendererBridgeAdapter['providers']['save']>[0]) => waiting,
+    );
+    const cancelSignIn = vi.fn(async () => {
+      complete({
+        ...failure('已取消登录。'),
+        error: { code: 'COMMON_CANCELLED_004' as const, message: '已取消登录。', retryable: false },
+      });
+      return success({ cancelled: true });
+    });
+    const providerBridge = bridge({ save, cancelSignIn });
+    const renderer = await mount(props(providerBridge));
+    await invoke(
+      control(renderer.root, 'button', (node) => Boolean(node.props['data-chatgpt-sign-in'])),
+      'onClick',
+    );
+    const cancelButton = control(renderer.root, 'button', (node) =>
+      Boolean(node.props['data-chatgpt-cancel-sign-in']),
+    );
+    expect(cancelButton.props.disabled).toBe(false);
+    const request = save.mock.calls[0]![0];
+    if (request.credential.action !== 'chatgpt_sign_in')
+      throw new Error('Missing sign-in attempt.');
+    await invoke(cancelButton, 'onClick');
+    expect(cancelSignIn).toHaveBeenCalledWith(request.config.id, request.credential.attemptId);
+    expect(textContent(renderer.root)).toContain('已取消登录。');
+    expect(
+      control(renderer.root, 'button', (node) => Boolean(node.props['data-chatgpt-sign-in'])).props
+        .disabled,
+    ).toBe(false);
+    expect(
+      renderer.root.findAll((node) => Boolean(node.props['data-chatgpt-cancel-sign-in'])),
+    ).toHaveLength(0);
+    expect(textContent(renderer.root)).toContain(provider.name);
     await act(async () => renderer.unmount());
   });
 

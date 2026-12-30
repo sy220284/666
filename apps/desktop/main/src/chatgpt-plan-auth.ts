@@ -136,7 +136,9 @@ async function jsonFetch(
   const response = await fetcher(url, {
     ...init,
     redirect: 'error',
-    signal: AbortSignal.timeout(20000),
+    signal: init?.signal
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
   });
   const body = await jsonResponse(response);
   if (!response.ok) {
@@ -198,15 +200,16 @@ export class ChatGptOAuth {
     return this.#host;
   }
 
-  private token(values: Record<string, string>) {
+  private token(values: Record<string, string>, signal?: AbortSignal) {
     return jsonFetch(this.fetcher, TOKEN_ENDPOINT, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: encodeForm({ ...values, resource: RESOURCE }),
+      ...(signal ? { signal } : {}),
     });
   }
 
-  private async identity(idToken: string, clientId: string, nonce: string) {
+  private async identity(idToken: string, clientId: string, nonce: string, signal?: AbortSignal) {
     const parts = idToken.split('.');
     if (parts.length !== 3 || parts.some((p) => !p || !/^[A-Za-z0-9_-]+$/u.test(p)))
       throw new Error('CHATGPT_INVALID_ID_TOKEN');
@@ -215,7 +218,11 @@ export class ChatGptOAuth {
     const payload = record(JSON.parse(Buffer.from(p, 'base64url').toString('utf8')));
     if (header.alg !== 'RS256' || typeof header.kid !== 'string')
       throw new Error('CHATGPT_INVALID_ID_TOKEN');
-    const jwks = await jsonFetch(this.fetcher, ISSUER + '/.well-known/jwks.json');
+    const jwks = await jsonFetch(
+      this.fetcher,
+      ISSUER + '/.well-known/jwks.json',
+      signal ? { signal } : undefined,
+    );
     const keys = Array.isArray(jwks.keys) ? jwks.keys.map(record) : [];
     const candidates = keys.filter(
       (k) =>
@@ -290,13 +297,22 @@ export class ChatGptOAuth {
     };
   }
 
-  async signIn(providerId: string, previous?: ChatGptProfile): Promise<ChatGptProfile> {
+  async signIn(
+    providerId: string,
+    previous?: ChatGptProfile,
+    signal?: AbortSignal,
+  ): Promise<ChatGptProfile> {
+    const checkCancelled = () => {
+      if (signal?.aborted) throw new Error('CHATGPT_SIGNIN_CANCELLED');
+    };
+    checkCancelled();
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(providerId))
       throw new Error('CHATGPT_INVALID_PROVIDER');
     const host = await this.hostId();
     const registrationPath = path.join(this.directory, providerId + '.client');
     const saved = await optionalRead(registrationPath);
     const existing = previous?.clientId ?? (saved === null ? null : client(saved));
+    checkCancelled();
     const state = randomValue(),
       nonce = randomValue(),
       verifier = randomBytes(64).toString('base64url');
@@ -324,7 +340,8 @@ export class ChatGptOAuth {
         url.pathname !== CALLBACK ||
         url.searchParams.getAll('state').length !== 1 ||
         url.searchParams.get('state') !== state ||
-        consumed
+        consumed ||
+        signal?.aborted
       ) {
         res.writeHead(400);
         res.end('Invalid sign-in callback.');
@@ -362,14 +379,22 @@ export class ChatGptOAuth {
       ...(previous?.status === 'consent_required' ? { prompt: 'consent' } : {}),
     }).toString();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let rejectCancelled: (() => void) | undefined;
     try {
+      checkCancelled();
+      const cancelled = new Promise<never>((_resolve, reject) => {
+        rejectCancelled = () => reject(new Error('CHATGPT_SIGNIN_CANCELLED'));
+        signal?.addEventListener('abort', rejectCancelled, { once: true });
+      });
       const timeout = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => reject(new Error('CHATGPT_SIGNIN_TIMEOUT')), 600000);
       });
       const callback = await Promise.race([
         timeout,
+        cancelled,
         Promise.all([callbackResult, this.openBrowser(auth.href)]).then(([value]) => value),
       ]);
+      checkCancelled();
       if (callback.has('error')) throw new Error('CHATGPT_SIGNIN_DECLINED');
       if (callback.getAll('code').length !== 1 || callback.getAll('client_id').length > 1)
         throw new Error('CHATGPT_INVALID_CALLBACK');
@@ -377,19 +402,29 @@ export class ChatGptOAuth {
         clientId = existing ?? client(issued);
       if (issued !== null && issued !== clientId) throw new Error('CHATGPT_CLIENT_MISMATCH');
       await secureWrite(registrationPath, clientId);
-      const body = await this.token({
-        grant_type: 'authorization_code',
-        client_id: clientId,
-        code: text(callback.get('code')),
-        code_verifier: verifier,
-        redirect_uri: redirectUri,
-      });
+      checkCancelled();
+      const body = await this.token(
+        {
+          grant_type: 'authorization_code',
+          client_id: clientId,
+          code: text(callback.get('code')),
+          code_verifier: verifier,
+          redirect_uri: redirectUri,
+        },
+        signal,
+      );
+      checkCancelled();
       const idToken = text(body.id_token),
-        identity = await this.identity(idToken, clientId, nonce);
+        identity = await this.identity(idToken, clientId, nonce, signal);
+      checkCancelled();
       if (previous && previous.subject !== identity.subject)
         throw new Error('CHATGPT_ACCOUNT_MISMATCH');
       return this.fromTokens(body, { clientId, ...identity }, idToken);
+    } catch (error) {
+      checkCancelled();
+      throw error;
     } finally {
+      if (rejectCancelled) signal?.removeEventListener('abort', rejectCancelled);
       clearTimeout(timer);
       server.closeAllConnections();
       server.close();

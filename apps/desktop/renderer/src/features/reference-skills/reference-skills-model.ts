@@ -20,6 +20,7 @@ export interface ReferenceSkill {
   readonly icon: WorkbenchIconName;
   readonly taskType?: GenerationRunType;
   readonly requiresModel?: boolean;
+  readonly opensLocalWorkspace?: boolean;
   readonly readOnlyAvailable?: boolean;
   readonly action: ReferenceSkillAction;
 }
@@ -41,6 +42,7 @@ export const REFERENCE_SKILLS: readonly ReferenceSkill[] = [
     category: 'planning',
     icon: 'lightbulb',
     taskType: 'idea_explore',
+    opensLocalWorkspace: true,
     action: { type: 'destination', target: 'inspiration' },
   },
   {
@@ -104,6 +106,7 @@ export const REFERENCE_SKILLS: readonly ReferenceSkill[] = [
     category: 'review',
     icon: 'check',
     taskType: 'validate',
+    opensLocalWorkspace: true,
     action: { type: 'destination', target: 'evaluation' },
   },
   {
@@ -122,6 +125,7 @@ export const REFERENCE_SKILLS: readonly ReferenceSkill[] = [
     category: 'review',
     icon: 'history',
     taskType: 'journal_summarize',
+    opensLocalWorkspace: true,
     action: { type: 'journal' },
   },
   {
@@ -188,7 +192,12 @@ export function referenceSkillAvailability(
   if (context.pending) return 'busy';
   if (!context.projectId) return 'project';
   if (context.readOnly && !skill.readOnlyAvailable) return 'read-only';
-  if ((skill.taskType || skill.requiresModel) && !context.providerAvailable) return 'model';
+  if (
+    !skill.opensLocalWorkspace &&
+    (skill.taskType || skill.requiresModel) &&
+    !context.providerAvailable
+  )
+    return 'model';
   return 'ready';
 }
 

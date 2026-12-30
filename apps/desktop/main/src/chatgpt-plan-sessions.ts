@@ -51,8 +51,12 @@ export class ChatGptPlanSessions {
     return parseChatGptProfile(value);
   }
   /** Called only within runExclusive, including the caller's credential/config transaction. */
-  async signInLocked(id: string, ref: string | null): Promise<ChatGptProfile> {
-    return this.oauth.signIn(id, ref ? await this.profile(id, ref) : undefined);
+  async signInLocked(
+    id: string,
+    ref: string | null,
+    signal?: AbortSignal,
+  ): Promise<ChatGptProfile> {
+    return this.oauth.signIn(id, ref ? await this.profile(id, ref) : undefined, signal);
   }
   /** Called only within runExclusive. */
   async signOutLocked(

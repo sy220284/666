@@ -29,6 +29,8 @@ const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
   'ProviderModelCatalogInputSchema',
   'ProviderModelCatalogResultSchema',
   'ProviderListModelsCommandSchema',
+  'ProviderCancelSignInCommandSchema',
+  'ProviderCancelSignInResultSchema',
   'ProviderModelCatalogEnvelopeSchema',
   'AiTaskRouteCandidateSchema',
   'AiTaskRouteResolutionResultSchema',
@@ -254,9 +256,9 @@ const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
 ] as const;
 const BASELINE = {
   protocolVersion: 1,
-  ipcChannelCount: 98,
-  appCommandCount: 97,
-  runtimeExportCount: 1065,
+  ipcChannelCount: 99,
+  appCommandCount: 98,
+  runtimeExportCount: 1067,
   legacySurfaceSha256: 'a841f0657b53bc59b45109093c89621e0b131c8a81ab7d4824942f608e7a5590',
 } as const;
 
@@ -265,10 +267,10 @@ function legacyPublicSurfaceDigest(): string {
   const normalized = {
     protocolVersion: publicContracts.PROTOCOL_VERSION,
     ipcChannels: Object.entries(publicContracts.IPC_CHANNELS)
-      .filter(([name]) => name !== 'providerListModels')
+      .filter(([name]) => name !== 'providerListModels' && name !== 'providerCancelSignIn')
       .sort(([left], [right]) => left.localeCompare(right)),
     appCommands: Object.entries(publicContracts.APP_COMMANDS)
-      .filter(([name]) => name !== 'providerListModels')
+      .filter(([name]) => name !== 'providerListModels' && name !== 'providerCancelSignIn')
       .sort(([left], [right]) => left.localeCompare(right)),
     runtimeExports: Object.keys(publicContracts)
       .filter((name) => !approvedAdditions.has(name))
@@ -285,6 +287,10 @@ describe('AR-08 contracts public surface', () => {
     expect(Object.keys(publicContracts)).toHaveLength(BASELINE.runtimeExportCount);
     expect(publicContracts.IPC_CHANNELS.providerListModels).toBe('worldforge:provider:list-models');
     expect(publicContracts.APP_COMMANDS.providerListModels).toBe('ai.provider.listModels');
+    expect(publicContracts.IPC_CHANNELS.providerCancelSignIn).toBe(
+      'worldforge:provider:cancel-sign-in',
+    );
+    expect(publicContracts.APP_COMMANDS.providerCancelSignIn).toBe('ai.provider.cancelSignIn');
     expect(legacyPublicSurfaceDigest()).toBe(BASELINE.legacySurfaceSha256);
     expect(publicContracts.RegisteredCommandSchema).toBe(
       publicContracts.CentralBridgeCommandSchema,

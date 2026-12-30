@@ -478,6 +478,7 @@ describe('M4-03 Provider IPC branch coverage', () => {
       IPC_CHANNELS.providerRemove,
       IPC_CHANNELS.providerTestConnection,
       IPC_CHANNELS.providerListModels,
+      IPC_CHANNELS.providerCancelSignIn,
     ];
     expect(subject.ipcMain.removeHandler).toHaveBeenCalledTimes(expected.length);
     for (const channel of expected)

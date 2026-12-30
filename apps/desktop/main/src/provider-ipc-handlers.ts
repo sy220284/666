@@ -7,6 +7,7 @@ import {
   ProviderListCommandSchema,
   ProviderRemoveCommandSchema,
   ProviderSaveCommandSchema,
+  ProviderCancelSignInCommandSchema,
   ProviderTestConnectionCommandSchema,
   ProviderListModelsCommandSchema,
   RequestIdSchema,
@@ -45,6 +46,7 @@ const PROVIDER_CHANNELS = [
   IPC_CHANNELS.providerRemove,
   IPC_CHANNELS.providerTestConnection,
   IPC_CHANNELS.providerListModels,
+  IPC_CHANNELS.providerCancelSignIn,
 ] as const;
 
 function success<T>(requestId: string, data: T): CommandResult<T> {
@@ -248,11 +250,18 @@ async function restoreProviderConfig(
   return false;
 }
 
+interface SignInAttempt {
+  readonly providerId: string;
+  readonly controller: AbortController;
+  committing: boolean;
+}
+
 async function changeChatGptPlan(
   options: ProviderIpcHandlerOptions,
   requestId: string,
   input: ProviderSaveInput,
   existing: ProviderConfig | null,
+  attempt?: SignInAttempt,
 ): Promise<unknown> {
   const config = input.config;
   const manager = options.chatgptPlanSessions;
@@ -299,7 +308,8 @@ async function changeChatGptPlan(
   let createdRef: string | null = null;
   let previousValue: string | null = null;
   try {
-    const profile = await manager.signInLocked(config.id, previousRef);
+    const profile = await manager.signInLocked(config.id, previousRef, attempt?.controller.signal);
+    attempt?.controller.signal.throwIfAborted();
     const now = new Date().toISOString();
     let model = existing ? config.model : 'chatgpt-model-pending';
     const catalogWarnings: string[] = [];
@@ -331,6 +341,8 @@ async function changeChatGptPlan(
         catalogWarnings.push('模型列表暂不可用，请刷新并选择账号模型。');
       }
     }
+    attempt?.controller.signal.throwIfAborted();
+    if (attempt) attempt.committing = true;
     const encoded = JSON.stringify(profile);
     let credentialRef = previousRef;
     if (previousRef) {
@@ -367,6 +379,8 @@ async function changeChatGptPlan(
     return providerFailure(requestId, saved.ok ? 'COMMON_INTERNAL_999' : saved.errorCode);
   } catch {
     // Do not return remote diagnostics containing credentials or browser URLs.
+    if (attempt?.controller.signal.aborted && !attempt.committing)
+      return failure(requestId, 'COMMON_CANCELLED_004', '已取消 ChatGPT 登录。', false);
     if (createdRef)
       await options.credentialBroker.removeForProvider(config.id, createdRef).catch(() => false);
     if (previousRef && previousValue)
@@ -385,6 +399,7 @@ async function changeChatGptPlan(
 export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions): () => void {
   const coordinator = options.coordinator ?? new ProviderOperationCoordinator();
   const modelCatalogCache = new ProviderModelCatalogCache();
+  const signInAttempts = new Map<string, SignInAttempt>();
   const rejectUntrusted = (event: IpcMainInvokeEvent, raw: unknown): CommandFailure | null => {
     if (event.senderFrame?.url === options.rendererUrl) return null;
     return failure(
@@ -439,6 +454,19 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
     return success(parsed.data.requestId, { providers });
   });
 
+  options.ipcMain.handle(IPC_CHANNELS.providerCancelSignIn, async (event, raw) => {
+    const rejected = rejectUntrusted(event, raw);
+    if (rejected) return rejected;
+    const parsed = ProviderCancelSignInCommandSchema.safeParse(raw);
+    if (!parsed.success) return invalidRequest(raw);
+    const { providerId, attemptId } = parsed.data.payload;
+    const attempt = signInAttempts.get(attemptId);
+    if (!attempt || attempt.providerId !== providerId || attempt.committing)
+      return success(parsed.data.requestId, { cancelled: false });
+    attempt.controller.abort();
+    return success(parsed.data.requestId, { cancelled: true });
+  });
+
   options.ipcMain.handle(IPC_CHANNELS.providerSave, async (event, raw) => {
     const rejected = rejectUntrusted(event, raw);
     if (rejected) return rejected;
@@ -446,7 +474,18 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
     if (!parsed.success) return invalidRequest(raw);
     const requestId = parsed.data.requestId;
     const providerId = parsed.data.payload.config.id;
-    return coordinator.runMutation(providerId, requestId, 'save', async () => {
+    const credential = parsed.data.payload.credential;
+    const attemptId =
+      credential.action === 'chatgpt_sign_in' ? (credential.attemptId ?? requestId) : null;
+    const attempt = attemptId
+      ? { providerId, controller: new AbortController(), committing: false }
+      : undefined;
+    if (attemptId && attempt) {
+      if (signInAttempts.has(attemptId))
+        return failure(requestId, 'COMMON_CONFLICT_003', '登录已在进行。', false);
+      signInAttempts.set(attemptId, attempt);
+    }
+    const mutation = coordinator.runMutation(providerId, requestId, 'save', async () => {
       const existingResult = await options.supervisor.invokeProviderOperation(requestId, {
         operation: PROVIDER_CORE_OPERATIONS.get,
         providerId,
@@ -455,6 +494,8 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
       if (existingResult.operation !== PROVIDER_CORE_OPERATIONS.get) {
         return providerFailure(requestId, 'COMMON_INTERNAL_999');
       }
+      if (attempt?.controller.signal.aborted)
+        return failure(requestId, 'COMMON_CANCELLED_004', '已取消 ChatGPT 登录。', false);
       const existing = existingResult.data.provider;
       const action = parsed.data.payload.credential.action;
       const next = parsed.data.payload.config;
@@ -462,7 +503,7 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
         modelCatalogCache.invalidate(providerId);
         return options.chatgptPlanSessions
           ? options.chatgptPlanSessions.runExclusive(providerId, () =>
-              changeChatGptPlan(options, requestId, parsed.data.payload, existing),
+              changeChatGptPlan(options, requestId, parsed.data.payload, existing, attempt),
             )
           : failure(requestId, 'AI_CREDENTIAL_MISSING_002', 'ChatGPT 登录服务不可用。', false);
       }
@@ -620,6 +661,9 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
         }
       }
       return success(requestId, saved.data);
+    });
+    return mutation.finally(() => {
+      if (attemptId && signInAttempts.get(attemptId) === attempt) signInAttempts.delete(attemptId);
     });
   });
 
@@ -809,6 +853,9 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
   });
 
   return () => {
+    for (const attempt of signInAttempts.values())
+      if (!attempt.committing) attempt.controller.abort();
+    signInAttempts.clear();
     for (const channel of PROVIDER_CHANNELS) options.ipcMain.removeHandler(channel);
   };
 }

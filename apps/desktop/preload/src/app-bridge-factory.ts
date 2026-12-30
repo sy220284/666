@@ -39,6 +39,8 @@ import {
   ProviderRemoveCommandSchema,
   ProviderRemoveResultSchema,
   ProviderSaveCommandSchema,
+  ProviderCancelSignInCommandSchema,
+  ProviderCancelSignInResultSchema,
   ProviderSummaryResultSchema,
   ProviderTestConnectionCommandSchema,
   ProviderListModelsCommandSchema,
@@ -118,6 +120,14 @@ export function createAppBridge(): Pick<
           IPC_CHANNELS.providerSave,
           ProviderSaveCommandSchema.parse(envelope(APP_COMMANDS.providerSave, input)),
           ProviderSummaryResultSchema,
+        ),
+      cancelSignIn: (providerId, attemptId) =>
+        invoke(
+          IPC_CHANNELS.providerCancelSignIn,
+          ProviderCancelSignInCommandSchema.parse(
+            envelope(APP_COMMANDS.providerCancelSignIn, { providerId, attemptId }),
+          ),
+          ProviderCancelSignInResultSchema,
         ),
       remove: (providerId) =>
         invoke(

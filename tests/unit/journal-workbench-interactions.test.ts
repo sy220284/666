@@ -11,6 +11,10 @@ import {
   resolveAuthorDialog,
   subscribeAuthorDialog,
 } from '../../apps/desktop/renderer/src/runtime/author-dialog.js';
+import {
+  registeredUnsavedChangeLabels,
+  confirmRegisteredUnsavedChanges,
+} from '../../apps/desktop/renderer/src/runtime/unsaved-changes.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 
 const rendererRequire = createRequire(
@@ -615,6 +619,91 @@ describe('M12-01 JournalWorkbench interaction coverage', () => {
       await flushPromises();
     });
     expect(controlByLabel(renderer.root, '作者备注').props.value).toBe('尚未保存的现场判断');
+    await act(async () => renderer.unmount());
+  });
+
+  it('protects unsaved author notes on navigation and releases the guard after saving', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const base = catalog();
+    const saved = {
+      ...base,
+      entries: base.entries.map((item) =>
+        item.id === entryId ? { ...item, authorNote: '新备注' } : item,
+      ),
+    };
+    installWindow({
+      catchUp: vi.fn().mockResolvedValue({ ok: true, data: base }),
+      list: vi.fn().mockResolvedValue({ ok: true, data: base }),
+      updateNote: vi.fn().mockResolvedValue({ ok: true, data: saved }),
+    });
+    const renderer = await renderWorkbench(createBridge().bridge);
+    await act(async () => invoke(buttonContaining(renderer.root, '确定性复盘'), 'onClick'));
+    await act(async () =>
+      invoke(controlByLabel(renderer.root, '作者备注'), 'onChange', {
+        target: { value: '新备注' },
+      }),
+    );
+    expect(registeredUnsavedChangeLabels()).toContain('创作日志备注');
+    const unsubscribe = subscribeAuthorDialog((dialog) => {
+      if (dialog) resolveAuthorDialog(dialog.id, false);
+    });
+    try {
+      await expect(confirmRegisteredUnsavedChanges('离开当前页面')).resolves.toBe(false);
+      await act(async () => {
+        invoke(buttonContaining(renderer.root, '保存备注'), 'onClick');
+        await flushPromises();
+      });
+      expect(registeredUnsavedChangeLabels()).toEqual([]);
+    } finally {
+      unsubscribe();
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  it('preserves text entered while an older save is in flight', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const base = catalog();
+    let resolveSave!: (result: unknown) => void;
+    const updateNote = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    installWindow({
+      catchUp: vi.fn().mockResolvedValue({ ok: true, data: base }),
+      list: vi.fn().mockResolvedValue({ ok: true, data: base }),
+      updateNote,
+    });
+    const renderer = await renderWorkbench(createBridge().bridge);
+    await act(async () => invoke(buttonContaining(renderer.root, '确定性复盘'), 'onClick'));
+    await act(async () =>
+      invoke(controlByLabel(renderer.root, '作者备注'), 'onChange', {
+        target: { value: '已提交A' },
+      }),
+    );
+    await act(async () => {
+      invoke(buttonContaining(renderer.root, '保存备注'), 'onClick');
+      await flushPromises();
+    });
+    expect(updateNote.mock.calls[0]?.[0].authorNote).toBe('已提交A');
+    await act(async () =>
+      invoke(controlByLabel(renderer.root, '作者备注'), 'onChange', {
+        target: { value: '继续输入B' },
+      }),
+    );
+    const saved = {
+      ...base,
+      entries: base.entries.map((item) =>
+        item.id === entryId ? { ...item, authorNote: '已提交A' } : item,
+      ),
+    };
+    await act(async () => {
+      resolveSave({ ok: true, data: saved });
+      await flushPromises();
+    });
+    expect(controlByLabel(renderer.root, '作者备注').props.value).toBe('继续输入B');
+    expect(registeredUnsavedChangeLabels()).toContain('创作日志备注');
     await act(async () => renderer.unmount());
   });
 

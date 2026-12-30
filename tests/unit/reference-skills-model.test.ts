@@ -51,6 +51,31 @@ describe('技能中心真实能力与打开条件', () => {
   });
 });
 
+it('opens local inspiration, deterministic checks and journal without model connection', () => {
+  const context = { ...ready, providerAvailable: false };
+  const actions = {
+    onNavigate: vi.fn(),
+    onWritingAction: vi.fn(),
+    onOpenDelivery: vi.fn(),
+    onOpenJournal: vi.fn(),
+    onOpenStateReview: vi.fn(),
+  };
+  for (const [id, destination] of [
+    ['idea', 'inspiration'],
+    ['validate', 'evaluation'],
+    ['journal', null],
+  ] as const) {
+    const skill = REFERENCE_SKILLS.find((item) => item.id === id)!;
+    expect(referenceSkillAvailability(skill, context)).toBe('ready');
+    actions.onNavigate.mockClear();
+    actions.onOpenJournal.mockClear();
+    openReferenceSkill(skill, context, actions);
+    if (destination) expect(actions.onNavigate).toHaveBeenCalledWith(destination);
+    else expect(actions.onOpenJournal).toHaveBeenCalledOnce();
+    expect(actions.onNavigate).not.toHaveBeenCalledWith('agents');
+  }
+});
+
 describe('按作品选择创作流程', () => {
   it('旧项目默认五段，读取当前作品保存的选择', () => {
     expect(getReferenceWorkflowStages({}, 'project-a')).toEqual([

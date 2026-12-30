@@ -17,6 +17,7 @@ import {
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { authorPrompt } from '../../runtime/author-dialog.js';
+import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 
 interface JournalWorkbenchProps {
@@ -99,7 +100,9 @@ export function JournalWorkbench({
   const [projectTimeZone, setProjectTimeZone] = useState('Asia/Shanghai');
   const [pending, setPending] = useState<string | null>(null);
   const operationRef = useRef<string | null>(null);
-  const dirtyNoteIds = useRef<Set<string>>(new Set());
+  const dirtyNoteIds = useRef<Map<string, number>>(new Map());
+  const noteEditRevision = useRef(0);
+  const { markDirty, clearDirty } = useUnsavedChangesGuard('创作日志备注');
   const [activeRun, setActiveRun] = useState<GenerationRun | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
@@ -112,16 +115,10 @@ export function JournalWorkbench({
 
   const applyCatalog = useCallback((next: JournalCatalog) => {
     setCatalog(next);
-    setNoteDrafts((current) =>
-      Object.fromEntries(
-        next.entries.map((entry) => [
-          entry.id,
-          dirtyNoteIds.current.has(entry.id)
-            ? (current[entry.id] ?? entry.authorNote ?? '')
-            : (entry.authorNote ?? ''),
-        ]),
-      ),
-    );
+    setNoteDrafts((current) => ({
+      ...Object.fromEntries(next.entries.map((entry) => [entry.id, entry.authorNote ?? ''])),
+      ...Object.fromEntries([...dirtyNoteIds.current.keys()].map((id) => [id, current[id] ?? ''])),
+    }));
   }, []);
 
   const beginOperation = useCallback((key: string): boolean => {
@@ -149,13 +146,14 @@ export function JournalWorkbench({
 
   useEffect(() => {
     dirtyNoteIds.current.clear();
+    clearDirty();
     operationRef.current = null;
     setPending(null);
     setProjectTimeZone('Asia/Shanghai');
     return () => {
       operationRef.current = null;
     };
-  }, [projectId]);
+  }, [clearDirty, projectId]);
 
   useEffect(() => {
     let active = true;
@@ -298,6 +296,7 @@ export function JournalWorkbench({
   const saveNote = async (entry: JournalEntry) => {
     const operationKey = `note:${entry.id}`;
     if (readOnly || !beginOperation(operationKey)) return;
+    const revision = dirtyNoteIds.current.get(entry.id);
     try {
       const result = await journalBridge().updateNote({
         projectId,
@@ -306,9 +305,11 @@ export function JournalWorkbench({
         authorNote: noteDrafts[entry.id]?.trim() || null,
       });
       if (result.ok) {
-        dirtyNoteIds.current.delete(entry.id);
+        const unchanged = dirtyNoteIds.current.get(entry.id) === revision;
+        if (unchanged) dirtyNoteIds.current.delete(entry.id);
+        if (dirtyNoteIds.current.size === 0) clearDirty();
         applyCatalog(result.data);
-        setNotice('作者备注已保存。');
+        setNotice(unchanged ? '作者备注已保存。' : '已保存提交内容，后续修改尚未保存。');
       } else {
         setNotice(`备注保存失败：${result.error.message}`);
         await reload();
@@ -663,7 +664,8 @@ export function JournalWorkbench({
                       disabled={readOnly}
                       value={noteDrafts[entry.id] ?? ''}
                       onChange={(event) => {
-                        dirtyNoteIds.current.add(entry.id);
+                        dirtyNoteIds.current.set(entry.id, ++noteEditRevision.current);
+                        markDirty();
                         setNoteDrafts((current) => ({
                           ...current,
                           [entry.id]: event.target.value,

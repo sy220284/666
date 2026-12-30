@@ -15,6 +15,7 @@ export const PROVIDER_IPC_CHANNELS = {
   providerRemove: 'worldforge:provider:remove',
   providerTestConnection: 'worldforge:provider:test-connection',
   providerListModels: 'worldforge:provider:list-models',
+  providerCancelSignIn: 'worldforge:provider:cancel-sign-in',
 } as const;
 
 export const PROVIDER_COMMANDS = {
@@ -23,6 +24,7 @@ export const PROVIDER_COMMANDS = {
   providerRemove: 'ai.provider.remove',
   providerTestConnection: 'ai.provider.testConnection',
   providerListModels: 'ai.provider.listModels',
+  providerCancelSignIn: 'ai.provider.cancelSignIn',
 } as const;
 
 export const PROVIDER_CORE_OPERATIONS = {
@@ -67,7 +69,7 @@ export const ProviderEditableConfigSchema = z.discriminatedUnion('protocol', [
 export const ProviderCredentialChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('preserve') }),
   z.strictObject({ action: z.literal('remove') }),
-  z.strictObject({ action: z.literal('chatgpt_sign_in') }),
+  z.strictObject({ action: z.literal('chatgpt_sign_in'), attemptId: z.uuid().optional() }),
   z.strictObject({ action: z.literal('chatgpt_sign_out') }),
   z.strictObject({
     action: z.literal('replace'),
@@ -190,6 +192,11 @@ export const ProviderTestConnectionCommandSchema = z.strictObject({
   payload: z.strictObject({ providerId: ProviderConfigIdSchema }),
 });
 
+export const ProviderCancelSignInCommandSchema = z.strictObject({
+  ...commandEnvelope,
+  command: z.literal(PROVIDER_COMMANDS.providerCancelSignIn),
+  payload: z.strictObject({ providerId: ProviderConfigIdSchema, attemptId: z.uuid() }),
+});
 export const ProviderListModelsCommandSchema = z.strictObject({
   ...commandEnvelope,
   command: z.literal(PROVIDER_COMMANDS.providerListModels),
@@ -217,6 +224,9 @@ function resultSchema<Data extends z.ZodType>(data: Data) {
 
 export const ProviderListResultSchema = resultSchema(
   z.strictObject({ providers: z.array(ProviderSummarySchema) }),
+);
+export const ProviderCancelSignInResultSchema = resultSchema(
+  z.strictObject({ cancelled: z.boolean() }),
 );
 export const ProviderSummaryResultSchema = resultSchema(ProviderSummarySchema);
 export const ProviderRemoveResultSchema = resultSchema(z.strictObject({ removed: z.boolean() }));

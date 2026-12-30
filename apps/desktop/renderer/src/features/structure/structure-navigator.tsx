@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
-import type { Chapter, Volume } from '@worldforge/contracts';
+import type { Chapter, Volume, ProjectStructure } from '@worldforge/contracts';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { useBridgeQuery } from '../../bridge/use-bridge-resource.js';
@@ -20,6 +20,10 @@ interface StructureNavigatorProps {
   readonly onOpenChapter?: (chapter: Chapter) => void;
   readonly onBeforeWrite?: () => Promise<boolean>;
   readonly onStatus?: (status: string) => void;
+  readonly renderOverview?: (
+    structure: ProjectStructure,
+    select: (chapter: Chapter) => void,
+  ) => ReactNode;
   readonly compact?: boolean;
 }
 
@@ -38,6 +42,7 @@ export function StructureNavigator({
   onOpenChapter,
   onBeforeWrite,
   onStatus,
+  renderOverview,
   compact = false,
 }: StructureNavigatorProps) {
   const load = useCallback(
@@ -116,6 +121,7 @@ export function StructureNavigator({
           <p className="feature-status" data-structure-state role="status">
             {operations.command.error ? authorErrorSummary(operations.command.error) : ''}
           </p>
+          {resource.data && renderOverview?.(resource.data, openChapter)}
           <StructureTree
             activeSelectedChapterId={activeSelectedChapterId}
             commandPending={operations.command.pending}

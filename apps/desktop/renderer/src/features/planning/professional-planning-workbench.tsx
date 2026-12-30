@@ -10,6 +10,7 @@ import { PlotNodeDialog } from './outline/plot-node-dialog.js';
 import { PlotTree } from './outline/plot-tree.js';
 import { PlanningContextPanel } from './planning-context-panel.js';
 import { PlanningInlineError } from './planning-inline-error.js';
+import { StoryMap } from './story-map.js';
 import { SceneBeatPanel } from './scenes/scene-beat-panel.js';
 
 interface PlanningWorkbenchProps {
@@ -53,6 +54,7 @@ export function PlanningWorkbench({
     `planning-narrative:${projectId}:${selectedChapterId ?? 'all'}`,
     loadNarrative,
   );
+  const [mapOpen, setMapOpen] = useState(false);
   const [briefSkipped, setBriefSkipped] = useState(false);
   const [plotEditor, setPlotEditor] = useState<{ node?: PlotNode; parentId: string | null } | null>(
     null,
@@ -85,6 +87,24 @@ export function PlanningWorkbench({
           readOnly={readOnly}
           selectedChapterId={selectedChapterId}
           onSelectChapter={setSelectedChapterId}
+          renderOverview={(structure, select) => (
+            <details open={mapOpen} onToggle={(event) => setMapOpen(event.currentTarget.open)}>
+              <summary>故事地图 · 伏笔与人物弧光</summary>
+              {mapOpen &&
+                (narrative.data ? (
+                  <StoryMap
+                    structure={structure}
+                    catalog={narrative.data}
+                    selected={selectedChapterId}
+                    select={select}
+                  />
+                ) : narrative.error ? (
+                  <PlanningInlineError error={narrative.error} onRetry={narrative.refresh} />
+                ) : (
+                  <p>正在读取故事地图…</p>
+                ))}
+            </details>
+          )}
           onStatus={setStatus}
         />
 

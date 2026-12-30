@@ -235,6 +235,7 @@ test('completes atomic onboarding and exports only the confirmed diagnostic allo
   try {
     const page = await application.firstWindow();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+    await page.locator('.home-utilities > summary').click();
     await expect(page.locator('[data-onboarding-entry]')).toHaveCount(5);
     await page.locator('[data-onboarding-entry="sample"]').click();
     await expect(page.locator('[data-project-name]')).toHaveValue('雾港来信（练习）');

@@ -45,7 +45,7 @@ test('写作辅助读取真实数据，沉浸写作不重建编辑器或丢失�
   try {
     const page = await application.firstWindow();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
-    await page.locator('[data-onboarding-entry="quick"]').click();
+    await page.locator('[data-create-project]').click();
     await page.locator('[data-project-name]').fill('沉浸写作验证');
     await page.locator('[data-confirm-create-project]').click();
 

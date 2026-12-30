@@ -165,6 +165,53 @@ export function applyForeshadowingSaveInTransaction(
   idFactory: () => string,
 ): string {
   assertProject(connection, valid.projectId);
+  if (valid.evidenceChange) {
+    const id = valid.foreshadowingId;
+    if (!id)
+      throw new NarrativePlanningServiceError(
+        'NARRATIVE_INVALID',
+        'Evidence requires an existing link.',
+      );
+    authorOnly(valid.authority);
+    assertForeshadowing(connection, valid.projectId, id);
+    const { chapterId, role, expected, next } = valid.evidenceChange;
+    assertChapter(connection, valid.projectId, chapterId);
+    if (
+      next &&
+      !connection
+        .prepare(
+          `SELECT 1 FROM chapters c JOIN versions v ON v.chapter_id=c.id AND v.id=c.final_version_id
+      JOIN version_blocks b ON b.version_id=v.id WHERE c.id=? AND v.id=? AND b.logical_block_id=? AND b.content_hash=? AND length(trim(b.text))>0`,
+        )
+        .get(chapterId, next.versionId, next.blockId, next.contentHash)
+    ) {
+      throw new NarrativePlanningServiceError(
+        'NARRATIVE_CONFLICT',
+        'Evidence must match the current final paragraph.',
+      );
+    }
+    const changed = connection
+      .prepare(
+        `UPDATE foreshadowing_chapters SET evidence_version_id=?, evidence_block_id=?, evidence_hash=?
+      WHERE project_id=? AND foreshadowing_id=? AND chapter_id=? AND role=? AND evidence_version_id IS ? AND evidence_block_id IS ? AND evidence_hash IS ?`,
+      )
+      .run(
+        next?.versionId ?? null,
+        next?.blockId ?? null,
+        next?.contentHash ?? null,
+        valid.projectId,
+        id,
+        chapterId,
+        role,
+        expected?.versionId ?? null,
+        expected?.blockId ?? null,
+        expected?.contentHash ?? null,
+      );
+    if (changed.changes !== 1)
+      throw new NarrativePlanningServiceError('NARRATIVE_CONFLICT', 'Evidence link has changed.');
+    connection.prepare('UPDATE foreshadowings SET updated_at=? WHERE id=?').run(now, id);
+    return id;
+  }
   validateRevealWindow(
     connection,
     valid.projectId,
@@ -211,17 +258,35 @@ export function applyForeshadowingSaveInTransaction(
         now,
       );
   }
+  const previous = connection
+    .prepare(
+      'SELECT chapter_id,role,evidence_version_id,evidence_block_id,evidence_hash FROM foreshadowing_chapters WHERE foreshadowing_id = ? AND evidence_version_id IS NOT NULL',
+    )
+    .all(id);
+  const anchors = new Map(
+    previous.map((row) => [String(row.chapter_id) + ':' + String(row.role), row]),
+  );
   connection.prepare('DELETE FROM foreshadowing_chapters WHERE foreshadowing_id = ?').run(id);
   connection
     .prepare('DELETE FROM foreshadowing_relations WHERE source_foreshadowing_id = ?')
     .run(id);
   const insertChapter = connection.prepare(
     `INSERT INTO foreshadowing_chapters(
-       project_id, foreshadowing_id, chapter_id, role, created_at
-     ) VALUES(?, ?, ?, ?, ?)`,
+       project_id, foreshadowing_id, chapter_id, role, created_at, evidence_version_id,evidence_block_id,evidence_hash
+     ) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const link of valid.chapterLinks) {
-    insertChapter.run(valid.projectId, id, link.chapterId, link.role, now);
+    const anchor = anchors.get(link.chapterId + ':' + link.role);
+    insertChapter.run(
+      valid.projectId,
+      id,
+      link.chapterId,
+      link.role,
+      now,
+      anchor?.evidence_version_id ?? null,
+      anchor?.evidence_block_id ?? null,
+      anchor?.evidence_hash ?? null,
+    );
   }
   const insertRelation = connection.prepare(
     `INSERT INTO foreshadowing_relations(

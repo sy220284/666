@@ -56,9 +56,15 @@ export const ArcMilestoneStatusSchema = z.enum(['planned', 'hit', 'skipped']);
 export const ArcMilestoneConfirmationSourceSchema = z.enum(['author', 'state_proposal']);
 export const NarrativeAttentionSchema = z.enum(['none', 'due', 'overdue', 'blocked']);
 
+const EvidenceAnchorSchema = z.strictObject({
+  versionId: z.uuid(),
+  blockId: z.uuid(),
+  contentHash: z.string().regex(/^[a-f0-9]{64}$/u),
+});
 export const ForeshadowingChapterLinkSchema = z.strictObject({
   chapterId: z.uuid(),
   role: ForeshadowingChapterRoleSchema,
+  evidence: EvidenceAnchorSchema.extend({ freshness: z.enum(['current', 'stale']) }).optional(),
 });
 export const ForeshadowingRelationSchema = z.strictObject({
   targetForeshadowingId: z.uuid(),
@@ -136,7 +142,18 @@ export const ForeshadowingSaveInputSchema = z
     description: z.string().trim().max(20_000).default(''),
     revealFromChapterId: z.uuid().nullable().default(null),
     revealByChapterId: z.uuid().nullable().default(null),
-    chapterLinks: z.array(ForeshadowingChapterLinkSchema).max(500).default([]),
+    chapterLinks: z
+      .array(ForeshadowingChapterLinkSchema.omit({ evidence: true }))
+      .max(500)
+      .default([]),
+    evidenceChange: z
+      .strictObject({
+        chapterId: z.uuid(),
+        role: ForeshadowingChapterRoleSchema,
+        expected: EvidenceAnchorSchema.nullable(),
+        next: EvidenceAnchorSchema.nullable(),
+      })
+      .optional(),
     relations: z.array(ForeshadowingRelationSchema).max(500).default([]),
   })
   .superRefine((value, context) => {

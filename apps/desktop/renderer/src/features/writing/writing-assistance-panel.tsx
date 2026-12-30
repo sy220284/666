@@ -36,6 +36,7 @@ export function WritingAssistancePanel({
   const refresh = useCallback(async (): Promise<void> => {
     const generation = requestTracker.begin();
     setState('loading');
+    setView(null);
     try {
       const next = await loadWritingAssistance(bridge, projectId, chapterId);
       if (!requestTracker.isCurrent(generation)) return;
@@ -81,8 +82,22 @@ export function WritingAssistancePanel({
               : `当前稿已保存 · 保存序号 ${savedRevision ?? 0}`}
       </p>
 
-      {view ? (
+      {view && view.chapterId === chapterId ? (
         <div className="writing-assistance__sections">
+          <details className="writing-assistance__disclosure">
+            <summary>
+              写前核对 · {view.sceneBeats.length} 个场景 · {view.characters.length} 位人物
+            </summary>
+            <ul>
+              <li>{view.goal?.goal.trim() ? '已填写章节目标' : '尚未填写章节目标，可自由写作'}</li>
+              <li>{view.previousEnding?.text ? '已载入上章结尾' : '暂无可用的上章结尾'}</li>
+              <li>必写场景 {view.sceneBeats.filter((beat) => beat.required).length} 个</li>
+              <li>修改任务 {view.todos.length} 项</li>
+              <li>
+                {view.warnings.length ? '部分资料读取失败，请刷新后核对' : '按上次读取的资料汇总'}
+              </li>
+            </ul>
+          </details>
           {view.foreshadowings.some((item) => item.attention !== 'none') ? (
             <p data-foreshadow-reminder>
               伏笔提醒 ·{' '}

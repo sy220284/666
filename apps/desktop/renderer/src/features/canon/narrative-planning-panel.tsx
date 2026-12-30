@@ -4,6 +4,7 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import { useBridgeQuery } from '../../bridge/use-bridge-resource.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { ChapterNameSelect, type CanonAuthorReferences } from './canon-author-fields.js';
+import { ForeshadowEvidence } from './foreshadow-evidence.js';
 import { NarrativePlanningEditors } from './narrative-planning-editors.js';
 import { NarrativePlanningResults } from './narrative-planning-results.js';
 
@@ -86,6 +87,48 @@ export function NarrativePlanningPanel({
             : '读取中…'}
       </p>
       <NarrativePlanningResults catalog={resource.data} references={references} />
+      {resource.data?.foreshadowings.some((item) => item.chapterLinks.length > 0) && (
+        <details className="feature-card">
+          <summary>伏笔原文证据</summary>
+          {resource.data.foreshadowings.map(
+            (item) =>
+              item.chapterLinks.length > 0 && (
+                <article key={item.id}>
+                  <h4>{item.title}</h4>
+                  {item.chapterLinks.map((link) => {
+                    const chapter = references.chapters.find((c) => c.id === link.chapterId);
+                    const key = link.chapterId + link.role;
+                    return chapter ? (
+                      <div key={key}>
+                        <strong>
+                          {
+                            {
+                              plant: '埋设',
+                              reinforce: '强化',
+                              partial_reveal: '部分揭示',
+                              reveal: '揭示',
+                              reference: '引用',
+                            }[link.role]
+                          }
+                        </strong>
+                        <ForeshadowEvidence
+                          bridge={bridge}
+                          item={item}
+                          chapter={chapter}
+                          link={link}
+                          readOnly={readOnly}
+                          onRefresh={resource.refresh}
+                        />
+                      </div>
+                    ) : (
+                      <p key={key}>章节不可用，请复核来源。</p>
+                    );
+                  })}
+                </article>
+              ),
+          )}
+        </details>
+      )}
       <NarrativePlanningEditors
         bridge={bridge}
         catalog={resource.data}

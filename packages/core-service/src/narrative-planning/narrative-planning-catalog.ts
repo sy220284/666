@@ -31,17 +31,40 @@ function chapterLinks(connection: DatabaseSync, foreshadowingId: string) {
     {
       readonly chapterId: string;
       readonly role: string;
+      readonly versionId: string | null;
+      readonly blockId: string | null;
+      readonly contentHash: string | null;
+      readonly current: number;
     }[]
   >(
     connection
       .prepare(
-        `SELECT chapter_id AS chapterId, role
-           FROM foreshadowing_chapters
+        `SELECT link.chapter_id AS chapterId, link.role,
+ link.evidence_version_id AS versionId, link.evidence_block_id AS blockId,
+ link.evidence_hash AS contentHash,
+ EXISTS(SELECT 1 FROM chapters c JOIN versions v ON v.chapter_id=c.id AND v.id=c.final_version_id
+ JOIN version_blocks b ON b.version_id=v.id
+ WHERE c.id=link.chapter_id AND c.deleted_at IS NULL AND v.id=link.evidence_version_id
+ AND b.logical_block_id=link.evidence_block_id AND b.content_hash=link.evidence_hash) AS current
+           FROM foreshadowing_chapters link
           WHERE foreshadowing_id = ?
           ORDER BY chapter_id, role`,
       )
       .all(foreshadowingId),
-  ).map((row) => ({ chapterId: narrativeText(row.chapterId), role: narrativeText(row.role) }));
+  ).map((row) => ({
+    chapterId: narrativeText(row.chapterId),
+    role: narrativeText(row.role),
+    ...(row.versionId
+      ? {
+          evidence: {
+            versionId: row.versionId,
+            blockId: row.blockId,
+            contentHash: row.contentHash,
+            freshness: row.current ? 'current' : 'stale',
+          },
+        }
+      : {}),
+  }));
 }
 
 function foreshadowingRelations(connection: DatabaseSync, foreshadowingId: string) {

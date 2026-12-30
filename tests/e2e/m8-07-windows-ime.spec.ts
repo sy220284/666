@@ -117,7 +117,7 @@ test('Windows真实Microsoft拼音在打字机模式完成候选、确认、切�
   try {
     const page = await application.firstWindow();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
-    await page.locator('[data-onboarding-entry="quick"]').click();
+    await page.locator('[data-create-project]').click();
     await page.locator('[data-project-name]').fill('Windows真实拼音验收');
     await page.locator('[data-confirm-create-project]').click();
     const writingWorkbench = page.locator('[data-writing-workbench]');

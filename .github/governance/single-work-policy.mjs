@@ -22,25 +22,16 @@ export function validatePullRequestShape({ head, base, sameRepository = true }) 
 
 export function candidateFromEvent(event, repository) {
   const run = event.workflow_run;
-  const pull = event.pull_request;
-  if (run) {
-    if (
-      run.name !== 'Quality' ||
-      run.event !== 'pull_request' ||
-      run.path !== '.github/workflows/quality.yml' ||
-      run.head_repository?.full_name !== repository ||
-      event.action !== 'in_progress'
-    ) throw new Error('Unexpected Quality event');
-  } else if (
-    event.action !== 'reopened' ||
-    pull?.head?.repo?.full_name !== repository ||
-    pull.base?.repo?.full_name !== repository ||
-    pull.base?.ref !== 'main'
-  ) throw new Error('Unexpected recovery event');
-  const head = run ? run.head_branch : pull.head.ref;
-  const sha = run ? run.head_sha : pull.head.sha;
+  if (
+    !run ||
+    run.name !== 'Quality' ||
+    run.event !== 'pull_request' ||
+    run.path !== '.github/workflows/quality.yml' ||
+    run.head_repository?.full_name !== repository ||
+    event.action !== 'in_progress'
+  ) throw new Error('Unexpected Quality event');
+  const { head_branch: head, head_sha: sha } = run;
   if (!integrationBranches.has(head) || !fullSha(sha)) throw new Error('Invalid integration head');
-  if (!run) return { head, sha, number: pull.number };
   const linked = run.pull_requests;
   if (
     !Array.isArray(linked) ||
@@ -65,7 +56,7 @@ export function bindOpenPull(candidate, pulls, repository, baseSha) {
     !Number.isSafeInteger(pull.number) ||
     pull.number < 1 ||
     candidate.number !== pull.number ||
-    (candidate.baseSha !== undefined && candidate.baseSha !== baseSha) ||
+    candidate.baseSha !== baseSha ||
     pull.state !== 'open' ||
     pull.head?.repo?.full_name !== repository ||
     pull.base?.repo?.full_name !== repository ||

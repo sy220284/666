@@ -154,8 +154,8 @@ async function main() {
     const text = await source(`.github/workflows/${name}`);
     workflows.set(name, text);
     validateActions(errors, name, text);
-    if (/pull_request_target\s*:/u.test(text) && name !== 'pr-policy.yml') {
-      errors.push(`${name}: pull_request_target is reserved for trusted PR policy`);
+    if (/pull_request_target\s*:/u.test(text)) {
+      errors.push(`${name}: pull_request_target is disabled`);
     }
   }
 

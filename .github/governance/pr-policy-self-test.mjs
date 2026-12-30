@@ -70,6 +70,9 @@ const base = { ref: 'main', repo, sha: 'a'.repeat(40) };
 for (const ref of ['work', 'governance']) {
   const head = { ref, repo, sha: 'b'.repeat(40) };
   const pull = { number: 12, state: 'open', head, base };
+  assert.throws(() =>
+    candidateFromEvent({ action: 'reopened', pull_request: pull }, repo.full_name),
+  );
   const run = {
     name: 'Quality',
     path: '.github/workflows/quality.yml',

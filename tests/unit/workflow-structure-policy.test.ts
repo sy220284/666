@@ -170,16 +170,15 @@ describe('workflow structure policy', () => {
 });
 
 describe('PR policy trust boundary', () => {
-  it('validates the Quality trigger with or without transitional recovery', async () => {
+  it('accepts only the Quality trigger', async () => {
     const file = 'pr-policy.yml';
     const source = await readFile('.github/workflows/pr-policy.yml', 'utf8');
     expect(validateWorkflowStructure(file, source)).toEqual([]);
-    const migrated = source.replace(
-      / {2}pull_request_target:\n {4}branches: \[main\]\n {4}types: \[reopened\]\n/u,
-      '',
-    );
-    expect(validateWorkflowStructure(file, migrated)).toEqual([]);
     for (const changed of [
+      source.replace(
+        'on:\n',
+        'on:\n  pull_request_target:\n    branches: [main]\n    types: [reopened]\n',
+      ),
       source.replace('workflows: [Quality]', 'workflows: [Security]'),
       source.replace('types: [in_progress]', 'types: [completed]'),
       source.replace('contents: read', 'contents: write'),

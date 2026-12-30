@@ -139,15 +139,9 @@ export function validateWorkflowStructure(file, source) {
       !same(run?.workflows, ['Quality']) ||
       !same(run?.types, ['in_progress']) ||
       !same(run?.branches, ['work', 'governance']) ||
-      Object.keys(workflow.on).some(
-        (name) => !['workflow_run', 'pull_request_target'].includes(name),
-      )
+      !same(Object.keys(workflow.on), ['workflow_run'])
     ) {
       errors.push('pr-policy.yml: require Quality integration runs only');
-    }
-    const recovery = workflow.on.pull_request_target;
-    if (recovery && (!same(recovery.branches, ['main']) || !same(recovery.types, ['reopened']))) {
-      errors.push('pr-policy.yml: legacy recovery may only handle reopened main PRs');
     }
     const { validate, publish } = workflow.jobs;
     const checkoutRefs = (job) =>

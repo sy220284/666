@@ -48,6 +48,115 @@ afterEach(async () => {
 });
 
 describe('M1-07 immutable manual Versions', () => {
+  it('restores only a matching unlocked paragraph and checkpoints the complete draft', async () => {
+    const value = await harness();
+    try {
+      const project = await value.workspace.create(
+        randomUUID(),
+        { name: '单段恢复', channel: '长篇' },
+        value.parent,
+      );
+      const projectId = project.projectId;
+      const chapterId = value.structure.list(projectId).volumes[0]!.chapters[0]!.id;
+      const scope = { projectId, chapterId };
+      const draft = await value.drafts.open(randomUUID(), scope);
+      const first = draft.blocks[0]!;
+      const initial = await value.drafts.applyPatch(randomUUID(), {
+        ...scope,
+        draftId: draft.draftId,
+        baseRevision: draft.revision,
+        operations: [
+          {
+            type: 'update',
+            logicalBlockId: first.logicalBlockId,
+            expectedHash: first.contentHash!,
+            content: '原文',
+          },
+        ],
+      });
+      const version = value.versions;
+      const { versionId } = await version.create(randomUUID(), {
+        ...scope,
+        draftId: draft.draftId,
+        baseRevision: initial.revision,
+        title: '原版',
+      });
+      const edited = await value.drafts.applyPatch(randomUUID(), {
+        ...scope,
+        draftId: draft.draftId,
+        baseRevision: initial.revision,
+        operations: [
+          {
+            type: 'update',
+            logicalBlockId: first.logicalBlockId,
+            expectedHash: initial.blocks[0]!.contentHash!,
+            content: '修改后',
+          },
+          {
+            type: 'insert',
+            afterLogicalBlockId: first.logicalBlockId,
+            block: { blockType: 'paragraph', content: '保留本段', attributes: {} },
+          },
+        ],
+      });
+      const paragraph = {
+        logicalBlockId: first.logicalBlockId,
+        expectedHash: edited.blocks[0]!.contentHash!,
+      };
+      const input = {
+        ...scope,
+        versionId,
+        expectedDraftId: edited.draftId,
+        expectedRevision: edited.revision,
+        paragraph,
+      };
+      for (const invalid of [
+        { ...paragraph, expectedHash: initial.blocks[0]!.contentHash! },
+        {
+          logicalBlockId: edited.blocks[1]!.logicalBlockId,
+          expectedHash: edited.blocks[1]!.contentHash!,
+        },
+      ]) {
+        await expect(
+          version.restore(randomUUID(), { ...input, paragraph: invalid }),
+        ).rejects.toMatchObject({ code: 'VERSION_REVISION_CONFLICT' });
+      }
+      expect(version.list(scope).versions).toHaveLength(1);
+      const restored = await version.restore(randomUUID(), input);
+      expect(restored.blocks.map((b) => b.text)).toEqual(['原文', '保留本段']);
+      expect(restored.blocks[1]).toEqual(edited.blocks[1]);
+      const checkpoint = version.list(scope).versions.find((v) => v.versionType === 'checkpoint')!;
+      expect(
+        version.get({ ...scope, versionId: checkpoint.versionId }).blocks.map((b) => b.text),
+      ).toEqual(['修改后', '保留本段']);
+      const locked = await value.drafts.applyPatch(randomUUID(), {
+        ...scope,
+        draftId: restored.draftId,
+        baseRevision: restored.revision,
+        operations: [
+          {
+            type: 'set-lock',
+            logicalBlockId: first.logicalBlockId,
+            expectedHash: restored.blocks[0]!.contentHash!,
+            locked: true,
+          },
+        ],
+      });
+      await expect(
+        version.restore(randomUUID(), {
+          ...scope,
+          versionId: checkpoint.versionId,
+          expectedDraftId: locked.draftId,
+          expectedRevision: locked.revision,
+          paragraph: { ...paragraph, expectedHash: locked.blocks[0]!.contentHash! },
+        }),
+      ).rejects.toMatchObject({ code: 'VERSION_REVISION_CONFLICT' });
+      expect(version.list(scope).versions).toHaveLength(2);
+    } finally {
+      await value.workspace.shutdown();
+      await value.appRuntime.close();
+    }
+  });
   it('creates, finalizes and restores a Version as a new active Draft with a recovery checkpoint', async () => {
     const value = await harness();
     try {

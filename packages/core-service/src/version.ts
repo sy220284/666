@@ -536,6 +536,29 @@ export class VersionService {
       }
 
       const currentBlocks = readDraftBlocksForVersion(database, current.draftId);
+      let restoredBlocks = version.blocks;
+      if (input.paragraph) {
+        const { logicalBlockId, expectedHash } = input.paragraph;
+        const target = currentBlocks.find((block) => block.logicalBlockId === logicalBlockId);
+        const source = version.blocks.find((block) => block.logicalBlockId === logicalBlockId);
+        if (
+          !target ||
+          !source ||
+          target.locked ||
+          target.contentHash !== expectedHash ||
+          target.blockType !== 'paragraph' ||
+          source.blockType !== 'paragraph' ||
+          target.text === source.text
+        ) {
+          throw new VersionServiceError(
+            'VERSION_REVISION_CONFLICT',
+            'The paragraph is unavailable, unchanged, locked or stale.',
+          );
+        }
+        restoredBlocks = currentBlocks.map((block) =>
+          block === target ? { ...source, orderKey: target.orderKey } : block,
+        );
+      }
       persistVersion(database, {
         versionId: checkpointVersionId,
         projectId: input.projectId,
@@ -546,7 +569,9 @@ export class VersionService {
         parentVersionId: null,
         sourceCandidateId: null,
         title: `恢复前自动留档 · ${now} · ${checkpointVersionId.slice(0, 8)}`,
-        description: `恢复历史版本 ${input.versionId} 前自动保存的当前稿。`,
+        description: input.paragraph
+          ? `恢复历史版本 ${input.versionId} 中的单段前自动保存的当前稿。`
+          : `恢复历史版本 ${input.versionId} 前自动保存的当前稿。`,
         label: 'restore',
         createdAt: now,
         blocks: currentBlocks,
@@ -576,7 +601,7 @@ export class VersionService {
            attributes_json, source, locked, content_hash, revision
          ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       );
-      for (const block of version.blocks) {
+      for (const block of restoredBlocks) {
         insert.run(
           this.#idFactory(),
           newDraftId,
@@ -605,9 +630,9 @@ export class VersionService {
           'The chapter active Draft changed before the restore committed.',
         );
       }
-      const operations = version.blocks.map((block, index) => ({
+      const operations = restoredBlocks.map((block, index) => ({
         type: 'insert',
-        afterLogicalBlockId: index === 0 ? null : version.blocks[index - 1]!.logicalBlockId,
+        afterLogicalBlockId: index === 0 ? null : restoredBlocks[index - 1]!.logicalBlockId,
         block: {
           blockType: block.blockType,
           content: block.text,
@@ -627,7 +652,7 @@ export class VersionService {
           newDraftId,
           requestId,
           JSON.stringify(operations),
-          JSON.stringify(version.blocks.map((block) => ({ ...block, revision: 1 }))),
+          JSON.stringify(restoredBlocks.map((block) => ({ ...block, revision: 1 }))),
           now,
         );
       return DraftDocumentSchema.parse({
@@ -636,7 +661,7 @@ export class VersionService {
         draftId: newDraftId,
         status: 'active',
         revision: 1,
-        blocks: version.blocks,
+        blocks: restoredBlocks,
       });
     });
   }

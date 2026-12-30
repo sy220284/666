@@ -94,6 +94,12 @@ export const VersionGetInputSchema = VersionChapterInputSchema.extend({
 }).strict();
 export const VersionSetFinalInputSchema = VersionGetInputSchema;
 export const VersionRestoreInputSchema = VersionGetInputSchema.extend({
+  paragraph: z
+    .strictObject({
+      logicalBlockId: DraftEntityIdSchema,
+      expectedHash: DraftContentHashValueSchema,
+    })
+    .optional(),
   expectedDraftId: DraftEntityIdSchema,
   expectedRevision: z.number().int().nonnegative(),
 }).strict();

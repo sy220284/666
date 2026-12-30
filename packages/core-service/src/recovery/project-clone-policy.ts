@@ -54,6 +54,7 @@ const PROJECT_CLONE_POLICY = new Map<string, ProjectCloneAction>([
   ['project_dictionary', 'preserve'],
   ['project_settings', 'preserve'],
   ['story_digests', 'regenerate'],
+  ['semantic_memory_recalls', 'drop'],
   ['project_journal_preferences', 'clone-remap'],
   ['project_journal_entries', 'clone-remap'],
   ['generation_runs', 'clone-remap'],
@@ -96,7 +97,9 @@ function quoteIdentifier(identifier: string): string {
 
 function schemaTables(database: DatabaseSync): readonly { name: string; sql: string | null }[] {
   return database
-    .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .prepare(
+      "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    )
     .all()
     .map((row) => ({
       name: String(row.name),
@@ -111,10 +114,7 @@ export function projectCloneTables(database: DatabaseSync): readonly string[] {
     .map((row) => row.name);
   const tables = rows
     .map((row) => row.name)
-    .filter(
-      (name) =>
-        !virtualRoots.some((root) => name !== root && name.startsWith(`${root}_`)),
-    )
+    .filter((name) => !virtualRoots.some((root) => name !== root && name.startsWith(`${root}_`)))
     .sort((left, right) => left.localeCompare(right, 'en'));
   const unknown = tables.filter((table) => !PROJECT_CLONE_POLICY.has(table));
   if (unknown.length > 0) {
@@ -149,6 +149,8 @@ export function prepareProjectClone(database: DatabaseSync, timestamp: string): 
   deleteAll(database, available, 'command_receipts');
   deleteAll(database, available, 'semantic_revision');
   deleteAll(database, available, 'story_digests');
+  // A recall receipt is tied to a specific project snapshot and model request.
+  deleteAll(database, available, 'semantic_memory_recalls');
 
   for (const table of [
     'fts_draft_blocks',

@@ -176,7 +176,10 @@ export function VersionPanel({
     });
   };
 
-  const restore = async (versionId: string): Promise<void> => {
+  const restore = async (
+    versionId: string,
+    paragraph?: { logicalBlockId: string; expectedHash: string },
+  ): Promise<void> => {
     if (interactionLocked(pending, readOnly)) return;
     await runVersionOperation(async () => {
       if (!(await flush())) {
@@ -195,7 +198,15 @@ export function VersionPanel({
         );
         return;
       }
+      if (
+        paragraph &&
+        (draft.draftId !== current.data.draftId || draft.revision !== current.data.revision)
+      ) {
+        setStatus('当前稿有更新，请重新核对段落后再恢复。');
+        return;
+      }
       const outcome = await bridge.version.restore({
+        ...(paragraph ? { paragraph } : {}),
         projectId: project.projectId,
         chapterId: chapter.id,
         versionId,
@@ -375,6 +386,10 @@ export function VersionPanel({
         selected.chapterId === chapter.id &&
         selected.projectId === project.projectId ? (
           <VersionComparison
+            disabled={interactionLocked(readOnly, pending, analysisBusy)}
+            onRestore={(logicalBlockId, expectedHash) =>
+              void restore(selected.versionId, { logicalBlockId, expectedHash })
+            }
             key={selected.versionId}
             bridge={bridge}
             versions={versions}

@@ -6,6 +6,8 @@ import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { ReviewDiffPanel } from './review-diff-panel.js';
 
 interface Props {
+  disabled: boolean;
+  onRestore: (logicalBlockId: string, expectedHash: string) => void;
   bridge: RendererBridgeAdapter;
   draft: DraftDocument;
   selected: VersionDocument;
@@ -52,7 +54,14 @@ function ReadVersion({
     </>
   );
 }
-export function VersionComparison({ bridge, draft, selected, versions }: Props) {
+export function VersionComparison({
+  bridge,
+  draft,
+  selected,
+  versions,
+  disabled,
+  onRestore,
+}: Props) {
   const [leftId, setLeft] = useState('');
   const [baseId, setBase] = useState('');
   const options = versions.filter(
@@ -121,11 +130,80 @@ export function VersionComparison({ bridge, draft, selected, versions }: Props) 
           <p>右侧为「{selected.title}」。修改统计只比较左右两版，第三栏仅供同步阅读。</p>
         </div>
       )}
+      {!left && (
+        <ParagraphRestore
+          key={draft.draftId + ':' + draft.revision}
+          draft={draft}
+          selected={selected}
+          disabled={disabled}
+          onRestore={onRestore}
+        />
+      )}
       {left ? (
         <ReadVersion bridge={bridge} version={left} render={withBase} />
       ) : (
         withBase({ title: '当前已保存稿', text: draft.blocks.map((b) => b.text).join('\n\n') })
       )}
     </section>
+  );
+}
+
+function ParagraphRestore({
+  draft,
+  selected,
+  disabled,
+  onRestore,
+}: Pick<Props, 'draft' | 'selected' | 'disabled' | 'onRestore'>) {
+  const [id, setId] = useState('');
+  const historical = new Map(selected.blocks.map((block) => [block.logicalBlockId, block]));
+  const choices = draft.blocks.flatMap((target, index) => {
+    const source = historical.get(target.logicalBlockId);
+    if (
+      !source ||
+      !target.contentHash ||
+      target.locked ||
+      target.blockType !== 'paragraph' ||
+      source.blockType !== 'paragraph' ||
+      source.text === target.text
+    )
+      return [];
+    return [{ target, source, index, hash: target.contentHash }];
+  });
+  const choice = choices.find((item) => item.target.logicalBlockId === id);
+  return (
+    <details>
+      <summary>只恢复一段（{choices.length} 段可选）</summary>
+      <p>
+        仅列出标识一致、文字有变化且当前未锁定的段落。恢复会自动留档，保留当前段落顺序，带回历史段落的格式、来源和锁定状态。
+      </p>
+      {choices.length > 0 && (
+        <label>
+          按当前稿段序选择
+          <select value={id} onChange={(event) => setId(event.currentTarget.value)}>
+            <option value="">选择要恢复的段落</option>
+            {choices.map(({ target, index }) => (
+              <option key={target.logicalBlockId} value={target.logicalBlockId}>
+                第 {index + 1} 段 · {target.text.slice(0, 36)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {choice && (
+        <>
+          <h4>当前段落</h4>
+          <p>{choice.target.text}</p>
+          <h4>恢复后{choice.source.locked ? '（锁定）' : ''}</h4>
+          <p>{choice.source.text}</p>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onRestore(choice.target.logicalBlockId, choice.hash)}
+          >
+            留档并恢复第 {choice.index + 1} 段
+          </button>
+        </>
+      )}
+    </details>
   );
 }

@@ -77,6 +77,7 @@ for (const ref of ['work', 'governance']) {
     head_branch: ref,
     head_sha: head.sha,
     head_repository: repo,
+    pull_requests: [{ number: pull.number, head, base }],
   };
   const resolve = (changes) =>
     candidateFromEvent({ action: 'in_progress', workflow_run: { ...run, ...changes } }, repo.full_name);
@@ -84,14 +85,23 @@ for (const ref of ['work', 'governance']) {
   assert.deepEqual(bind([pull]), { number: 12, sha: head.sha });
   for (const changes of [
     { event: 'push' },
+    { pull_requests: [] },
+    { pull_requests: [pull, pull] },
+    { pull_requests: [{ ...pull, head: { ...head, sha: 'c'.repeat(40) } }] },
+    { pull_requests: [{ ...pull, base: { ...base, ref: 'other' } }] },
     { path: '.github/workflows/fake.yml' },
     { head_branch: 'main' },
     { head_sha: 'bad' },
     { head_repository: { full_name: 'other/book' } },
   ]) assert.throws(() => resolve(changes));
+  const newer = { ...base, sha: 'c'.repeat(40) };
+  assert.throws(() =>
+    bindOpenPull(resolve({}), [{ ...pull, base: newer }], repo.full_name, newer.sha),
+  );
   for (const pulls of [
     [],
     [pull, pull],
+    [{ ...pull, number: 13 }],
     [{ ...pull, state: 'closed' }],
     [{ ...pull, head: { ...head, sha: 'c'.repeat(40) } }],
     [{ ...pull, base: { ...base, sha: 'c'.repeat(40) } }],

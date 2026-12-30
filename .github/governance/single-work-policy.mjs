@@ -40,7 +40,18 @@ export function candidateFromEvent(event, repository) {
   const head = run ? run.head_branch : pull.head.ref;
   const sha = run ? run.head_sha : pull.head.sha;
   if (!integrationBranches.has(head) || !fullSha(sha)) throw new Error('Invalid integration head');
-  return { head, sha, number: run ? undefined : pull.number };
+  if (!run) return { head, sha, number: pull.number };
+  const linked = run.pull_requests;
+  if (
+    !Array.isArray(linked) ||
+    linked.length !== 1 ||
+    !Number.isSafeInteger(linked[0]?.number) ||
+    linked[0].head?.ref !== head ||
+    linked[0].head.sha !== sha ||
+    linked[0].base?.ref !== 'main' ||
+    !fullSha(linked[0].base.sha)
+  ) throw new Error('Quality must identify exactly one matching integration PR');
+  return { head, sha, number: linked[0].number, baseSha: linked[0].base.sha };
 }
 
 function fullSha(value) {
@@ -53,7 +64,8 @@ export function bindOpenPull(candidate, pulls, repository, baseSha) {
   if (
     !Number.isSafeInteger(pull.number) ||
     pull.number < 1 ||
-    (candidate.number !== undefined && candidate.number !== pull.number) ||
+    candidate.number !== pull.number ||
+    (candidate.baseSha !== undefined && candidate.baseSha !== baseSha) ||
     pull.state !== 'open' ||
     pull.head?.repo?.full_name !== repository ||
     pull.base?.repo?.full_name !== repository ||

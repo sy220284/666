@@ -10,6 +10,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { openPrimaryNavigation } from './author-shell-navigation.js';
+
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
 
@@ -163,7 +165,7 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
     expect(layout.overflow).toBeLessThanOrEqual(1);
     assertions.push('layout-no-horizontal-overflow');
 
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await expect(page.locator('[data-settings-dialog]')).toBeVisible();
     await page.locator('[data-settings-navigation="appearance"]').click();
     await expect(page.locator('[data-theme-id]')).toHaveCount(0);

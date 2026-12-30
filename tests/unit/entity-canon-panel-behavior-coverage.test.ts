@@ -200,6 +200,7 @@ async function renderPanel(options: {
   entities?: readonly Entity[];
   readOnly?: boolean;
   selectedEntityId?: string | null;
+  entityTypeFilter?: Entity['entityType'];
 }): Promise<TestRenderer> {
   controls.resource.data = catalog(...(options.entities ?? [entity()]));
   let renderer!: TestRenderer;
@@ -210,6 +211,7 @@ async function renderPanel(options: {
         projectId,
         readOnly: options.readOnly ?? false,
         selectedEntityId: options.selectedEntityId,
+        entityTypeFilter: options.entityTypeFilter,
       }),
     );
     await flushPromises();
@@ -295,6 +297,48 @@ describe('EntityCanonPanel author behavior coverage', () => {
       aliases: ['旧楼', '雨楼'],
       summary: '城南旧楼',
     });
+  });
+
+  it('keeps the character shortcut inside its category for selection and saved edits', async () => {
+    const characters = entity();
+    const place = entity({ id: otherEntityId, entityType: 'location', name: '听雨楼' });
+    const harness = createBridge(catalog(place, characters));
+    const renderer = await renderPanel({
+      bridge: harness.bridge,
+      entities: [place, characters],
+      selectedEntityId: place.id,
+      entityTypeFilter: 'character',
+    });
+
+    expect(textContent(renderer.root)).toContain('角色库');
+    expect(textContent(renderer.root)).not.toContain('听雨楼');
+    expect(nodeWithProp(renderer.root, 'data-canon-entity-select').props.value).toBe(characters.id);
+    expect(nodeWithProp(renderer.root, 'name', 'entityType').props.disabled).toBe(true);
+    await submit(nodeWithProp(renderer.root, 'data-canon-entity-form'), {
+      entityType: 'location',
+      name: '沈砚',
+      aliases: '',
+      summary: '更新人物介绍',
+    });
+    expect(harness.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityId: characters.id,
+        patch: expect.objectContaining({ entityType: 'character' }),
+      }),
+    );
+    await act(async () => invoke(nodeWithProp(renderer.root, 'data-new-entity'), 'onClick'));
+    await submit(nodeWithProp(renderer.root, 'data-canon-entity-form'), {
+      entityType: 'location',
+      name: '新人物',
+      aliases: '',
+      summary: '',
+    });
+    expect(harness.createEntity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityType: 'character',
+        name: '新人物',
+      }),
+    );
   });
 
   it('rejects invalid fact input before persistence and writes a valid custom fact exactly once', async () => {

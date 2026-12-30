@@ -35,7 +35,7 @@ interface VisualMismatch {
 
 async function launch(userDataPath: string, createParent: string): Promise<ElectronApplication> {
   // Pin rasterization for the reference capture, not for normal product E2E.
-  // Skia runtime CPU/GPU paths can round anti-aliased icon edges differently.
+  // Skia runtime CPU/GPU paths can round anti-aliased edges differently.
   const args = ['--disable-gpu', '--disable-skia-runtime-opts', '--force-color-profile=srgb'];
   if (process.getuid?.() === 0) args.push('--no-sandbox');
   args.push(path.join(root, 'apps/desktop/main'));
@@ -97,7 +97,8 @@ async function captureStableScreenshot(page: Page): Promise<Buffer> {
   await expect(page.locator('.react-top-bar')).toBeVisible();
   await expect(page.locator('.react-brand')).toBeVisible();
   await expect(page.locator('[data-open-command-palette]')).toBeVisible();
-  await expect(page.locator('[data-open-context-help]')).toBeVisible();
+  await expect(page.locator('[data-open-task-queue]')).toBeVisible();
+  await expect(page.getByLabel('创作者菜单', { exact: true })).toBeVisible();
   await expect(page.locator('[data-open-settings]')).toBeVisible();
 
   let previous: Buffer | null = null;

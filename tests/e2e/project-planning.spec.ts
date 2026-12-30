@@ -5,6 +5,8 @@ import path from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 import type { WorldforgeBridge } from '@worldforge/contracts';
 
+import { openAuthorCommand } from './author-shell-navigation.js';
+
 const temporaryDirectories: string[] = [];
 const root = process.cwd();
 
@@ -67,7 +69,7 @@ test('skips and completes 作品核心, drags PlotNodes, and leaves Draft unchan
       return { projectId: active.data.projectId, draft: draft.data };
     });
 
-    await page.locator('[data-open-planning]').click();
+    await openAuthorCommand(page, 'navigation.planning', '创作规划');
     await expect(page.locator('[data-planning-dialog]')).toBeVisible();
     await expect(page.locator('[data-planning-disclosure="beginner"]')).toBeVisible();
     await expect(page.locator('[data-brief-form] textarea')).toHaveCount(4);
@@ -112,7 +114,7 @@ test('skips and completes 作品核心, drags PlotNodes, and leaves Draft unchan
     await page.locator('[data-close-planning]').click();
     await page.reload();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
-    await page.locator('[data-open-planning]').click();
+    await openAuthorCommand(page, 'navigation.planning', '创作规划');
     const beginner = page.locator('[data-planning-disclosure="beginner"]');
     if (await beginner.isVisible()) {
       await page.locator('[data-planning-mode="professional"]').click();

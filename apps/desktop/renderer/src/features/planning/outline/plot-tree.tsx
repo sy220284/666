@@ -69,10 +69,10 @@ export function PlotTree({
             </span>
           </div>
           <div className="inline-actions">
-            <button disabled={command.pending} type="button" onClick={() => onCreateChild(node.id)}>
+            <button disabled={blocked} type="button" onClick={() => onCreateChild(node.id)}>
               +子节点
             </button>
-            <button disabled={command.pending} type="button" onClick={() => onEdit(node)}>
+            <button disabled={blocked} type="button" onClick={() => onEdit(node)}>
               编辑
             </button>
             <button

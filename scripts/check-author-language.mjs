@@ -198,7 +198,15 @@ function scanText(file, source) {
 
   if (rendererAuthorSurface(file)) {
     for (const [phrase, replacement] of prohibitedAuthorPhrases) {
-      if (searchable.includes(phrase)) {
+      // The author's approved dashboard image explicitly names this single panel 最近项目.
+      // Its heading is the sole exception; other surfaces retain the common vocabulary.
+      const allowedReferenceHeading =
+        phrase === '最近项目' &&
+        relative === 'apps/desktop/renderer/src/features/home/home-page.tsx';
+      const visibleText = allowedReferenceHeading
+        ? searchable.replace(/^最近项目$/mu, '')
+        : searchable;
+      if (visibleText.includes(phrase)) {
         violations.push(`${relative}: 作者可见文本包含旧称“${phrase}”，应使用“${replacement}”`);
       }
     }

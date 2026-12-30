@@ -352,11 +352,17 @@ describe('M11-05 灵感胶囊真实交互覆盖', () => {
     await invoke(button(renderer.root, '开始探索'), 'onClick');
     expect(textContent(renderer.root)).toContain('请先写下想探索的方向。');
 
-    const scope = renderer.root.findAll((node) => node.type === 'select')[4]!;
+    const scope = control(renderer.root, 'select', (node) =>
+      Boolean(node.props['data-idea-scope']),
+    );
     await invoke(scope, 'onChange', { target: { value: 'chapter' } });
-    const chapterSelect = renderer.root.findAll((node) => node.type === 'select')[5]!;
+    const chapterSelect = control(renderer.root, 'select', (node) =>
+      Boolean(node.props['data-idea-chapter']),
+    );
     await invoke(chapterSelect, 'onChange', { target: { value: '' } });
-    const textarea = control(renderer.root, 'textarea', () => true);
+    const textarea = control(renderer.root, 'textarea', (node) =>
+      Boolean(node.props['data-idea-instruction']),
+    );
     await invoke(textarea, 'onChange', { target: { value: '继续探索' } });
     await invoke(button(renderer.root, '开始探索'), 'onClick');
     expect(textContent(renderer.root)).toContain('请先选择一个章节范围。');
@@ -370,7 +376,9 @@ describe('M11-05 灵感胶囊真实交互覆盖', () => {
 
   it('覆盖探索轮询的读取失败、替代、运行中、成功、取消与失败终态', async () => {
     const { renderer } = await mount(bridge());
-    const textarea = control(renderer.root, 'textarea', () => true);
+    const textarea = control(renderer.root, 'textarea', (node) =>
+      Boolean(node.props['data-idea-instruction']),
+    );
     await invoke(textarea, 'onChange', { target: { value: '追踪这条线索' } });
 
     generationGetRun.mockResolvedValueOnce(failure('状态读取失败'));

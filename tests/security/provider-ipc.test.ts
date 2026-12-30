@@ -87,6 +87,19 @@ function harness() {
           return { ok: true, operation: operation.operation, data: { providers: [summary] } };
         case PROVIDER_CORE_OPERATIONS.remove:
           return { ok: true, operation: operation.operation, data: { removed: true } };
+        case PROVIDER_CORE_OPERATIONS.listModels:
+          return {
+            ok: true,
+            operation: operation.operation,
+            data: {
+              providerId: stored.id,
+              configUpdatedAt: stored.updatedAt,
+              status: 'available',
+              models: [stored.model, 'writer-next'],
+              complete: true,
+              checkedAt: now,
+            },
+          };
         case PROVIDER_CORE_OPERATIONS.testConnection:
           return {
             ok: true,
@@ -189,6 +202,78 @@ describe('M4-03 Provider IPC security boundary', () => {
     expect(JSON.stringify(result)).not.toContain(secret);
     expect(JSON.stringify(result)).not.toContain(credentialRef);
     expect(JSON.stringify(subject.log.mock.calls)).not.toContain(secret);
+  });
+
+  it('读取目录只接受保存的连接ID，不走生成探测、不泄露密钥并复用限时缓存', async () => {
+    const subject = harness();
+    const handler = subject.handlers.get('worldforge:provider:list-models')!;
+    const command = {
+      ...base,
+      command: APP_COMMANDS.providerListModels,
+      payload: { providerId: stored.id, force: false },
+    };
+    const result = await handler(trusted, command);
+    expect(result).toMatchObject({
+      ok: true,
+      data: { providerId: stored.id, models: [stored.model, 'writer-next'] },
+    });
+    expect(
+      subject.operations.filter(
+        (operation) => operation.operation === PROVIDER_CORE_OPERATIONS.listModels,
+      ),
+    ).toEqual([expect.objectContaining({ config: stored, credential: secret })]);
+    expect(
+      subject.operations.some(
+        (operation) => operation.operation === PROVIDER_CORE_OPERATIONS.testConnection,
+      ),
+    ).toBe(false);
+    expect(JSON.stringify(result)).not.toContain(secret);
+    expect(JSON.stringify(result)).not.toContain(credentialRef);
+    await handler(trusted, { ...command, requestId: '550e8400-e29b-41d4-a716-446655440001' });
+    expect(
+      subject.operations.filter(
+        (operation) => operation.operation === PROVIDER_CORE_OPERATIONS.listModels,
+      ),
+    ).toHaveLength(1);
+    const before = subject.operations.length;
+    expect(
+      await handler(trusted, {
+        ...command,
+        payload: { ...command.payload, baseUrl: 'https://evil.invalid' },
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      await handler(
+        { senderFrame: { url: 'https://evil.invalid' } } as IpcMainInvokeEvent,
+        command,
+      ),
+    ).toMatchObject({ ok: false });
+    expect(subject.operations).toHaveLength(before);
+  });
+
+  it('已有密钥的保存连接不能把旧密钥保留到不同端点或协议', async () => {
+    const subject = harness();
+    const handler = subject.handlers.get('worldforge:provider:save')!;
+    const command = {
+      ...base,
+      command: APP_COMMANDS.providerSave,
+      payload: {
+        config: { ...editable, baseUrl: 'https://different.example/v1' },
+        credential: { action: 'preserve' },
+      },
+    };
+    expect(await handler(trusted, command)).toMatchObject({
+      ok: false,
+      error: { code: 'AI_CREDENTIAL_MISSING_002' },
+    });
+    expect(
+      subject.operations.some(
+        (operation) => operation.operation === PROVIDER_CORE_OPERATIONS.upsert,
+      ),
+    ).toBe(false);
+    expect(subject.credentialBroker.store).not.toHaveBeenCalled();
+    expect(subject.credentialBroker.resolveForProvider).not.toHaveBeenCalled();
+    expect(subject.credentialBroker.removeForProvider).not.toHaveBeenCalled();
   });
 
   it('resolves credentials only for the internal connection request and sanitizes the Renderer result', async () => {

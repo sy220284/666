@@ -292,7 +292,9 @@ export class CoreSupervisor {
             this.#commandTimeoutMs,
             Math.min(1_200_000, operation.config.timeoutMs * 4 + 5_000),
           )
-        : this.#commandTimeoutMs;
+        : operation.operation === 'provider.models.list'
+          ? Math.max(this.#commandTimeoutMs, 20_000)
+          : this.#commandTimeoutMs;
     const response = await this.#request(
       process,
       `core.provider.result:${requestId}`,

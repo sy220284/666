@@ -12,6 +12,7 @@ import {
 
 import { assertAccessibleSurface } from './accessibility-audit.js';
 import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
+import { clickProjectControl, openPrimaryNavigation } from './author-shell-navigation.js';
 
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
@@ -120,16 +121,22 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     const page = await application.firstWindow();
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
-    await setViewport(application, 1440, 1000);
+    await setViewport(application, 1672, 941);
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
     await expect(page.locator('[data-recent-empty]')).toBeVisible();
     await expect(page.locator('[data-recent-card]')).toHaveCount(0);
-    await expect(page.locator('[data-primary-navigation]')).toHaveCount(6);
-    for (const id of ['planning', 'writing', 'canon', 'checks']) {
-      const unavailable = page.locator(`[data-primary-navigation="${id}"]`);
-      await expect(unavailable).toBeDisabled();
-      await expect(unavailable).toHaveAttribute('title', /\S/u);
-    }
+    await expect(page.locator('[data-primary-navigation]')).toHaveCount(8);
+    await expect(page.locator('[data-primary-navigation]')).toHaveText([
+      '工作台',
+      '创作项目',
+      'AI Agent',
+      '技能中心',
+      '素材库',
+      '知识库',
+      '任务队列',
+      '设置',
+    ]);
+    await expect(page.locator('[data-home-quick-entry]')).toHaveCount(8);
     await expect(page.locator('[data-home-workflow]')).toHaveCount(5);
     for (const id of ['inspiration', 'planning', 'writing', 'review', 'delivery']) {
       await expect(page.locator(`[data-home-workflow="${id}"]`)).toBeDisabled();
@@ -146,6 +153,12 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
       .toBe(true);
     await assertAccessibleSurface(page, '首次首页');
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-empty.png');
+    // Create real isolated authors' projects rather than copying reference sample records into UI.
+    for (const name of ['设定集验收', '海图世界验收']) {
+      await createProject(page, name);
+      await clickProjectControl(page, '[data-close-project]');
+      await goHome(page);
+    }
     await createProject(page, '秋日书房入口验收');
 
     const editor = page.locator('[data-draft-content]');
@@ -155,15 +168,67 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     await page.locator('[data-save-draft]').click();
     await expect(page.locator('[data-draft-state]')).toHaveText('已手动保存');
     await page.locator('[data-draft-more-actions] > summary').click();
+    await openPrimaryNavigation(page, 'projects');
+    await expect(page.locator('[data-reference-project-card]')).toHaveCount(3);
+    for (const [name, category] of [
+      ['秋日书房入口验收', 'novel'],
+      ['海图世界验收', 'world'],
+      ['设定集验收', 'setting'],
+    ] as const) {
+      const select = page.getByLabel(`《${name}》分类`, { exact: true });
+      await select.selectOption(category);
+      await expect(select).toHaveValue(category);
+      await expect(select).toBeEnabled();
+    }
     await goHome(page);
+    await expect(page.locator('[data-recent-card]')).toHaveCount(3);
+    await page.locator('[data-home-project-filter="novel"]').click();
+    await expect(page.locator('[data-recent-card]')).toHaveCount(1);
+    await expect(page.locator('[data-recent-card]')).toContainText('秋日书房入口验收');
+    await page.locator('[data-home-project-filter="all"]').click();
+    await expect(page.locator('[data-recent-card]')).toHaveCount(3);
+    await expectNoPageOverflow(page, '参考图原始尺寸');
+    // Reference layout's physical content size, not a scaled mockup.
+    await expect
+      .poll(async () => await page.locator('.home-hero').boundingBox())
+      .toMatchObject({ y: 0 });
+    const boxes = await page.evaluate(() => {
+      const get = (selector: string) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        if (!rect) throw new Error(`REFERENCE_GEOMETRY_MISSING:${selector}`);
+        return {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          bottom: rect.bottom,
+        };
+      };
+      return {
+        side: get('.react-primary-nav'),
+        hero: get('.home-hero'),
+        workflow: get('.home-workflow'),
+        recent: get('.home-reference-projects'),
+        agents: get('.home-creative-tools'),
+        quick: get('.home-quick-entries'),
+      };
+    });
+    expect(boxes.side.width).toBeCloseTo(175, 0);
+    expect(boxes.hero.height).toBeCloseTo(300, 0);
+    expect(Math.abs(boxes.workflow.y - boxes.agents.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs(boxes.workflow.x - boxes.recent.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(boxes.workflow.width - boxes.recent.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(boxes.recent.bottom - boxes.agents.bottom)).toBeLessThanOrEqual(2);
+    expect(boxes.quick.bottom).toBeLessThanOrEqual(941);
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-project.png');
 
     const workflow = [
-      ['inspiration', '[data-testid="research-workbench"]', 'canon'],
-      ['planning', '[data-planning-dialog]', 'planning'],
-      ['writing', '[data-writing-workbench]', 'writing'],
-      ['review', '[data-checks-workbench]', 'checks'],
-      ['delivery', '[data-text-io-dialog]', 'checks'],
+      ['inspiration', '[data-reference-assets-page="inspiration"]', 'knowledge'],
+      ['planning', '[data-planning-dialog]', 'projects'],
+      // No provider is configured in this clean author fixture; generation must guide to settings.
+      ['writing', '[data-provider-settings]', 'settings'],
+      ['review', '[data-checks-workbench]', 'projects'],
+      ['delivery', '[data-text-io-dialog]', 'projects'],
     ] as const;
     for (const [id, destination, primary] of workflow) {
       await goHome(page);
@@ -189,33 +254,76 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
       await captureAcceptanceScreenshot(page, 'ui-workbench', `workflow-${id}.png`);
     }
 
-    const shortcuts = [
-      ['canon', '[data-canon-dialog]', 'canon'],
-      ['research', '[data-testid="research-workbench"]', 'canon'],
-      ['journal', '[data-testid="journal-workbench"]', 'canon'],
-      ['recovery', '[data-recovery-dialog]', 'checks'],
+    const quickEntries = [
+      'inspiration',
+      'settings-management',
+      'characters',
+      'scenes',
+      'plot',
+      'style',
+      'style-transfer',
+      'evaluation',
     ] as const;
-    for (const [id, destination, primary] of shortcuts) {
+    for (const id of quickEntries) {
       await goHome(page);
-      await page.locator(`[data-home-shortcut="${id}"]`).click();
-      await expect(page.locator(destination)).toBeVisible();
-      await expect(page.locator(`[data-primary-navigation="${primary}"]`)).toHaveAttribute(
+      await page.locator(`[data-home-quick-entry="${id}"]`).click();
+      await expect(page.locator(`[data-reference-assets-page="${id}"]`)).toBeVisible();
+      await expect(page.locator('[data-primary-navigation="knowledge"]')).toHaveAttribute(
         'aria-current',
         'page',
       );
-      if (id === 'recovery') await expectRecoverySection(page);
+      await expect(page.locator('[data-primary-navigation][aria-current="page"]')).toHaveCount(1);
       await assertAccessibleSurface(page, `快捷入口-${id}`);
+      await expectNoPageOverflow(page, `快捷入口-${id}`);
       await captureAcceptanceScreenshot(page, 'ui-workbench', `shortcut-${id}.png`);
     }
 
-    await expect(page.locator('[data-secondary-navigation]')).toHaveCount(3);
-    for (const [id, destination] of shortcuts.filter(([id]) => id !== 'canon')) {
-      await page.locator(`[data-secondary-navigation="${id}"]`).click();
+    // The former top-level entries still reach their actual workflows via the home utility details.
+    const shortcuts = [
+      ['canon', '[data-canon-dialog]'],
+      ['research', '[data-testid="research-workbench"]'],
+      ['journal', '[data-testid="journal-workbench"]'],
+      ['recovery', '[data-recovery-dialog]'],
+    ] as const;
+    for (const [id, destination] of shortcuts) {
+      await goHome(page);
+      const entry = page.locator(`[data-home-shortcut="${id}"]`);
+      if (!(await entry.isVisible()))
+        await entry.locator('xpath=ancestor::details[1]/summary').click();
+      await entry.click();
       await expect(page.locator(destination)).toBeVisible();
       if (id === 'recovery') await expectRecoverySection(page);
+      await captureAcceptanceScreenshot(page, 'ui-workbench', `tool-${id}.png`);
     }
+
     await goHome(page);
-    await page.locator('[data-home-model-action]').click();
+    await page.locator('[data-home-custom-workflow]').click();
+    await expect(page.locator('[data-shell-route="workflow"]')).toBeVisible();
+    await expect(page.locator('[data-reference-workflow-toggle]')).toHaveCount(5);
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'custom-workflow.png');
+
+    await goHome(page);
+    await page.locator('[data-primary-navigation="agents"]').click();
+    await expect(page.locator('[data-reference-agent-page]')).toBeVisible();
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'agents.png');
+    await page.locator('[data-primary-navigation="tasks"]').click();
+    await expect(page.locator('[data-reference-tasks-page]')).toBeVisible();
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'tasks.png');
+    await page.locator('[data-primary-navigation="skills"]').click();
+    await expect(page.locator('[data-shell-route="skills"]')).toBeVisible();
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'skills.png');
+    await page.locator('[data-primary-navigation="projects"]').click();
+    await expect(page.locator('[data-reference-projects]')).toBeVisible();
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'projects.png');
+    await page.locator('[data-primary-navigation="materials"]').click();
+    await expect(page.locator('[data-reference-assets-page="materials"]')).toBeVisible();
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'materials.png');
+
+    await goHome(page);
+    const modelEntry = page.locator('[data-home-model-action]');
+    if (!(await modelEntry.isVisible()))
+      await modelEntry.locator('xpath=ancestor::details[1]/summary').click();
+    await modelEntry.click();
     await expect(page.locator('[data-settings-dialog]')).toBeVisible();
     await expect(page.locator('[data-settings-navigation="providers"]')).toHaveAttribute(
       'aria-current',
@@ -228,11 +336,13 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     }
     await assertAccessibleSurface(page, '设置智能连接');
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'settings.png');
-    await page.locator('[data-primary-navigation="writing"]').click();
+    await goHome(page);
+    await page.locator('[data-open-recent]').first().click();
     await expect(editor).toHaveText(draftText);
     await page.reload();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
-    await page.locator('[data-primary-navigation="writing"]').click();
+    await goHome(page);
+    await page.locator('[data-open-recent]').first().click();
     await expect(editor).toHaveText(draftText);
     expect(pageErrors).toEqual([]);
   } finally {
@@ -265,7 +375,10 @@ test('窄窗与150%缩放下可用键盘导航、关闭抽屉和搜索命令，�
     await expect(navToggle).toBeFocused();
 
     await navToggle.press('Enter');
-    await page.locator('[data-primary-navigation="writing"]').focus();
+    await page.locator('[data-primary-navigation="home"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-react-home]')).toBeVisible();
+    await page.locator('[data-open-recent]').first().focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-writing-workbench]')).toBeVisible();
     await expect(navToggle).toHaveAttribute('aria-expanded', 'false');
@@ -323,7 +436,7 @@ test('窄窗与150%缩放下可用键盘导航、关闭抽屉和搜索命令，�
 });
 
 async function setUiScale(page: Page, percent: 100 | 150): Promise<void> {
-  await page.locator('[data-open-settings]').click();
+  await openPrimaryNavigation(page, 'settings');
   await page.locator('[data-settings-navigation="appearance"]').click();
   await page.locator('[data-ui-scale]').selectOption(String(percent));
   await page.locator('[data-save-appearance]').click();
@@ -346,7 +459,7 @@ async function readHomeTypography(page: Page) {
       };
     };
     return {
-      navigation: read('[data-primary-navigation="writing"] .react-primary-nav__copy strong'),
+      navigation: read('[data-primary-navigation="projects"] .react-primary-nav__copy strong'),
       subtitle: read('.home-hero__subtitle'),
     };
   });

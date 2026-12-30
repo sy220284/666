@@ -96,6 +96,7 @@ export function useAppSettingsPersistence({
             typewriterAnchorPercent:
               update.typewriterAnchorPercent ?? current.typewriterAnchorPercent,
             themeSealText: update.themeSealText ?? current.themeSealText,
+            ...(update.projectPreference ? { projectPreference: update.projectPreference } : {}),
           });
           if (outcome.state !== 'success') {
             setFailure(failureFromOutcome('设置保存失败', outcome));

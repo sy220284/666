@@ -5,6 +5,7 @@ import process from 'node:process';
 
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 
+import { openPrimaryNavigation } from './author-shell-navigation.js';
 import { assertAccessibleSurface } from './accessibility-audit.js';
 
 const root = process.cwd();
@@ -82,7 +83,7 @@ test('统一工作台无障碍覆盖首页、弹窗焦点、写作及护眼与�
     await assertAccessibleSurface(page, 'writing-workspace');
 
     for (const variant of ['eye-care', 'high-contrast'] as const) {
-      await page.locator('[data-open-settings]').click();
+      await openPrimaryNavigation(page, 'settings');
       await expect(page.locator('[data-settings-dialog]')).toBeVisible();
       await page.locator('[data-settings-navigation="appearance"]').click();
       await expect(page.locator('[data-theme-id]')).toHaveCount(0);

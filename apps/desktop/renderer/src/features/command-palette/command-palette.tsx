@@ -323,6 +323,7 @@ export function CommandPalette({
               id={`${resultsId}-${index}`}
               className="command-palette__result"
               data-command-kind={item.kind}
+              data-catalog-command-id={item.kind === 'command' ? item.command.id : undefined}
               key={item.id}
               role="option"
               type="button"

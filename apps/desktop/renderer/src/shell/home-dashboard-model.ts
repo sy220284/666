@@ -1,4 +1,4 @@
-import type { RecentProject } from '@worldforge/contracts';
+import type { RecentProject, TaskSnapshot } from '@worldforge/contracts';
 
 import type { AppDisclosureMode } from './app-shell-model.js';
 
@@ -99,4 +99,65 @@ export function createHomeDashboardModel(input: HomeDashboardInput): HomeDashboa
     createProjectAvailable: true,
     importProjectAvailable: true,
   };
+}
+
+export type HomeProjectCategory = 'novel' | 'script' | 'world' | 'setting';
+export type HomeProjectFilter = 'all' | HomeProjectCategory;
+
+export const HOME_PROJECT_FILTERS: readonly { id: HomeProjectFilter; label: string }[] = [
+  { id: 'all', label: '全部' },
+  { id: 'novel', label: '小说' },
+  { id: 'script', label: '剧本' },
+  { id: 'world', label: '世界观' },
+  { id: 'setting', label: '设定集' },
+];
+
+/** Only author-saved categories are filters; a name, audience channel or cover is not a type. */
+export function filterHomeProjects(
+  projects: readonly RecentProjectCard[],
+  filter: HomeProjectFilter,
+  categories: Readonly<Record<string, HomeProjectCategory>> = {},
+): readonly RecentProjectCard[] {
+  return filter === 'all'
+    ? projects
+    : projects.filter((project) => categories[project.projectId] === filter);
+}
+
+export interface HomeReferenceOverview {
+  readonly running: number;
+  readonly pending: number | null;
+  readonly weeklyOutputs: number | null;
+}
+
+/** Queue facts only. Weekly authored output and quality need separate authoritative summaries. */
+export function createHomeReferenceOverview(
+  tasks: readonly TaskSnapshot[] | undefined,
+  fallbackActiveCount: number,
+): HomeReferenceOverview {
+  if (!tasks) {
+    return {
+      running: Math.max(0, Math.trunc(fallbackActiveCount)),
+      pending: null,
+      weeklyOutputs: null,
+    };
+  }
+  const latest = new Map<string, TaskSnapshot>();
+  for (const task of tasks) {
+    const previous = latest.get(task.taskId);
+    if (!previous || task.lastSequence >= previous.lastSequence) latest.set(task.taskId, task);
+  }
+  const snapshots = [...latest.values()];
+  return {
+    running: snapshots.filter((task) => task.status === 'running').length,
+    pending: snapshots.filter((task) => task.status === 'queued' || task.status === 'failed')
+      .length,
+    weeklyOutputs: null,
+  };
+}
+
+/** Decorative covers are stable per project and carry no claims about its contents or progress. */
+export function homeProjectCoverSource(projectId: string): string {
+  let bucket = 0;
+  for (const character of projectId) bucket = (bucket * 31 + character.charCodeAt(0)) % 3;
+  return `./assets/reference-cover-${bucket + 1}.webp`;
 }

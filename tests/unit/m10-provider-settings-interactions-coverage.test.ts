@@ -1,6 +1,10 @@
 import { createRequire } from 'node:module';
 
-import type { ProviderConnectionTestResult, ProviderSummary } from '@worldforge/contracts';
+import type {
+  ProviderConnectionTestResult,
+  ProviderSummary,
+  ProviderModelCatalogResult,
+} from '@worldforge/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { createElement as createReactElement, ReactElement } from 'react';
 
@@ -57,7 +61,7 @@ const customProvider: ProviderSummary = {
   name: '旧接口',
   protocol: 'custom',
   credentialConfigured: false,
-  endpoint: { ...endpoint, scope: 'remote', secureTransport: true, warnings: [] },
+  endpoint: { ...endpoint, scope: 'external', secureTransport: true, warnings: [] },
 };
 const connection: ProviderConnectionTestResult = {
   providerId: provider.id,
@@ -139,6 +143,16 @@ function bridge(overrides: Partial<RendererBridgeAdapter['providers']> = {}) {
       save: vi.fn(async () => success(provider)),
       remove: vi.fn(async () => success({ providerId: provider.id, removed: true })),
       testConnection: vi.fn(async () => success(connection)),
+      listModels: vi.fn(async () =>
+        success({
+          providerId: provider.id,
+          configUpdatedAt: provider.updatedAt,
+          status: 'available' as const,
+          models: [provider.model, 'new-writer-model'],
+          complete: true,
+          checkedAt: now,
+        }),
+      ),
       ...overrides,
     },
   });
@@ -261,6 +275,81 @@ describe('M10 智能连接设置交互覆盖', () => {
     renderer.unmount();
   });
 
+  it('打开已保存连接自动读取目录，作者选择才变更模型；刷新不触发生成或保存', async () => {
+    const providerBridge = bridge();
+    const input = props(providerBridge);
+    const renderer = await mount(input);
+    expect(providerBridge.providers.listModels).toHaveBeenCalledWith(
+      { providerId: provider.id, force: false },
+      { mode: 'replace' },
+    );
+    expect(providerBridge.providers.testConnection).not.toHaveBeenCalled();
+    expect(providerBridge.providers.save).not.toHaveBeenCalled();
+    const currentModel = () =>
+      control(renderer.root, 'input', (node) => Boolean(node.props['data-provider-model']));
+    expect(currentModel().props.value).toBe(provider.model);
+    expect(textContent(renderer.root)).toContain('new-writer-model');
+    await invoke(
+      control(renderer.root, 'button', (node) => Boolean(node.props['data-refresh-model-catalog'])),
+      'onClick',
+    );
+    expect(providerBridge.providers.listModels).toHaveBeenLastCalledWith(
+      { providerId: provider.id, force: true },
+      { mode: 'replace' },
+    );
+    expect(currentModel().props.value).toBe(provider.model);
+    await invoke(
+      control(renderer.root, 'select', (node) => Boolean(node.props['data-provider-model-choice'])),
+      'onChange',
+      { target: { value: 'new-writer-model' } },
+    );
+    expect(currentModel().props.value).toBe('new-writer-model');
+    expect(providerBridge.providers.save).not.toHaveBeenCalled();
+    expect(input.onProviderConnectionVerified).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
+  });
+
+  it('连接地址更换时隐藏原目录，晚到的旧列表不会污染新预设', async () => {
+    let resolve!: (value: ReturnType<typeof success<ProviderModelCatalogResult>>) => void;
+    const listModels = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof success<ProviderModelCatalogResult>>>((done) => {
+          resolve = done;
+        }),
+    );
+    const providerBridge = bridge({ listModels });
+    const renderer = await mount(props(providerBridge));
+    expect(listModels).toHaveBeenCalledOnce();
+    await invoke(
+      control(
+        renderer.root,
+        'button',
+        (node) => node.props['data-provider-preset'] === 'anthropic',
+      ),
+      'onClick',
+    );
+    await act(async () => {
+      resolve(
+        success({
+          providerId: provider.id,
+          configUpdatedAt: provider.updatedAt,
+          checkedAt: now,
+          status: 'available',
+          models: ['stale-model'],
+          complete: true,
+        }),
+      );
+      await Promise.resolve();
+    });
+    expect(textContent(renderer.root)).not.toContain('stale-model');
+    expect(
+      control(renderer.root, 'input', (node) => Boolean(node.props['data-provider-model'])).props
+        .value,
+    ).toBe('claude-sonnet-5-6');
+    expect(listModels).toHaveBeenCalledOnce();
+    await act(async () => renderer.unmount());
+  });
+
   it('覆盖编辑、保留/移除密钥、测试连接、双击删除与重置', async () => {
     const providerBridge = bridge();
     const input = props(providerBridge);
@@ -322,8 +411,8 @@ describe('M10 智能连接设置交互覆盖', () => {
     expect(providerBridge.providers.remove).toHaveBeenCalledWith(provider.id);
     expect(input.onProviderInvalidated).toHaveBeenCalledWith(provider.id);
 
-    await invoke(button(renderer.root, '新建本机连接'), 'onClick');
-    expect(textContent(renderer.root)).toContain('Ollama（本机）预设已填入');
+    await invoke(button(renderer.root, '新建连接'), 'onClick');
+    expect(textContent(renderer.root)).toContain('OpenAI预设已填入');
     renderer.unmount();
   });
 

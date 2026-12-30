@@ -1,93 +1,166 @@
 import type { ProviderEditableConfig, ProviderSummary } from '@worldforge/contracts';
 
 export type ProviderPresetId =
-  'ollama' | 'lm-studio' | 'openai-compatible' | 'anthropic' | 'custom';
+  'openai-compatible' | 'anthropic' | 'google' | 'deepseek' | 'qwen' | 'kimi' | 'glm' | 'custom';
+
+export interface ModelPreset {
+  readonly id: string;
+  readonly purpose: string;
+}
 
 export interface ProviderPreset {
   readonly id: ProviderPresetId;
   readonly label: string;
   readonly description: string;
   readonly credentialHint: string;
+  readonly models: readonly ModelPreset[];
   readonly config: ProviderEditableConfig;
 }
 
+export const DEFAULT_PROVIDER_PRESET: ProviderPresetId = 'openai-compatible';
+
+/**
+ * Offline recommendations reviewed 2026-12-30 against vendor API model lists.
+ * Purpose labels are suggested uses, not comparative writing-quality scores.
+ */
+function compatible(
+  id: ProviderPresetId,
+  label: string,
+  description: string,
+  baseUrl: string,
+  models: readonly ModelPreset[],
+): ProviderPreset {
+  return {
+    id,
+    label,
+    description,
+    models,
+    credentialHint: '填写该服务的 API 密钥。',
+    config: {
+      id,
+      name: label,
+      protocol: 'openai_compatible',
+      baseUrl,
+      model: models[0]?.id ?? '',
+      timeoutMs: 120_000,
+      options: {},
+    },
+  };
+}
+
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
-  {
-    id: 'ollama',
-    label: 'Ollama（本机）',
-    description: '连接当前设备上的Ollama兼容接口。',
-    credentialHint: '通常无需密钥。请填写已在Ollama中安装的模型名称。',
-    config: {
-      id: 'ollama-local',
-      name: 'Ollama（本机）',
-      protocol: 'openai_compatible',
-      baseUrl: 'http://127.0.0.1:11434/v1',
-      model: '',
-      timeoutMs: 120_000,
-      options: {},
-    },
-  },
-  {
-    id: 'lm-studio',
-    label: 'LM Studio（本机）',
-    description: '连接LM Studio默认的本机兼容接口。',
-    credentialHint: '通常无需密钥。请先在LM Studio中加载模型并启动本地服务。',
-    config: {
-      id: 'lm-studio-local',
-      name: 'LM Studio（本机）',
-      protocol: 'openai_compatible',
-      baseUrl: 'http://127.0.0.1:1234/v1',
-      model: '',
-      timeoutMs: 120_000,
-      options: {},
-    },
-  },
-  {
-    id: 'openai-compatible',
-    label: 'OpenAI兼容服务',
-    description: '适用于采用OpenAI兼容接口的网络或局域网服务。',
-    credentialHint: '多数网络服务需要API密钥；模型名称以服务方提供的信息为准。',
-    config: {
-      id: 'openai-compatible',
-      name: 'OpenAI兼容服务',
-      protocol: 'openai_compatible',
-      baseUrl: 'https://api.openai.com/v1',
-      model: '',
-      timeoutMs: 60_000,
-      options: {},
-    },
-  },
+  compatible('openai-compatible', 'OpenAI', '正文 · 情节 · 润色', 'https://api.openai.com/v1', [
+    { id: 'gpt-6.1-terra', purpose: '正文、润色' },
+    { id: 'gpt-6.2-sol', purpose: '情节推演、长篇分析' },
+    { id: 'gpt-6.3-astra', purpose: '复杂规划、逻辑审查' },
+    { id: 'gpt-6-luna', purpose: '摘要、信息提取' },
+  ]),
   {
     id: 'anthropic',
     label: 'Anthropic',
-    description: '连接Anthropic原生消息接口。',
-    credentialHint: '需要API密钥；模型名称以服务方提供的信息为准。',
+    description: '长篇正文 · 人物 · 剧情',
+    credentialHint: '填写 Claude API 密钥。',
+    models: [
+      { id: 'claude-sonnet-5-6', purpose: '正文、人物对话' },
+      { id: 'claude-opus-5-6', purpose: '复杂剧情、精修' },
+      { id: 'claude-fable-5-2', purpose: '复杂因果、长篇分析' },
+      { id: 'claude-haiku-5-5', purpose: '摘要、信息提取' },
+    ],
     config: {
       id: 'anthropic',
-      name: 'Anthropic',
+      name: 'Claude',
       protocol: 'anthropic',
       baseUrl: 'https://api.anthropic.com/v1',
-      model: '',
-      timeoutMs: 60_000,
+      model: 'claude-sonnet-5-6',
+      timeoutMs: 120_000,
       options: { anthropicVersion: '2023-06-01' },
     },
   },
+  compatible(
+    'google',
+    'Google Gemini',
+    '长篇资料 · 世界设定',
+    'https://generativelanguage.googleapis.com/v1beta/openai/',
+    [
+      { id: 'gemini-4-carbon', purpose: '长篇资料、复杂情节' },
+      { id: 'gemini-4-neon', purpose: '日常创作、润色' },
+      { id: 'gemini-helium', purpose: '摘要、信息提取' },
+    ],
+  ),
+  compatible('deepseek', 'DeepSeek', '中文正文 · 推演', 'https://api.deepseek.com', [
+    { id: 'deepseek-flash', purpose: '日常正文、摘要' },
+    { id: 'deepseek-v4-pro', purpose: '复杂情节、逻辑审查' },
+  ]),
+  compatible(
+    'qwen',
+    '通义千问',
+    '中文创作 · 结构整理',
+    'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    [
+      { id: 'qwen4-max', purpose: '正文、复杂剧情' },
+      { id: 'qwen3.7-plus', purpose: '日常创作、润色' },
+      { id: 'qwen3.8-flash', purpose: '资料整理、摘要' },
+    ],
+  ),
+  compatible('kimi', 'Kimi', '长篇阅读 · 情节分析', 'https://api.moonshot.cn/v1', [
+    { id: 'kimi-k3.1-pro', purpose: '长篇分析、精修' },
+    { id: 'kimi-k3.2-flash', purpose: '日常创作、摘要' },
+  ]),
+  compatible('glm', '智谱 GLM', '中文创作 · 故事规划', 'https://open.bigmodel.cn/api/paas/v4', [
+    { id: 'glm-5.4', purpose: '正文、剧情规划' },
+  ]),
   {
-    id: 'custom',
-    label: '自定义服务',
-    description: '从空白配置开始，适用于其他兼容服务。',
-    credentialHint: '请根据服务说明填写地址、模型和密钥。',
-    config: {
-      id: 'custom-service',
-      name: '自定义AI服务',
-      protocol: 'openai_compatible',
-      baseUrl: 'https://',
-      model: '',
-      timeoutMs: 60_000,
-      options: {},
-    },
+    ...compatible('custom', '自定义服务', '其他远程或本机服务', 'https://', []),
+    credentialHint: '按服务说明填写地址和模型；无密钥服务可留空。',
   },
 ];
+
+export function presetForAddress(
+  config: Pick<ProviderEditableConfig, 'baseUrl' | 'protocol'>,
+): ProviderPreset | undefined {
+  return PROVIDER_PRESETS.find(
+    (preset) =>
+      preset.id !== 'custom' &&
+      preset.config.protocol === config.protocol &&
+      preset.config.baseUrl.replace(/\/+$/u, '') === config.baseUrl.replace(/\/+$/u, ''),
+  );
+}
+
+export function uniqueProviderId(
+  id: string,
+  providers: readonly Pick<ProviderSummary, 'id'>[],
+): string {
+  const ids = new Set(providers.map((provider) => provider.id));
+  if (!ids.has(id)) return id;
+  let number = 2;
+  while (ids.has(`${id}-${number}`)) number += 1;
+  return `${id}-${number}`;
+}
+
+export function changeProviderModel(
+  config: ProviderEditableConfig,
+  model: string,
+): ProviderEditableConfig {
+  if (model === config.model) return config;
+  return config.protocol === 'anthropic'
+    ? { ...config, model, options: { anthropicVersion: config.options.anthropicVersion } }
+    : { ...config, model, options: {} };
+}
+
+export function mergeModelOptions(
+  recommended: readonly ModelPreset[],
+  serviceModels: readonly string[],
+): readonly { readonly id: string; readonly label: string }[] {
+  const live = new Set(serviceModels);
+  const known = new Set(recommended.map((model) => model.id));
+  return [
+    ...recommended.map(({ id, purpose }) => ({
+      id,
+      label: `${purpose} · ${live.has(id) ? '服务列表' : '推荐'}`,
+    })),
+    ...serviceModels.filter((id) => !known.has(id)).map((id) => ({ id, label: '服务列表' })),
+  ];
+}
 
 export function providerPreset(id: ProviderPresetId): ProviderPreset {
   const preset = PROVIDER_PRESETS.find((item) => item.id === id);

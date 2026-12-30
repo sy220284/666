@@ -109,6 +109,19 @@ async function defaultResponse(operation: CoreProviderOperation): Promise<CorePr
         operation: operation.operation,
         data: { removed: true },
       };
+    case PROVIDER_CORE_OPERATIONS.listModels:
+      return {
+        ok: true,
+        operation: operation.operation,
+        data: {
+          providerId: stored.id,
+          configUpdatedAt: stored.updatedAt,
+          status: 'available',
+          models: [stored.model, 'writer-next'],
+          complete: true,
+          checkedAt: now,
+        },
+      };
     case PROVIDER_CORE_OPERATIONS.testConnection:
       return { ok: true, operation: operation.operation, data: connection };
   }

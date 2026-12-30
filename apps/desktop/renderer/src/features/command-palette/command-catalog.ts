@@ -69,6 +69,13 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
   systemCommandPalette(),
   systemTypewriterMode(),
   navigation('home', '回到首页', '查看最近作品与工作区状态', ['首页', '最近作品'], false),
+  route('projects', '打开创作项目', '新建、打开与管理本地作品', ['创作项目', '最近作品'], false),
+  route('agents', '打开 AI Agent', '查看创作助手与当前任务', ['AI Agent', '助手', '团队'], false),
+  route('skills', '打开技能中心', '选择创作技能', ['技能', '能力'], false),
+  route('materials', '打开素材库', '管理笔记与参考附件', ['素材库', '笔记', '附件'], false),
+  route('knowledge', '打开知识库', '管理人物、设定与故事知识', ['知识库', '人物', '世界'], false),
+  route('tasks', '打开任务队列', '查看任务进展与处理结果', ['任务队列', '通知', '进行中'], false),
+  route('workflow', '打开自定义流程', '选择创作阶段与工作顺序', ['自定义流程', '工作流'], false),
   route('project', '打开作品概览', '查看当前作品状态', ['项目', '作品'], true),
   navigation('planning', '打开创作规划', '查看项目目标、情节与场景', ['大纲', '场景'], true),
   route('structure', '打开卷章目录', '管理卷与章节结构', ['目录', '章节', '卷'], true),
@@ -202,16 +209,24 @@ function route(
     id,
     kind: 'route',
     route,
-    parentNavigationId:
-      route === 'project'
-        ? 'home'
-        : route === 'structure'
-          ? 'planning'
-          : route === 'research' || route === 'journal'
-            ? 'canon'
-            : route === 'recovery'
-              ? 'checks'
-              : 'writing',
+    parentNavigationId: [
+      'project',
+      'projects',
+      'agents',
+      'skills',
+      'materials',
+      'knowledge',
+      'tasks',
+      'workflow',
+    ].includes(route)
+      ? 'home'
+      : route === 'structure'
+        ? 'planning'
+        : route === 'research' || route === 'journal'
+          ? 'canon'
+          : route === 'recovery'
+            ? 'checks'
+            : 'writing',
     requiresProject,
     ...metadata(id, requiresProject ? 'project' : 'global', {
       label,

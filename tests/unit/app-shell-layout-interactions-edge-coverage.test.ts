@@ -9,6 +9,8 @@ import type {
 import type { createElement as createReactElement, ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as SafetyBannerModule from '../../apps/desktop/renderer/src/components/safety-banner.js';
+import type { RendererRouteId } from '../../apps/desktop/renderer/src/state/ui-state-boundary.js';
 import type { CapabilityMatrix } from '../../apps/desktop/renderer/src/runtime/capability-matrix.js';
 import type { RendererStatus } from '../../apps/desktop/renderer/src/runtime/status-arbitrator.js';
 import type { PrimaryNavigationItem } from '../../apps/desktop/renderer/src/shell/app-shell-model.js';
@@ -19,12 +21,15 @@ const capture = vi.hoisted(() => ({
   help: vi.fn(),
   tasks: vi.fn(),
 }));
-vi.mock('../../apps/desktop/renderer/src/components/safety-banner.js', () => ({
-  SafetyBanner: (props: Record<string, unknown>) => {
-    capture.banner(props);
-    return null;
-  },
-}));
+vi.mock('../../apps/desktop/renderer/src/components/safety-banner.js', async (importOriginal) => {
+  const original = await importOriginal<typeof SafetyBannerModule>();
+  return {
+    SafetyBanner: (props: SafetyBannerModule.SafetyBannerProps) => {
+      capture.banner(props);
+      return original.SafetyBanner(props);
+    },
+  };
+});
 vi.mock('../../apps/desktop/renderer/src/components/context-help.js', () => ({
   ContextHelp: (props: Record<string, unknown>) => {
     capture.help(props);
@@ -133,6 +138,7 @@ const actions = {
   help: vi.fn(),
   palette: vi.fn(),
   navigate: vi.fn(),
+  reference: vi.fn(),
   canon: vi.fn(),
   tools: vi.fn(),
   move: vi.fn(async () => undefined),
@@ -145,6 +151,7 @@ const active: TestRenderer[] = [];
 
 function element(
   options: {
+    route?: RendererRouteId;
     project?: ProjectWorkspaceSummary | null;
     capabilities?: CapabilityMatrix;
     coreStatus?: CoreStatus | null;
@@ -160,7 +167,7 @@ function element(
   } = {},
 ): ReactElement {
   return createElement(AppShellLayout, {
-    children: createElement('p', null, '正文'),
+    children: createElement('p', { 'data-test-page-content': true }, '正文'),
     activeProject: options.project === undefined ? writableProject : options.project,
     capabilities: options.capabilities ?? fullCapabilities,
     coreStatus: options.coreStatus === undefined ? core : options.coreStatus,
@@ -169,7 +176,7 @@ function element(
     message: options.message === undefined ? '已保存' : options.message,
     navigation,
     disclosureMode: 'professional',
-    route: 'home',
+    route: options.route ?? 'home',
     settings,
     failure: options.failure ?? null,
     globalStatus: options.globalStatus ?? null,
@@ -187,6 +194,7 @@ function element(
     onHelpOpenChange: actions.help,
     onCommandPaletteOpenChange: actions.palette,
     onNavigate: actions.navigate,
+    onReferenceNavigate: actions.reference,
     onTransitionToRoute: async () => true,
     onOpenCanonSection: actions.canon,
     onOpenDataToolsSection: actions.tools,
@@ -265,10 +273,15 @@ describe('AppShellLayout interaction edge coverage', () => {
     expect(actions.help).toHaveBeenCalledWith(true);
     await invoke(byProp(renderer.root, 'data-open-settings'));
     expect(actions.navigate).toHaveBeenCalledWith('settings');
-    await invoke(byNav(renderer.root, 'planning'));
-    expect(actions.navigate).toHaveBeenCalledWith('planning');
+    await invoke(byNav(renderer.root, 'projects'));
+    expect(actions.reference).toHaveBeenCalledWith('projects');
+    await invoke(byProp(renderer.root, 'data-open-task-queue'));
+    expect(actions.reference).toHaveBeenCalledWith('tasks');
     expect(byNav(renderer.root, 'home').props['aria-current']).toBe('page');
-    expect(byNav(renderer.root, 'canon').props.title).toBe('恢复中');
+    expect(
+      renderer.root.findAll((node) => node.props['data-primary-navigation'] !== undefined),
+    ).toHaveLength(8);
+    expect(renderer.root.findAll((node) => node.props['aria-current'] === 'page')).toHaveLength(1);
     const scrim = renderer.root.findAll((n) => n.props.className === 'react-nav-scrim')[0]!;
     await invoke(scrim);
     expect(actions.nav).toHaveBeenCalledWith(false);
@@ -299,9 +312,7 @@ describe('AppShellLayout interaction edge coverage', () => {
     await invoke(byProp(renderer.root, 'data-close-project'));
     expect(actions.move).toHaveBeenCalledWith(projectId);
     expect(actions.close).toHaveBeenCalledWith(projectId);
-    expect(byProp(renderer.root, 'data-active-project-mode').children).toContain(
-      '可写 · 本地数据库',
-    );
+    expect(byProp(renderer.root, 'data-active-project-mode').children).toContain('已打开');
 
     await act(async () =>
       renderer.update(
@@ -313,7 +324,7 @@ describe('AppShellLayout interaction edge coverage', () => {
         }),
       ),
     );
-    expect(byProp(renderer.root, 'data-active-project-mode').children).toContain('只读兼容模式');
+    expect(byProp(renderer.root, 'data-active-project-mode').children).toContain('只读');
     expect(byProp(renderer.root, 'data-active-project-readonly').children).toContain('兼容性保护');
     expect(byProp(renderer.root, 'data-open-continuity').props.disabled).toBe(true);
     expect(byProp(renderer.root, 'data-open-continuity').props.title).toContain('连续性账本');
@@ -368,6 +379,68 @@ describe('AppShellLayout interaction edge coverage', () => {
     );
     expect(last(capture.banner)).toMatchObject({ kind: 'info', title: '工作区状态' });
   });
+
+  it.each(['home', 'project'] as const)(
+    'keeps routine index notices after the %s page without losing their real action',
+    async (route) => {
+      const action = vi.fn();
+      const globalStatus: RendererStatus = {
+        id: 'search-stale',
+        priority: 'P2',
+        message: '全文索引已过期；建议重建索引。',
+        persistence: 'sticky',
+        createdAt: 55,
+      };
+      const renderer = await render({
+        route,
+        globalStatus,
+        globalAction: { label: '打开检查', run: action },
+      });
+      const content = renderer.root.findAll(
+        (node) => node.type === 'p' && node.props['data-test-page-content'] === true,
+      )[0]!;
+      const notice = byProp(renderer.root, 'data-dashboard-notice');
+      const main = renderer.root.findAll((node) => node.type === 'main')[0]!;
+      expect(main.children.indexOf(notice)).toBeGreaterThan(main.children.indexOf(content));
+      const banners = renderer.root.findAll(
+        (node) => node.type === 'section' && node.props.className === 'react-safety-banner',
+      );
+      expect(banners).toHaveLength(1);
+      expect(banners[0]!.props).toMatchObject({ role: 'status', 'data-kind': 'warning' });
+      expect(notice.findAll((node) => node === banners[0])).toHaveLength(1);
+      const text = banners[0]!.findAll((node) => node.type === 'span')[0]!;
+      expect(text.children).toContain(globalStatus.message);
+      const button = banners[0]!.findAll((node) => node.type === 'button')[0]!;
+      expect(button.children).toContain('打开检查');
+      await invoke(button);
+      expect(action).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    ['home', 'read-only', 'P0'],
+    ['home', 'failure', 'P1'],
+    ['project', 'core', 'P1'],
+    ['writing', 'search-stale', 'P2'],
+  ] as const)(
+    'continues to display %s %s %s before the page content',
+    async (route, id, priority) => {
+      const renderer = await render({
+        route,
+        globalStatus: { id, priority, message: '需要处理', persistence: 'sticky', createdAt: 1 },
+      });
+      const ordered = renderer.root.findAll(
+        (node) =>
+          (node.type === 'section' && node.props.className === 'react-safety-banner') ||
+          (node.type === 'p' && node.props['data-test-page-content'] === true),
+      );
+      expect(ordered.map((node) => node.type)).toEqual(['section', 'p']);
+      expect(renderer.root.findAll((node) => 'data-dashboard-notice' in node.props)).toHaveLength(
+        0,
+      );
+      expect(ordered[0]!.props.role).toBe(id === 'failure' || id === 'core' ? 'alert' : 'status');
+    },
+  );
 
   it('covers context help close/focus, tip de-duplication and onboarding callback', async () => {
     const renderer = await render({ helpOpen: true });

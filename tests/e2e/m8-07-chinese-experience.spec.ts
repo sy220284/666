@@ -10,6 +10,7 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { openPrimaryNavigation } from './author-shell-navigation.js';
 import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
 
 const root = process.cwd();
@@ -56,7 +57,7 @@ async function setViewport(
 }
 
 async function applyTheme(page: Page, variant: ThemeVariant): Promise<void> {
-  await page.locator('[data-open-settings]').click();
+  await openPrimaryNavigation(page, 'settings');
   await expect(page.locator('[data-settings-dialog]')).toBeVisible();
   await page.locator('[data-settings-navigation="appearance"]').click();
   await expect(page.locator('[data-theme-id]')).toHaveCount(0);

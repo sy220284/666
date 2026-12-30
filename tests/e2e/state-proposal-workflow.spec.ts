@@ -5,6 +5,7 @@ import path from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 import type { StateProposalBridge, WorldforgeBridge } from '@worldforge/contracts';
 
+import { clickProjectControl } from './author-shell-navigation.js';
 import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
 
 const root = process.cwd();
@@ -204,7 +205,7 @@ test('keeps AI review pending until the author accepts it and then exposes the e
     expect(seeded.beforeSource).toBe('fallback_live_query');
     expect(seeded.beforeEntityStateCount).toBe(0);
 
-    await page.locator('[data-open-state-proposals]').click();
+    await clickProjectControl(page, '[data-open-state-proposals]');
     await expect(page.locator('[data-ai-review-dialog]')).toBeVisible();
     await page.locator('[data-refresh-state-proposals]').click();
     await page.locator('[data-state-proposal-chapter]').selectOption(seeded.chapterId);

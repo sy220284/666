@@ -11,6 +11,8 @@ import {
 } from '@playwright/test';
 import type { WorldforgeBridge } from '@worldforge/contracts';
 
+import { clickProjectControl } from './author-shell-navigation.js';
+
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
 
@@ -107,7 +109,7 @@ test('previews, restructures, imports and atomically exports selected Versions',
     await page.locator('[data-confirm-create-project]').click();
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'open');
 
-    await page.locator('[data-open-text-io]').click();
+    await clickProjectControl(page, '[data-open-text-io]');
     await expect(page.locator('[data-text-io-dialog]')).toBeVisible();
     await page.locator('[data-preview-import]').click();
     await expect(page.locator('[data-import-plan-chapter]')).toHaveCount(2);

@@ -3,6 +3,8 @@ import type { ModelSupportProfile } from './ai-output-protocol.js';
 import type { AppSettingsSnapshot, AppSettingsUpdate, RecentProject } from './app-data.js';
 import type {
   ProviderConnectionTestResult,
+  ProviderModelCatalogInput,
+  ProviderModelCatalogResult,
   ProviderSaveInput,
   ProviderSummary,
 } from './provider.js';
@@ -311,6 +313,9 @@ export interface WorldforgeBridge {
     readonly list: () => Promise<CommandResult<{ readonly providers: ProviderSummary[] }>>;
     readonly save: (input: ProviderSaveInput) => Promise<CommandResult<ProviderSummary>>;
     readonly remove: (providerId: string) => Promise<CommandResult<{ readonly removed: boolean }>>;
+    readonly listModels: (
+      input: ProviderModelCatalogInput,
+    ) => Promise<CommandResult<ProviderModelCatalogResult>>;
     readonly testConnection: (
       providerId: string,
     ) => Promise<CommandResult<ProviderConnectionTestResult>>;

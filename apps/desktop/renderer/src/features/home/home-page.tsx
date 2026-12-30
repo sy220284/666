@@ -1,18 +1,25 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
-import {
-  type AppSettings,
-  type AppSettingsUpdate,
-  type CreativePath,
-  type ProjectCreateInput,
-  type ProjectContinuationSnapshot,
-  type ProjectWorkspaceSummary,
-  type RecentProject,
+import type {
+  AppSettings,
+  AppSettingsUpdate,
+  CreativePath,
+  ProjectCreateInput,
+  ProjectContinuationSnapshot,
+  ProjectWorkspaceSummary,
+  RecentProject,
+  TaskSnapshot,
 } from '@worldforge/contracts';
 
 import {
   createHomeDashboardModel,
+  createHomeReferenceOverview,
+  filterHomeProjects,
+  HOME_PROJECT_FILTERS,
+  homeProjectCoverSource,
+  type HomeProjectCategory,
+  type HomeProjectFilter,
   type HomeHealthSignal,
 } from '../../shell/home-dashboard-model.js';
 import type { ProjectCapabilities } from '../../runtime/capability-matrix.js';
@@ -20,7 +27,15 @@ import type { AppDisclosureMode, PrimaryNavigationId } from '../../shell/app-she
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import type { SettingsBasicSectionId } from '../../shell/settings-navigation-model.js';
 import { WorkbenchIcon } from '../../components/workbench-icon.js';
-import { HomeCreativeTools, HomeWorkflow } from './home-workbench.js';
+import {
+  HomeCreativeTools,
+  HomeWorkflow,
+  HomeQuickEntries,
+  HomeProjectUtilities,
+  type HomeReferenceDestination,
+  type HomeWorkflowStage,
+  type HomeReferenceAgentRole,
+} from './home-workbench.js';
 
 export interface HomePageProps {
   readonly disclosureMode: AppDisclosureMode;
@@ -49,6 +64,16 @@ export interface HomePageProps {
   readonly onOpenRecovery: () => void;
   readonly onOpenDelivery?: () => void;
   readonly onOpenResource?: (route: 'research' | 'journal') => void;
+  readonly onReferenceNavigate?: (target: HomeReferenceDestination) => void;
+  readonly referenceTasks?: readonly TaskSnapshot[];
+  readonly referenceMetrics?: {
+    readonly pending: number | null;
+    readonly weeklyOutputs: number | null;
+    readonly qualityLabel: string;
+  };
+  readonly referenceWorkflowStages?: readonly HomeWorkflowStage[];
+  readonly referenceProjectKinds?: Readonly<Record<string, HomeProjectCategory>>;
+  readonly referenceAgentRoles?: readonly HomeReferenceAgentRole[];
 }
 
 export interface OnboardingProjectPlan {
@@ -62,7 +87,9 @@ type OnboardingEntry = 'sample' | 'quick' | 'complete' | 'import' | 'blank';
 export function HomePage(props: HomePageProps) {
   const [creating, setCreating] = useState(false);
   const [entry, setEntry] = useState<OnboardingEntry>('quick');
+  const [projectFilter, setProjectFilter] = useState<HomeProjectFilter>('all');
   const createTrigger = useRef<HTMLButtonElement>(null);
+  const utilitiesRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (props.onboardingRequest <= 0) return;
     setEntry('complete');
@@ -71,6 +98,10 @@ export function HomePage(props: HomePageProps) {
   const closeCreateDialog = (): void => {
     setCreating(false);
     window.requestAnimationFrame(() => createTrigger.current?.focus());
+  };
+  const startCreation = (): void => {
+    setEntry('quick');
+    setCreating(true);
   };
   const model = createHomeDashboardModel({
     disclosureMode: props.disclosureMode,
@@ -87,289 +118,378 @@ export function HomePage(props: HomePageProps) {
     healthSignals: props.healthSignals,
     activeTaskCount: props.activeTaskCount,
   });
+  const overview = createHomeReferenceOverview(props.referenceTasks, props.activeTaskCount);
+  const metrics = props.referenceMetrics ?? {
+    pending: overview.pending,
+    weeklyOutputs: overview.weeklyOutputs,
+    qualityLabel: '待评估',
+  };
+  const visibleProjects = filterHomeProjects(
+    model.recentProjects,
+    projectFilter,
+    props.referenceProjectKinds,
+  ).slice(0, 3);
+  const openProjectManager = (): void => {
+    if (props.onReferenceNavigate) props.onReferenceNavigate('projects');
+    else if (utilitiesRef.current) {
+      utilitiesRef.current.open = true;
+      utilitiesRef.current.scrollIntoView({ block: 'start' });
+    }
+  };
 
   return (
-    <section className="react-home-page" data-react-home>
+    <section className="react-home-page home-reference" data-react-home>
       <header className="home-hero" aria-labelledby="home-title">
         <img
           className="home-hero__art"
           src="./assets/worldforge-autumn-study.webp"
           alt=""
-          width="2171"
-          height="724"
+          width="2172"
+          height="436"
         />
         <div className="home-hero__content">
-          <p className="home-hero__eyebrow">
-            <span /> 创世工坊 · 本地创作工作台
-          </p>
-          <h1 id="home-title">
-            执笔此刻，
-            <br />
-            故事由你。
-          </h1>
-          <p className="home-hero__subtitle">
-            {props.activeProject
-              ? `继续《${props.activeProject.name}》的创作`
-              : '继续你的本地写作，让每一个灵感落在纸上。'}
-          </p>
-          <div className="react-page-actions home-hero__actions">
-            <button
-              className="primary-button"
-              data-create-project
-              data-react-create-project
-              disabled={Boolean(props.activeProject) || Boolean(props.pendingKey)}
-              title={props.activeProject ? '请先关闭当前作品，再新建作品' : undefined}
-              ref={createTrigger}
-              type="button"
-              onClick={() => {
-                setEntry('quick');
-                setCreating(true);
-              }}
-            >
-              <WorkbenchIcon name="plus" />
-              新建作品
-            </button>
-            <button
-              className="quiet-button"
-              data-react-open-project
-              disabled={Boolean(props.activeProject) || Boolean(props.pendingKey)}
-              title={props.activeProject ? '请先关闭当前作品，再打开其他作品' : undefined}
-              type="button"
-              onClick={() => props.onOpenSelected(false)}
-            >
-              <WorkbenchIcon name="folder" />
-              打开作品
-            </button>
-          </div>
+          <h1 id="home-title">AI执笔 · 作者导演</h1>
+          <p className="home-hero__subtitle">从灵感到成稿，让创作更自由</p>
         </div>
-        <aside className="home-hero__summary" aria-label="本地创作概况">
-          <span className="home-hero__summary-label">你的创作空间</span>
-          <strong>{props.activeProject ? props.activeProject.name : '故事，从这里开始'}</strong>
-          <p>
-            {props.activeProject
-              ? props.continuation?.status === 'ready'
-                ? `上次写到 · ${props.continuation.chapterTitle}`
-                : '选一个入口，接着往下写。'
-              : '不必一次想清所有细节。先写下第一句。'}
-          </p>
+        <aside className="home-hero__summary reference-panel" aria-label="本地创作概况">
+          <strong>你好，创作者</strong>
+          <p>今日宜：构思 · 创作 · 迭代</p>
           <dl>
-            <div>
-              <dt>最近作品</dt>
+            <div data-home-stat="running">
               <dd>
-                {model.recentProjects.length}
-                <span>部</span>
+                <WorkbenchIcon name="canon" />
+                {overview.running}
               </dd>
+              <dt>进行中</dt>
             </div>
-            <div>
-              <dt>活动任务</dt>
+            <div data-home-stat="pending">
               <dd>
-                {model.activeTaskCount}
-                <span>项</span>
+                <WorkbenchIcon name="check" />
+                {metrics.pending ?? '—'}
               </dd>
+              <dt>待处理</dt>
+            </div>
+            <div data-home-stat="weekly">
+              <dd>
+                <WorkbenchIcon name="tasks" />
+                {metrics.weeklyOutputs ?? '—'}
+                {metrics.weeklyOutputs !== null ? <small>字</small> : null}
+              </dd>
+              <dt>本周产出</dt>
+            </div>
+            <div data-home-stat="quality">
+              <dd className="home-quality-pending">{metrics.qualityLabel}</dd>
+              <dt>内容质量</dt>
             </div>
           </dl>
-          <span className="home-hero__local">
-            <WorkbenchIcon name="shield" />
-            正文、设定与备份保存在本机
-          </span>
         </aside>
       </header>
 
-      {props.message ? (
-        <p className="react-operation-message" role="status" aria-live="polite">
-          {props.message}
-        </p>
-      ) : null}
-
-      {model.prompts.length > 0 ? (
-        <div className="react-health-grid" aria-label="作品状态提示">
-          {model.prompts.map((prompt) => (
-            <article className="react-health-card" data-severity={prompt.severity} key={prompt.id}>
-              <strong>{prompt.title}</strong>
-              <p>{prompt.message}</p>
-            </article>
-          ))}
-        </div>
-      ) : null}
-
-      <HomeWorkflow {...props} />
-      <div className="home-workbench-grid">
-        <div className="home-workbench-main">
-          {props.activeProject ? (
-            <>
-              {props.settings.onboardingCompleted && !props.settings.onboardingScaffoldDismissed ? (
-                <aside className="react-onboarding-scaffold" aria-label="下一步建议">
-                  <div>
-                    <strong>下一步建议</strong>
-                    <p>可先补充作品规划和人物边界，也可以直接继续正文；作品功能不会受影响。</p>
-                  </div>
-                  <button
-                    className="quiet-button"
-                    type="button"
-                    onClick={() => void props.onSaveSettings({ onboardingScaffoldDismissed: true })}
-                  >
-                    知道了
-                  </button>
-                </aside>
-              ) : null}
-              <ActiveProjectCard
-                project={props.activeProject}
-                continuation={props.continuation}
-                creativePath={props.settings.creativePath}
-                pending={Boolean(props.pendingKey)}
-                projectCapabilities={props.projectCapabilities}
-                providerAvailable={props.providerAvailable}
-                onContinue={props.onContinue}
-                onNavigate={props.onNavigate}
-                {...(props.onWritingAction ? { onWritingAction: props.onWritingAction } : {})}
-                onClose={() => props.onCloseProject(props.activeProject?.projectId ?? '')}
-                onMove={() => props.onMoveProject(props.activeProject?.projectId ?? '')}
-                onOpenRecovery={props.onOpenRecovery}
-                onSaveSettings={props.onSaveSettings}
-              />
-            </>
-          ) : (
-            <section className="react-onboarding-entry" aria-labelledby="onboarding-entry-title">
-              <header>
-                <h2 id="onboarding-entry-title">选择开始方式</h2>
-                <p>从一句灵感开始，或接着已有作品写。之后可以随时调整创作方式。</p>
+      <div className="home-reference-content">
+        <div className="home-reference-grid">
+          <div className="home-reference-main">
+            <HomeWorkflow {...props} />
+            <section
+              className="home-reference-projects reference-panel"
+              aria-labelledby="react-recent-heading"
+            >
+              <header className="home-section-heading">
+                <h2 id="react-recent-heading">
+                  <WorkbenchIcon name="canon" />
+                  最近项目
+                </h2>
+                <div className="home-project-filters" role="group" aria-label="项目类型">
+                  {HOME_PROJECT_FILTERS.map((filter) => (
+                    <button
+                      type="button"
+                      key={filter.id}
+                      aria-pressed={projectFilter === filter.id}
+                      data-home-project-filter={filter.id}
+                      onClick={() => setProjectFilter(filter.id)}
+                    >
+                      {filter.label}
+                    </button>
+                  ))}
+                </div>
+                <button className="home-project-see-all" type="button" onClick={openProjectManager}>
+                  查看全部
+                  <WorkbenchIcon name="chevron" />
+                </button>
               </header>
-              <div className="react-onboarding-entry__grid">
-                {onboardingEntries.map((item) => (
+              {visibleProjects.length > 0 ? (
+                <div className="home-reference-project-list">
+                  {visibleProjects.map((project) => {
+                    const current = props.activeProject?.projectId === project.projectId;
+                    const category = props.referenceProjectKinds?.[project.projectId];
+                    const latest = model.recentProjects[0]?.projectId === project.projectId;
+                    const label = category
+                      ? HOME_PROJECT_FILTERS.find((filter) => filter.id === category)?.label
+                      : '未分类';
+                    const canOpen =
+                      !props.pendingKey &&
+                      (!props.activeProject ||
+                        (current && props.projectCapabilities.draftReadable));
+                    const open = (): void => {
+                      if (current) props.onContinue();
+                      else props.onOpenRecent(project.projectId);
+                    };
+                    return (
+                      <article
+                        className="home-reference-project"
+                        data-recent-card
+                        data-react-recent-card
+                        data-missing={project.missing}
+                        data-project-missing={project.missing}
+                        key={project.projectId}
+                      >
+                        <img
+                          className="home-reference-project__cover"
+                          src={homeProjectCoverSource(project.projectId)}
+                          alt=""
+                          loading="lazy"
+                        />
+                        <div className="home-reference-project__body">
+                          <h3>
+                            {project.displayName}
+                            <span>{label}</span>
+                          </h3>
+                          <p>
+                            {project.missing
+                              ? '路径已丢失'
+                              : current && props.continuation?.status === 'ready'
+                                ? props.continuation.chapterTitle
+                                : '本地作品'}
+                            <span>
+                              {current
+                                ? '进行中'
+                                : new Date(project.lastOpenedAt).toLocaleDateString('zh-CN', {
+                                    month: 'numeric',
+                                    day: 'numeric',
+                                  })}
+                            </span>
+                          </p>
+                          <div className="home-reference-project__actions">
+                            {project.missing ? (
+                              <button
+                                className="home-project-primary"
+                                type="button"
+                                data-relocate-recent
+                                disabled={Boolean(props.pendingKey)}
+                                onClick={() => props.onRelocateRecent(project.projectId)}
+                              >
+                                重新定位
+                                <WorkbenchIcon name="arrow" />
+                              </button>
+                            ) : (
+                              <button
+                                className="home-project-primary"
+                                type="button"
+                                data-open-recent
+                                disabled={!canOpen}
+                                title={
+                                  !canOpen && props.activeProject ? '请先关闭当前作品' : undefined
+                                }
+                                onClick={open}
+                              >
+                                {current || latest ? '继续写作' : '打开'}
+                                <WorkbenchIcon name="arrow" />
+                              </button>
+                            )}
+                            <details className="home-project-menu">
+                              <summary aria-label={`${project.displayName}更多操作`}>···</summary>
+                              <div>
+                                <p title={project.workspacePath}>{project.workspacePath}</p>
+                                <button
+                                  type="button"
+                                  data-remove-recent
+                                  disabled={Boolean(props.pendingKey)}
+                                  onClick={() => props.onRemoveRecent(project.projectId)}
+                                >
+                                  移除记录
+                                </button>
+                              </div>
+                            </details>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="home-reference-empty" data-recent-empty>
+                  <WorkbenchIcon name="book" />
+                  <strong>
+                    {projectFilter === 'all'
+                      ? '还没有最近作品'
+                      : `暂无${HOME_PROJECT_FILTERS.find((filter) => filter.id === projectFilter)?.label}项目`}
+                  </strong>
                   <button
-                    className="react-onboarding-entry__card"
-                    data-onboarding-entry={item.id}
-                    key={item.id}
                     type="button"
-                    disabled={Boolean(props.pendingKey)}
-                    onClick={() => {
-                      setEntry(item.id);
-                      setCreating(true);
-                    }}
+                    className="quiet-button"
+                    disabled={
+                      Boolean(props.pendingKey) ||
+                      (projectFilter === 'all' && Boolean(props.activeProject))
+                    }
+                    onClick={
+                      projectFilter === 'all'
+                        ? () => props.onOpenSelected(false)
+                        : openProjectManager
+                    }
                   >
-                    <span className="home-entry-symbol" aria-hidden="true">
-                      <WorkbenchIcon
-                        name={
-                          item.id === 'quick'
-                            ? 'write'
-                            : item.id === 'complete'
-                              ? 'plan'
-                              : item.id === 'import'
-                                ? 'folder'
-                                : item.id === 'sample'
-                                  ? 'book'
-                                  : 'plus'
-                        }
-                      />
-                    </span>
-                    <strong>{item.title}</strong>
-                    <span>{item.description}</span>
-                    <WorkbenchIcon className="home-entry-arrow" name="arrow" />
+                    {projectFilter === 'all' ? '打开作品' : '管理分类'}
+                    <WorkbenchIcon name="arrow" />
                   </button>
-                ))}
-              </div>
+                </div>
+              )}
             </section>
-          )}
+          </div>
+          <HomeCreativeTools {...props} />
+        </div>
+        <HomeQuickEntries
+          {...props}
+          createTrigger={createTrigger}
+          onCreateProject={startCreation}
+        />
 
-          <section className="react-recent-projects" aria-labelledby="react-recent-heading">
-            <header>
-              <div>
-                <h2 id="react-recent-heading">最近作品</h2>
-                <p>路径丢失时可以重新定位；移除记录不会删除作品文件。</p>
-              </div>
+        {props.message ? (
+          <p className="react-operation-message" role="status" aria-live="polite">
+            {props.message}
+          </p>
+        ) : null}
+        {model.prompts.length > 0 ? (
+          <div className="react-health-grid" aria-label="作品状态提示">
+            {model.prompts.map((prompt) => (
+              <article
+                className="react-health-card"
+                data-severity={prompt.severity}
+                key={prompt.id}
+              >
+                <strong>{prompt.title}</strong>
+                <p>{prompt.message}</p>
+              </article>
+            ))}
+          </div>
+        ) : null}
+
+        <details className="home-utilities reference-panel" ref={utilitiesRef}>
+          <summary>
+            作品管理与恢复
+            <WorkbenchIcon name="chevron" />
+          </summary>
+          <div className="home-utilities__body">
+            <div className="react-page-actions">
+              <button
+                type="button"
+                className="quiet-button"
+                disabled={Boolean(props.activeProject) || Boolean(props.pendingKey)}
+                onClick={startCreation}
+              >
+                新建作品
+              </button>
+              <button
+                type="button"
+                className="quiet-button"
+                data-react-open-project
+                disabled={Boolean(props.activeProject) || Boolean(props.pendingKey)}
+                onClick={() => props.onOpenSelected(false)}
+              >
+                打开作品
+              </button>
+              <button
+                type="button"
+                className="quiet-button"
+                data-recover-unreadable-project
+                disabled={Boolean(props.activeProject) || Boolean(props.pendingKey)}
+                onClick={() => props.onOpenSelected(true)}
+              >
+                恢复受损作品
+              </button>
               {model.showDetailedTaskSummary ? (
                 <span>活动任务：{model.activeTaskCount}</span>
               ) : null}
-            </header>
-            {model.recentProjects.length === 0 ? (
-              <div className="react-empty-state" data-recent-empty>
-                <span className="home-empty-symbol">
-                  <WorkbenchIcon name="book" />
-                </span>
-                <strong>还没有最近作品</strong>
-                <p>新建或打开一部本地作品后，它会出现在这里。</p>
-              </div>
+            </div>
+            <HomeProjectUtilities {...props} />
+            {props.activeProject ? (
+              <>
+                {props.settings.onboardingCompleted &&
+                !props.settings.onboardingScaffoldDismissed ? (
+                  <aside className="react-onboarding-scaffold" aria-label="下一步建议">
+                    <div>
+                      <strong>下一步建议</strong>
+                      <p>可先补充作品规划和人物边界，也可以直接继续正文；作品功能不会受影响。</p>
+                    </div>
+                    <button
+                      className="quiet-button"
+                      type="button"
+                      onClick={() =>
+                        void props.onSaveSettings({ onboardingScaffoldDismissed: true })
+                      }
+                    >
+                      知道了
+                    </button>
+                  </aside>
+                ) : null}
+                <ActiveProjectCard
+                  project={props.activeProject}
+                  continuation={props.continuation}
+                  creativePath={props.settings.creativePath}
+                  pending={Boolean(props.pendingKey)}
+                  projectCapabilities={props.projectCapabilities}
+                  providerAvailable={props.providerAvailable}
+                  onContinue={props.onContinue}
+                  onNavigate={props.onNavigate}
+                  {...(props.onWritingAction ? { onWritingAction: props.onWritingAction } : {})}
+                  onClose={() => props.onCloseProject(props.activeProject?.projectId ?? '')}
+                  onMove={() => props.onMoveProject(props.activeProject?.projectId ?? '')}
+                  onOpenRecovery={props.onOpenRecovery}
+                  onSaveSettings={props.onSaveSettings}
+                />
+              </>
             ) : (
-              <div className="react-recent-list">
-                {model.recentProjects.map((project, index) => (
-                  <article
-                    className="react-recent-card"
-                    data-recent-card
-                    data-react-recent-card
-                    data-missing={project.missing}
-                    data-project-missing={project.missing}
-                    key={project.projectId}
-                  >
-                    <div className="home-project-cover" aria-hidden="true" data-cover={index % 3}>
-                      <WorkbenchIcon name="book" />
-                      <span>创作手记</span>
-                    </div>
-                    <div className="home-project-details">
-                      <span className="home-project-label">本地作品</span>
-                      <strong>{project.displayName}</strong>
-                      <span title={project.workspacePath}>{project.workspacePath}</span>
-                      <small>
-                        最近打开：{new Date(project.lastOpenedAt).toLocaleString('zh-CN')}
-                      </small>
-                      {project.missing ? <em>路径已丢失</em> : null}
-                    </div>
-                    <div className="react-card-actions">
-                      {project.primaryIntent === 'open' ? (
-                        <button
-                          className="quiet-button"
-                          data-open-recent
-                          disabled={Boolean(props.activeProject) || Boolean(props.pendingKey)}
-                          type="button"
-                          onClick={() =>
-                            index === 0 ? props.onContinue() : props.onOpenRecent(project.projectId)
+              <section className="react-onboarding-entry" aria-labelledby="onboarding-entry-title">
+                <header>
+                  <h2 id="onboarding-entry-title">选择开始方式</h2>
+                  <p>从一句灵感开始，或接着已有作品写。之后可以随时调整创作方式。</p>
+                </header>
+                <div className="react-onboarding-entry__grid">
+                  {onboardingEntries.map((item) => (
+                    <button
+                      className="react-onboarding-entry__card"
+                      data-onboarding-entry={item.id}
+                      key={item.id}
+                      type="button"
+                      disabled={Boolean(props.pendingKey)}
+                      onClick={() => {
+                        setEntry(item.id);
+                        setCreating(true);
+                      }}
+                    >
+                      <span className="home-entry-symbol" aria-hidden="true">
+                        <WorkbenchIcon
+                          name={
+                            item.id === 'quick'
+                              ? 'write'
+                              : item.id === 'complete'
+                                ? 'plan'
+                                : item.id === 'import'
+                                  ? 'folder'
+                                  : item.id === 'sample'
+                                    ? 'book'
+                                    : 'plus'
                           }
-                        >
-                          {index === 0 ? '继续写作' : '打开'}
-                        </button>
-                      ) : (
-                        <button
-                          className="quiet-button"
-                          data-relocate-recent
-                          disabled={Boolean(props.pendingKey)}
-                          type="button"
-                          onClick={() => props.onRelocateRecent(project.projectId)}
-                        >
-                          重新定位
-                        </button>
-                      )}
-                      <button
-                        className="quiet-button"
-                        data-remove-recent
-                        disabled={Boolean(props.pendingKey)}
-                        type="button"
-                        onClick={() => props.onRemoveRecent(project.projectId)}
-                      >
-                        移除记录
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
+                        />
+                      </span>
+                      <strong>{item.title}</strong>
+                      <span>{item.description}</span>
+                      <WorkbenchIcon className="home-entry-arrow" name="arrow" />
+                    </button>
+                  ))}
+                </div>
+              </section>
             )}
-          </section>
-
-          <div className="home-recovery-entry">
-            <span>遇到作品无法打开？</span>
-            <button
-              className="quiet-button"
-              data-recover-unreadable-project
-              disabled={Boolean(props.activeProject) || Boolean(props.pendingKey)}
-              title={props.activeProject ? '请先关闭当前作品，再恢复其他作品' : undefined}
-              type="button"
-              onClick={() => props.onOpenSelected(true)}
-            >
-              恢复受损作品
-            </button>
           </div>
-        </div>
-        <HomeCreativeTools {...props} />
+        </details>
       </div>
-
       {creating
         ? createPortal(
             <CreateProjectDialog

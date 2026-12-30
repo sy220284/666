@@ -6,7 +6,8 @@ export type AuthorNavigationTarget =
   | {
       readonly type: 'writing-action';
       readonly projectId: string;
-      readonly generationMode: 'skeleton' | 'chapter' | 'rewrite';
+      readonly generationMode: 'skeleton' | 'chapter' | 'rewrite' | 'merge';
+      readonly chapterId?: string | null;
     }
   | {
       readonly type: 'project-brief';
@@ -167,6 +168,7 @@ export function resolveAuthorNavigationTarget(
       route: 'candidates',
       selection: {
         projectId: target.projectId,
+        ...(target.chapterId ? { chapterId: target.chapterId } : {}),
         entityId: null,
         researchNoteId: null,
         logicalBlockId: null,

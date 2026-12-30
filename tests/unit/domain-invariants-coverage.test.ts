@@ -213,6 +213,7 @@ describe('application configuration contracts', () => {
       typewriterMode: false,
       typewriterAnchorPercent: 45,
       themeSealText: '',
+      projectPreferences: [],
     });
     for (const themeVariant of ['light', 'dark', 'eye-care', 'high-contrast'] as const) {
       expect(

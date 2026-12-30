@@ -8,6 +8,7 @@ import {
   ProviderRemoveCommandSchema,
   ProviderSaveCommandSchema,
   ProviderTestConnectionCommandSchema,
+  ProviderListModelsCommandSchema,
   RequestIdSchema,
   type CommandFailure,
   type CommandResult,
@@ -20,6 +21,7 @@ import type { CoreSupervisor } from './core-supervisor.js';
 import type { CredentialBroker } from './credential-broker.js';
 import type { PrivacyLogger } from './privacy-logger.js';
 import { ProviderOperationCoordinator } from './provider-operation-coordinator.js';
+import { ProviderModelCatalogCache } from './provider-model-catalog-cache.js';
 
 interface ProviderIpcHandlerOptions {
   readonly ipcMain: IpcMain;
@@ -35,6 +37,7 @@ const PROVIDER_CHANNELS = [
   IPC_CHANNELS.providerSave,
   IPC_CHANNELS.providerRemove,
   IPC_CHANNELS.providerTestConnection,
+  IPC_CHANNELS.providerListModels,
 ] as const;
 
 function success<T>(requestId: string, data: T): CommandResult<T> {
@@ -202,6 +205,13 @@ async function resolveCredentialForProvider(
   return owned ? owned.call(broker, providerId, credentialRef) : broker.resolve(credentialRef);
 }
 
+function normalizedProviderAddress(value: string): string {
+  const url = new URL(value);
+  url.search = '';
+  url.hash = '';
+  return url.href.replace(/\/+$/u, '');
+}
+
 function providerConfigInput(config: ProviderConfig) {
   return ProviderConfigInputSchema.parse({
     id: config.id,
@@ -233,6 +243,7 @@ async function restoreProviderConfig(
 
 export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions): () => void {
   const coordinator = options.coordinator ?? new ProviderOperationCoordinator();
+  const modelCatalogCache = new ProviderModelCatalogCache();
   const rejectUntrusted = (event: IpcMainInvokeEvent, raw: unknown): CommandFailure | null => {
     if (event.senderFrame?.url === options.rendererUrl) return null;
     return failure(
@@ -275,6 +286,23 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
         return providerFailure(requestId, 'COMMON_INTERNAL_999');
       }
       const existing = existingResult.data.provider;
+      // A preserved credential belongs to the saved endpoint as well as the
+      // provider ID. A new address or protocol requires a fresh author choice.
+      if (
+        existing?.credentialRef &&
+        parsed.data.payload.credential.action === 'preserve' &&
+        (existing.protocol !== parsed.data.payload.config.protocol ||
+          normalizedProviderAddress(existing.baseUrl) !==
+            normalizedProviderAddress(parsed.data.payload.config.baseUrl))
+      ) {
+        return failure(
+          requestId,
+          'AI_CREDENTIAL_MISSING_002',
+          '服务地址或接口已更换，请重新填写密钥或清除旧密钥。',
+          false,
+        );
+      }
+      modelCatalogCache.invalidate(providerId);
       if (parsed.data.payload.credential.action === 'preserve' && existing?.credentialRef) {
         try {
           if (
@@ -413,6 +441,7 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
         return providerFailure(requestId, 'COMMON_INTERNAL_999');
       }
       const existing = existingResult.data.provider;
+      modelCatalogCache.invalidate(providerId);
       if (existing?.credentialRef) {
         try {
           if (
@@ -467,14 +496,15 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
     });
   });
 
-  options.ipcMain.handle(IPC_CHANNELS.providerTestConnection, async (event, raw) => {
-    const rejected = rejectUntrusted(event, raw);
-    if (rejected) return rejected;
-    const parsed = ProviderTestConnectionCommandSchema.safeParse(raw);
-    if (!parsed.success) return invalidRequest(raw);
-    const requestId = parsed.data.requestId;
-    const providerId = parsed.data.payload.providerId;
-    return coordinator.runExclusive(providerId, async () => {
+  // Both read operations resolve the saved configuration and its credential
+  // inside the same per-provider serialization boundary. Renderer supplies an
+  // ID only; it cannot select an address or credential for a read request.
+  const withSavedProvider = async (
+    requestId: string,
+    providerId: string,
+    operation: (config: ProviderConfig, credential: string | null) => Promise<unknown>,
+  ) =>
+    coordinator.runExclusive(providerId, async () => {
       const existingResult = await options.supervisor.invokeProviderOperation(requestId, {
         operation: PROVIDER_CORE_OPERATIONS.get,
         providerId,
@@ -498,17 +528,65 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
         }
         if (!credential) return providerFailure(requestId, 'AI_CREDENTIAL_MISSING_002');
       }
-      const result = await options.supervisor.invokeProviderOperation(requestId, {
-        operation: PROVIDER_CORE_OPERATIONS.testConnection,
-        config,
-        credential,
-      });
-      if (!result.ok) return providerFailure(requestId, result.errorCode);
-      if (result.operation !== PROVIDER_CORE_OPERATIONS.testConnection) {
-        return providerFailure(requestId, 'COMMON_INTERNAL_999');
-      }
-      return success(requestId, result.data);
+      return operation(config, credential);
     });
+
+  options.ipcMain.handle(IPC_CHANNELS.providerTestConnection, async (event, raw) => {
+    const rejected = rejectUntrusted(event, raw);
+    if (rejected) return rejected;
+    const parsed = ProviderTestConnectionCommandSchema.safeParse(raw);
+    if (!parsed.success) return invalidRequest(raw);
+    const requestId = parsed.data.requestId;
+    return withSavedProvider(
+      requestId,
+      parsed.data.payload.providerId,
+      async (config, credential) => {
+        const result = await options.supervisor.invokeProviderOperation(requestId, {
+          operation: PROVIDER_CORE_OPERATIONS.testConnection,
+          config,
+          credential,
+        });
+        if (!result.ok) return providerFailure(requestId, result.errorCode);
+        if (result.operation !== PROVIDER_CORE_OPERATIONS.testConnection) {
+          return providerFailure(requestId, 'COMMON_INTERNAL_999');
+        }
+        return success(requestId, result.data);
+      },
+    );
+  });
+
+  options.ipcMain.handle(IPC_CHANNELS.providerListModels, async (event, raw) => {
+    const rejected = rejectUntrusted(event, raw);
+    if (rejected) return rejected;
+    const parsed = ProviderListModelsCommandSchema.safeParse(raw);
+    if (!parsed.success) return invalidRequest(raw);
+    const requestId = parsed.data.requestId;
+    return withSavedProvider(
+      requestId,
+      parsed.data.payload.providerId,
+      async (config, credential) => {
+        const cached = modelCatalogCache.get(config, parsed.data.payload.force);
+        const result =
+          cached ??
+          (await options.supervisor.invokeProviderOperation(requestId, {
+            operation: PROVIDER_CORE_OPERATIONS.listModels,
+            config,
+            credential,
+          }));
+        if (result.operation !== PROVIDER_CORE_OPERATIONS.listModels) {
+          return providerFailure(requestId, 'COMMON_INTERNAL_999');
+        }
+        if (
+          result.ok &&
+          (result.data.providerId !== config.id || result.data.configUpdatedAt !== config.updatedAt)
+        ) {
+          return providerFailure(requestId, 'COMMON_CONFLICT_003');
+        }
+        if (!cached) modelCatalogCache.store(config, result);
+        if (!result.ok) return providerFailure(requestId, result.errorCode);
+        return success(requestId, result.data);
+      },
+    );
   });
 
   return () => {

@@ -126,236 +126,6 @@
     vertical-align: middle;
   }
 
-  .react-app-shell {
-    --app-shell-nav-width: clamp(220px, calc(220px * var(--ui-scale)), 330px);
-    --app-shell-bar-height: clamp(58px, calc(64px * var(--ui-scale)), 96px);
-  }
-
-  .react-app-shell .react-top-bar {
-    height: var(--app-shell-bar-height);
-    min-height: var(--app-shell-bar-height);
-    padding: 8px 22px;
-    gap: 14px;
-    background: var(--color-bg-paper);
-    backdrop-filter: none;
-  }
-
-  .react-app-shell .react-brand {
-    --focus-ring: var(--color-nav-accent);
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    min-width: 0;
-    width: var(--app-shell-nav-width);
-    min-height: var(--app-shell-bar-height);
-    margin: -8px 0 -8px -22px;
-    padding: 8px 20px;
-    border: 0;
-    background: var(--color-nav-bg);
-    color: var(--color-nav-text);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .react-brand__mark {
-    display: grid;
-    width: 38px;
-    height: 42px;
-    place-items: center;
-    color: var(--color-accent-gold);
-  }
-
-  .react-brand__mark .workbench-icon {
-    width: 32px;
-    height: 32px;
-    stroke-width: 1.2;
-  }
-  .react-app-shell .react-brand__wordmark {
-    display: grid;
-    gap: 0;
-  }
-  .react-brand__wordmark strong {
-    font-family: var(--font-display);
-    font-size: calc(20px * var(--ui-scale));
-    letter-spacing: 0.1em;
-  }
-  .react-brand__wordmark small {
-    color: var(--color-nav-muted);
-    font-family: var(--font-display);
-    font-size: var(--type-caption);
-    letter-spacing: 0.11em;
-  }
-  .react-top-bar > .quiet-button {
-    display: inline-flex;
-    justify-content: center;
-    gap: 6px;
-    border-color: transparent;
-    background: transparent;
-  }
-  .react-top-bar > .react-command-palette-trigger {
-    justify-content: flex-start;
-    min-width: 180px;
-    border-color: var(--color-border-subtle);
-    background: var(--color-bg-canvas);
-  }
-  .react-command-palette-trigger kbd {
-    margin-left: auto;
-  }
-  .react-top-bar .react-top-bar__status span {
-    border: 0;
-    background: transparent;
-    padding: 4px;
-    white-space: nowrap;
-  }
-  .react-top-bar__status [data-status]::before {
-    content: '';
-    display: inline-block;
-    width: 5px;
-    height: 5px;
-    margin-right: 6px;
-    border-radius: 50%;
-    background: currentColor;
-    vertical-align: middle;
-  }
-  .react-app-shell .react-primary-nav {
-    gap: 4px;
-    padding: 24px 12px 18px;
-    border-right: 1px solid var(--color-nav-border);
-    background: var(--color-nav-bg);
-    color: var(--color-nav-text);
-  }
-
-  .react-nav-heading {
-    display: flex;
-    justify-content: space-between;
-    gap: 4px;
-    padding: 0 13px 13px;
-    color: var(--color-nav-muted);
-    font-size: var(--type-caption);
-    letter-spacing: 0.13em;
-  }
-  .react-nav-heading > span:last-child:not(:first-child) {
-    font-size: var(--type-caption);
-    letter-spacing: 0.08em;
-  }
-  .react-nav-heading--secondary {
-    margin: 22px 9px 5px;
-    padding: 18px 4px 5px;
-    border-top: 1px solid var(--color-nav-border);
-  }
-  .react-primary-nav .react-primary-nav__item {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    min-height: 62px;
-    padding: 11px 12px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--color-nav-text);
-    text-align: left;
-  }
-  .react-primary-nav__item > .workbench-icon {
-    width: 19px;
-    height: 19px;
-    color: var(--color-nav-accent);
-  }
-  .react-primary-nav__copy {
-    display: grid;
-    gap: 4px;
-    min-width: 0;
-  }
-  .react-primary-nav .react-primary-nav__copy strong {
-    color: inherit;
-    font-size: var(--type-control);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-  }
-  .react-primary-nav .react-primary-nav__copy > span {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-    color: var(--color-nav-muted);
-    font-size: var(--type-caption);
-    line-height: 1.5;
-  }
-  .react-primary-nav .react-primary-nav__item:hover:not(:disabled),
-  .react-nav-resource:hover:not(:disabled) {
-    background: var(--color-nav-elevated);
-    border-color: var(--color-nav-border);
-  }
-  .react-primary-nav .react-primary-nav__item[data-current='true'] {
-    background: linear-gradient(
-      120deg,
-      var(--color-nav-selected),
-      color-mix(in srgb, var(--color-nav-selected) 90%, var(--color-nav-bg))
-    );
-    border-color: color-mix(in srgb, var(--color-accent-gold) 42%, transparent);
-    color: var(--color-nav-selected-text);
-    box-shadow:
-      inset 0 1px 0 #ffffff12,
-      0 3px 9px #0002;
-  }
-  .react-primary-nav .react-primary-nav__item[data-current='true'] > .workbench-icon {
-    color: var(--color-nav-selected-icon);
-  }
-  .react-primary-nav .react-primary-nav__item[data-current='true'] .react-primary-nav__copy > span {
-    color: var(--color-nav-selected-muted);
-  }
-  .react-primary-nav .react-primary-nav__item:disabled,
-  .react-nav-resource:disabled {
-    opacity: 0.48;
-  }
-  .react-nav-resource {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 40px;
-    padding: 8px 13px;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--color-nav-muted);
-    font-size: var(--type-caption);
-    text-align: left;
-  }
-  .react-nav-resource .workbench-icon {
-    width: 17px;
-    height: 17px;
-  }
-  .react-nav-resource[data-current='true'] {
-    color: var(--color-nav-text);
-    background: var(--color-nav-elevated);
-  }
-  .react-nav-footer {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    margin: 24px 10px 0;
-    padding-top: 18px;
-    border-top: 1px solid var(--color-nav-border);
-    color: var(--color-nav-muted);
-    font-size: var(--type-caption);
-  }
-  .react-nav-footer .workbench-icon {
-    width: 14px;
-    height: 14px;
-  }
-  .react-primary-nav button:focus-visible {
-    outline: 2px solid var(--color-nav-accent);
-    outline-offset: 2px;
-  }
-  .react-app-shell .react-main {
-    padding: 24px clamp(18px, 2.4vw, 38px) 34px;
-  }
-  .react-project-context {
-    font-size: var(--type-caption);
-  }
-  .react-project-context__actions .quiet-button {
-    min-height: 30px;
-    font-size: var(--type-caption);
-  }
   .react-home-page {
     --home-space: clamp(18px, 2vw, 26px);
   }
@@ -1158,24 +928,6 @@
     top: var(--app-shell-bar-height);
     width: min(286px, calc(100vw - 40px));
   }
-  body[data-layout-mode='compact'] .react-brand {
-    min-width: 0;
-    gap: 5px;
-  }
-  body[data-layout-mode='compact'] .react-brand__mark {
-    width: 28px;
-    height: 32px;
-  }
-  body[data-layout-mode='compact'] .react-brand__mark .workbench-icon {
-    width: 26px;
-    height: 26px;
-  }
-  body[data-layout-mode='compact'] .react-brand__wordmark strong {
-    font-size: calc(16px * var(--ui-scale));
-  }
-  body[data-layout-mode='compact'] .react-brand__wordmark small {
-    display: none;
-  }
   body[data-layout-mode='compact'] .react-primary-nav .react-primary-nav__copy > span {
     display: block;
   }
@@ -1419,14 +1171,475 @@
   .react-primary-nav {
     --focus-ring: var(--color-nav-accent);
   }
-  body[data-layout-mode='compact'] .react-app-shell .react-brand {
-    --focus-ring: var(--color-accent-primary);
-    width: auto;
-    min-height: 0;
-    margin: 0;
+}
+
+/* Reference workstation shell: eight destinations, one active entry. */
+@layer components {
+  .reference-app-shell {
+    --app-shell-nav-width: calc(175px * var(--ui-scale));
+    position: relative;
+  }
+
+  .reference-app-shell .react-shell-grid {
+    height: 100%;
+    grid-template-columns: var(--app-shell-nav-width) minmax(0, 1fr);
+  }
+
+  .reference-app-shell .react-primary-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
     padding: 0;
+    border-right: 1px solid #a8793e;
+    background: #24231d url('../../assets/worldforge-reference-rail.webp') bottom center / 100% auto
+      no-repeat;
+    color: #fff1d6;
+  }
+
+  .reference-app-shell .react-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 2px;
+    width: calc(100% - 48px);
+    height: calc(148px * var(--ui-scale));
+    min-height: calc(148px * var(--ui-scale));
+    margin: 0 24px;
+    padding: calc(15px * var(--ui-scale)) 0 calc(17px * var(--ui-scale));
     border: 0;
+    border-bottom: 1px solid #a8793e60;
+    border-radius: 0;
     background: transparent;
+    color: #fff4df;
+    text-align: center;
+  }
+
+  .reference-app-shell .react-brand__mark {
+    display: grid;
+    width: calc(62px * var(--ui-scale));
+    height: calc(62px * var(--ui-scale));
+    place-items: center;
+  }
+
+  .reference-app-shell .react-brand__mark img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .reference-app-shell .react-brand__wordmark {
+    display: grid;
+    gap: 0;
+  }
+
+  .reference-app-shell .react-brand__wordmark strong {
+    font-size: calc(22px * var(--ui-scale));
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+  }
+
+  .reference-app-shell .react-brand__wordmark small {
+    color: inherit;
+    font-size: calc(18px * var(--ui-scale));
+    line-height: 1.4;
+    letter-spacing: 0.025em;
+  }
+
+  .reference-nav-items {
+    display: grid;
+    gap: calc(7px * var(--ui-scale));
+    padding: calc(21px * var(--ui-scale)) 5px 28px;
+  }
+
+  .reference-app-shell .react-primary-nav__item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    min-height: calc(49px * var(--ui-scale));
+    padding: 9px calc(22px * var(--ui-scale));
+    gap: 13px;
+    border: 1px solid transparent;
+    border-radius: 24px;
+    color: #fff0d6;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .reference-app-shell .react-primary-nav__item > .workbench-icon {
+    width: calc(23px * var(--ui-scale));
+    height: calc(23px * var(--ui-scale));
+    color: #f3d28b;
+  }
+
+  .reference-app-shell .react-primary-nav__copy {
+    display: grid;
+    min-width: 0;
+  }
+
+  .reference-app-shell .react-primary-nav__item:focus-visible {
+    outline: 2px solid #ffedb7;
+    outline-offset: -4px;
+  }
+
+  .reference-app-shell .react-primary-nav__copy strong {
+    font-size: calc(18px * var(--ui-scale));
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  .reference-app-shell .react-primary-nav__item[data-current='true'] {
+    border-color: #e5ac6e;
+    background: linear-gradient(110deg, #ba4e2e 0%, #955333 40%, #65462e 100%);
+    color: #fff7e5;
+    box-shadow:
+      inset 0 1px 9px #ffc38966,
+      0 3px 12px #0004;
+  }
+
+  .reference-app-shell .react-primary-nav__item[data-current='true'] > .workbench-icon {
+    color: #ffedb7;
+  }
+
+  .reference-app-shell .react-top-bar {
+    position: absolute;
+    z-index: 60;
+    inset: 0 0 auto var(--app-shell-nav-width);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    height: calc(68px * var(--ui-scale));
+    min-height: calc(68px * var(--ui-scale));
+    padding: 8px 18px 8px 28px;
+    border: 0;
+    background: var(--color-bg-paper);
     color: var(--color-text-primary);
+    box-shadow: 0 1px 0 var(--color-border-subtle);
+  }
+
+  .reference-app-shell[data-dashboard='true'] .react-top-bar {
+    justify-content: flex-end;
+    backdrop-filter: none;
+    background: transparent;
+    color: #fff7e6;
+    box-shadow: none;
+    pointer-events: none;
+  }
+
+  .reference-top-actions {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: calc(13px * var(--ui-scale));
+    margin-left: auto;
+    pointer-events: auto;
+  }
+
+  .reference-page-title {
+    overflow: hidden;
+    font-family: var(--font-display);
+    font-size: calc(22px * var(--ui-scale));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .reference-app-shell .reference-top-actions > .icon-button {
+    position: relative;
+    display: grid;
+    width: calc(44px * var(--ui-scale));
+    min-width: calc(44px * var(--ui-scale));
+    max-width: none;
+    height: calc(44px * var(--ui-scale));
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+  }
+
+  .reference-top-actions > .icon-button .workbench-icon {
+    width: calc(27px * var(--ui-scale));
+    height: calc(27px * var(--ui-scale));
+  }
+
+  .reference-app-shell .reference-top-actions > .icon-button:hover {
+    border-color: currentColor;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+
+  .reference-task-dot {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 8px;
+    height: 8px;
+    border: 1px solid #ffded0;
+    border-radius: 50%;
+    background: #d85331;
+  }
+
+  .reference-creator-menu {
+    position: relative;
+  }
+
+  .reference-creator-menu > summary {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: calc(48px * var(--ui-scale));
+    border-radius: 24px;
+    font-size: calc(16px * var(--ui-scale));
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .reference-creator-menu > summary::-webkit-details-marker,
+  .reference-app-shell .react-project-context > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .reference-creator-menu > summary > .workbench-icon {
+    width: 14px;
+    height: 14px;
+    transform: rotate(90deg);
+  }
+
+  .reference-creator-avatar {
+    display: grid;
+    width: calc(46px * var(--ui-scale));
+    height: calc(46px * var(--ui-scale));
+    place-items: center;
+    border: 2px solid #edd7a8;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #e3b675, #5f523b 64%, #29291f);
+    color: #fff1cb;
+    box-shadow: 0 1px 6px #0004;
+  }
+
+  .reference-creator-avatar > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+  }
+
+  .reference-creator-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    display: grid;
+    gap: 10px;
+    width: min(310px, calc(100vw - 32px));
+    max-height: calc(100dvh - 100px);
+    overflow: auto;
+    padding: 18px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 14px;
+    background: var(--color-bg-paper);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .reference-app-shell .reference-creator-popover .react-top-bar__status {
+    display: flex;
+    justify-content: flex-start;
+    gap: 8px;
+    font-size: var(--type-caption);
+  }
+
+  .reference-app-shell .reference-creator-popover .react-top-bar__status > span {
+    display: inline;
+  }
+
+  .reference-creator-popover > .quiet-button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 8px;
+  }
+
+  .reference-app-shell .react-main {
+    padding: calc(88px * var(--ui-scale)) clamp(18px, 2vw, 32px) 26px;
+  }
+
+  .reference-app-shell[data-dashboard='true'] .react-main {
+    padding: 0;
+    scrollbar-gutter: auto;
+  }
+
+  .reference-app-shell[data-dashboard='true'] .react-main > .safety-banner,
+  .reference-app-shell[data-dashboard='true'] .react-main > .react-safety-banner {
+    margin: calc(70px * var(--ui-scale)) 24px 0;
+  }
+
+  .reference-dashboard-notice {
+    margin: 16px 24px 24px;
+  }
+
+  .reference-app-shell .react-project-context {
+    display: block;
+    z-index: 35;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 0;
+    padding: 0;
+    margin-bottom: 18px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 9px;
+    background: var(--color-bg-paper);
+  }
+
+  .reference-app-shell .react-project-context > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 7px 12px;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .reference-app-shell .react-project-context > summary > strong {
+    overflow: hidden;
+    max-width: 45ch;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .reference-app-shell .react-project-context > summary > span {
+    flex: 0 0 auto;
+    color: var(--color-text-muted);
+  }
+
+  .reference-app-shell .react-project-context > summary > .workbench-icon:last-child {
+    width: 12px;
+    height: 12px;
+    margin-left: auto;
+    transform: rotate(90deg);
+  }
+
+  .reference-project-popover {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    max-width: 600px;
+    padding: 12px;
+    border-top: 1px solid var(--color-border-subtle);
+    color: var(--color-text-secondary);
+  }
+
+  .reference-app-shell .react-project-context__actions {
+    justify-content: flex-start;
+  }
+
+  .reference-app-shell .react-project-context [data-active-project-path] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .reference-creator-popover .react-project-context {
+    width: 100%;
+    margin: 0;
+  }
+
+  .reference-app-shell summary:focus-visible {
+    outline: 2px solid var(--color-accent-gold);
+    outline-offset: 3px;
+  }
+
+  body[data-layout-mode='compact'] .reference-app-shell .react-top-bar {
+    inset-inline-start: 0;
+    height: calc(64px * var(--ui-scale));
+    min-height: calc(64px * var(--ui-scale));
+    padding: 6px 12px;
+    gap: 8px;
+  }
+
+  body[data-layout-mode='compact'] .reference-app-shell[data-dashboard='true'] .react-top-bar {
+    background: #24231de8;
+  }
+
+  body[data-layout-mode='compact'] .reference-app-shell .react-nav-toggle {
+    display: grid;
+    min-width: 40px;
+    color: inherit;
+    border-color: transparent;
+    background: transparent;
+    pointer-events: auto;
+  }
+
+  body[data-layout-mode='compact'] .reference-app-shell .react-shell-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body[data-layout-mode='compact'] .reference-app-shell .react-primary-nav {
+    z-index: 80;
+    inset: 0 auto 0 0;
+    width: min(calc(220px * var(--ui-scale)), calc(100vw - 64px));
+    max-width: none;
+    padding: 0;
+  }
+
+  body[data-layout-mode='compact'] .reference-app-shell .react-brand {
+    width: calc(100% - 48px);
+    min-width: 0;
+    margin: 0 24px;
+  }
+
+  body[data-layout-mode='compact'] .reference-app-shell .react-nav-scrim {
+    z-index: 75;
+    inset: 0;
+  }
+
+  body[data-layout-mode='compact'] .reference-app-shell .react-main {
+    padding: calc(82px * var(--ui-scale)) 16px 24px;
+  }
+
+  body[data-layout-mode='compact'] .reference-app-shell[data-dashboard='true'] .react-main {
+    padding: calc(64px * var(--ui-scale)) 0 0;
+  }
+
+  @media (max-width: 620px) {
+    .reference-top-actions {
+      gap: 5px;
+    }
+    .reference-page-title {
+      font-size: calc(16px * var(--ui-scale));
+    }
+    .reference-creator-menu > summary > span:not(.reference-creator-avatar) {
+      display: none;
+    }
+    .reference-app-shell .react-project-context > summary > strong {
+      max-width: 20ch;
+    }
+  }
+
+  body[data-visual-theme-variant='high-contrast'] .reference-app-shell .react-primary-nav {
+    border-color: var(--color-nav-border);
+    background: var(--color-nav-bg);
+  }
+  body[data-visual-theme-variant='high-contrast']
+    .reference-app-shell
+    .react-primary-nav__item[data-current='true'] {
+    border-color: var(--color-nav-text);
+    background: var(--color-nav-selected);
+    color: var(--color-nav-selected-text);
+  }
+  body[data-visual-theme-variant='high-contrast']
+    .reference-app-shell
+    .react-primary-nav__item[data-current='true']
+    > .workbench-icon {
+    color: var(--color-nav-selected-text);
+  }
+  body[data-visual-theme-variant='high-contrast']
+    .reference-app-shell[data-dashboard='true']
+    .react-top-bar {
+    background: #000;
+    color: #fff;
   }
 }

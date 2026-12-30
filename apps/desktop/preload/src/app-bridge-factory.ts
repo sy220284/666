@@ -41,6 +41,8 @@ import {
   ProviderSaveCommandSchema,
   ProviderSummaryResultSchema,
   ProviderTestConnectionCommandSchema,
+  ProviderListModelsCommandSchema,
+  ProviderModelCatalogEnvelopeSchema,
   SettingsGetCommandSchema,
   SettingsResetCommandSchema,
   SettingsSetCommandSchema,
@@ -122,6 +124,12 @@ export function createAppBridge(): Pick<
           IPC_CHANNELS.providerRemove,
           ProviderRemoveCommandSchema.parse(envelope(APP_COMMANDS.providerRemove, { providerId })),
           ProviderRemoveResultSchema,
+        ),
+      listModels: (input) =>
+        invoke(
+          IPC_CHANNELS.providerListModels,
+          ProviderListModelsCommandSchema.parse(envelope(APP_COMMANDS.providerListModels, input)),
+          ProviderModelCatalogEnvelopeSchema,
         ),
       testConnection: (providerId) =>
         invoke(

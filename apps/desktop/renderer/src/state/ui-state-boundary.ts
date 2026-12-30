@@ -1,6 +1,13 @@
 export const RENDERER_ROUTE_IDS = [
   'home',
   'project',
+  'projects',
+  'agents',
+  'skills',
+  'materials',
+  'knowledge',
+  'tasks',
+  'workflow',
   'planning',
   'canon',
   'research',

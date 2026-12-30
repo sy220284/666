@@ -87,7 +87,13 @@ describe('app settings reset serialization', () => {
     let savePromise!: Promise<boolean>;
     await act(async () => {
       resetPromise = latest.resetSettings();
-      savePromise = latest.saveSettings({ defaultMode: 'professional' });
+      savePromise = latest.saveSettings({
+        defaultMode: 'professional',
+        projectPreference: {
+          projectId: '33333333-3333-4333-8333-333333333333',
+          category: 'novel',
+        },
+      });
       await flush();
     });
     expect(reset).toHaveBeenCalledOnce();
@@ -109,6 +115,10 @@ describe('app settings reset serialization', () => {
         defaultMode: 'professional',
         themeId: DEFAULT_APP_SETTINGS.themeId,
         themeVariant: DEFAULT_APP_SETTINGS.themeVariant,
+        projectPreference: {
+          projectId: '33333333-3333-4333-8333-333333333333',
+          category: 'novel',
+        },
       }),
     );
     await act(async () => renderer.unmount());

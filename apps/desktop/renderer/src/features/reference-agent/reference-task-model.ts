@@ -1,0 +1,222 @@
+import type { GenerationRun, TaskSnapshot } from '@worldforge/contracts';
+
+import { authorErrorMessage } from '../../presentation/author-error-message.js';
+import { authorStageLabel, authorTaskLabel } from '../../shell/task-bar-model.js';
+
+export type ReferenceTaskRoute =
+  'planning' | 'candidates' | 'checks' | 'canon' | 'journal' | 'recovery' | 'research' | 'versions';
+export type ReferenceTaskFilter = 'all' | 'active' | 'succeeded' | 'attention';
+
+export interface ReferenceTaskTarget {
+  readonly projectId: string | null;
+  readonly chapterId: string | null;
+  readonly taskId: string;
+  readonly route: ReferenceTaskRoute;
+  readonly generationMode: 'skeleton' | 'chapter' | 'rewrite' | 'merge' | null;
+}
+
+export interface ReferenceTaskRecord {
+  readonly taskId: string;
+  readonly taskType: string;
+  readonly projectId: string | null;
+  readonly runId: string | null;
+  readonly chapterId: string | null;
+  readonly label: string;
+  readonly status: TaskSnapshot['status'];
+  readonly statusLabel: string;
+  readonly stageLabel: string;
+  readonly startedAt: string;
+  readonly elapsedMs: number | null;
+  readonly errorCode: string | null;
+  readonly errorLabel: string | null;
+  readonly receivedChars: number | null;
+  readonly resultCount: number;
+  readonly partialAvailable: boolean;
+  readonly target: ReferenceTaskTarget | null;
+  readonly cancellable: boolean;
+  readonly model: string | null;
+}
+
+const GENERATION_LABELS: Readonly<Record<string, string>> = {
+  skeleton: '情节骨架',
+  chapter: '正文建议稿',
+  rewrite: '改写建议稿',
+  merge: '融合建议稿',
+  validate: '内容检查',
+  state_extract: '设定审阅',
+  idea_explore: '灵感探索',
+  journal_summarize: '创作复盘',
+  candidate_semantic_review: '建议稿评估',
+};
+const STAGES: Readonly<Record<string, string>> = {
+  assembling_constraints: '整理创作要求',
+  receiving_output: '接收内容',
+  parsing_output: '整理结果',
+  saving_candidate: '保存建议稿',
+  validating_candidate: '检查建议稿',
+  completed: '已完成',
+  failed: '未完成',
+  cancelled: '已取消',
+};
+const STATUS_LABELS: Readonly<Record<TaskSnapshot['status'], string>> = {
+  queued: '等待中',
+  running: '进行中',
+  succeeded: '已完成',
+  failed: '未完成',
+  cancelled: '已取消',
+};
+
+function destination(
+  taskType: string,
+): Pick<ReferenceTaskTarget, 'route' | 'generationMode'> | null {
+  if (taskType === 'skeleton') return { route: 'candidates', generationMode: 'skeleton' };
+  if (taskType === 'chapter' || taskType === 'draft.generate')
+    return { route: 'candidates', generationMode: 'chapter' };
+  if (taskType === 'rewrite' || taskType === 'candidate.rewrite')
+    return { route: 'candidates', generationMode: 'rewrite' };
+  if (taskType === 'merge' || taskType === 'candidate.merge')
+    return { route: 'candidates', generationMode: 'merge' };
+  if (['candidate.apply', 'candidate.diff', 'candidate_semantic_review'].includes(taskType))
+    return { route: 'candidates', generationMode: null };
+  if (taskType === 'validate' || taskType === 'validation.run')
+    return { route: 'checks', generationMode: null };
+  if (taskType === 'state_extract' || taskType === 'state.extract')
+    return { route: 'canon', generationMode: null };
+  if (taskType === 'idea_explore') return { route: 'planning', generationMode: null };
+  if (taskType === 'journal_summarize') return { route: 'journal', generationMode: null };
+  if (taskType === 'search.rebuild') return { route: 'research', generationMode: null };
+  if (['backup.create', 'import.commit', 'export.create'].includes(taskType))
+    return { route: 'recovery', generationMode: null };
+  if (taskType === 'version.create') return { route: 'versions', generationMode: null };
+  return null;
+}
+
+function target(
+  taskType: string,
+  taskId: string,
+  projectId: string | null,
+  chapterId: string | null,
+): ReferenceTaskTarget | null {
+  const resolved = destination(taskType);
+  return resolved && projectId ? { ...resolved, taskId, projectId, chapterId } : null;
+}
+
+function active(status: TaskSnapshot['status']): boolean {
+  return status === 'queued' || status === 'running';
+}
+
+function fromRun(run: GenerationRun): ReferenceTaskRecord {
+  const elapsedMs =
+    run.startedAt && run.finishedAt
+      ? Math.max(0, Date.parse(run.finishedAt) - Date.parse(run.startedAt))
+      : null;
+  return {
+    taskId: run.taskId,
+    taskType: run.runType,
+    runId: run.runId,
+    projectId: run.projectId,
+    chapterId: run.chapterId,
+    label: GENERATION_LABELS[run.runType] ?? authorTaskLabel(run.runType),
+    status: run.status,
+    statusLabel: STATUS_LABELS[run.status],
+    stageLabel: active(run.status)
+      ? (STAGES[run.stage] ?? authorStageLabel(run.stage))
+      : STATUS_LABELS[run.status],
+    startedAt: run.startedAt ?? run.createdAt,
+    elapsedMs,
+    errorCode: run.errorCode,
+    errorLabel: run.errorCode ? authorErrorMessage(run.errorCode).title : null,
+    receivedChars: null,
+    resultCount: run.resultRefs.length,
+    partialAvailable: run.partialStatus === 'available',
+    target: target(run.runType, run.taskId, run.projectId, run.chapterId),
+    cancellable: active(run.status),
+    model: run.actualModel,
+  };
+}
+
+function fromSnapshot(snapshot: TaskSnapshot, prior?: ReferenceTaskRecord): ReferenceTaskRecord {
+  // A terminal persisted record must never be regressed by an older active-list response.
+  if (prior && !active(prior.status) && active(snapshot.status)) return prior;
+  const projectId = snapshot.projectId ?? null;
+  const chapterId = prior?.chapterId ?? null;
+  return {
+    taskId: snapshot.taskId,
+    taskType: snapshot.taskType,
+    projectId,
+    chapterId,
+    runId: prior?.runId ?? null,
+    label: GENERATION_LABELS[snapshot.taskType] ?? authorTaskLabel(snapshot.taskType),
+    status: snapshot.status,
+    statusLabel: STATUS_LABELS[snapshot.status],
+    stageLabel: active(snapshot.status)
+      ? (STAGES[snapshot.stage] ?? authorStageLabel(snapshot.stage))
+      : STATUS_LABELS[snapshot.status],
+    startedAt: snapshot.startedAt,
+    elapsedMs: snapshot.elapsedMs,
+    errorCode: snapshot.errorCode ?? prior?.errorCode ?? null,
+    errorLabel: snapshot.errorCode
+      ? authorErrorMessage(snapshot.errorCode).title
+      : (prior?.errorLabel ?? null),
+    receivedChars: snapshot.receivedChars ?? null,
+    resultCount: Math.max(
+      snapshot.resultRefs?.length ?? snapshot.resultIds?.length ?? 0,
+      prior?.resultCount ?? 0,
+    ),
+    partialAvailable: prior?.partialAvailable ?? false,
+    target: target(snapshot.taskType, snapshot.taskId, projectId, chapterId),
+    cancellable: active(snapshot.status),
+    model: prior?.model ?? null,
+  };
+}
+
+export function buildReferenceTaskRecords(input: {
+  readonly projectId: string | null;
+  readonly tasks: readonly TaskSnapshot[];
+  readonly runs: readonly GenerationRun[];
+  readonly observed: readonly TaskSnapshot[];
+}): readonly ReferenceTaskRecord[] {
+  const records = new Map<string, ReferenceTaskRecord>();
+  for (const run of input.runs) {
+    if (run.projectId === input.projectId) records.set(run.taskId, fromRun(run));
+  }
+  const snapshots = new Map<string, TaskSnapshot>();
+  for (const snapshot of [...input.tasks, ...input.observed]) {
+    if ((snapshot.projectId ?? null) !== input.projectId && snapshot.projectId !== undefined)
+      continue;
+    const prior = snapshots.get(snapshot.taskId);
+    if (!prior || snapshot.lastSequence >= prior.lastSequence)
+      snapshots.set(snapshot.taskId, snapshot);
+  }
+  for (const snapshot of snapshots.values()) {
+    const prior = records.get(snapshot.taskId);
+    records.set(snapshot.taskId, fromSnapshot(snapshot, prior));
+  }
+  return [...records.values()].sort((left, right) => {
+    const leftRank = left.status === 'running' ? 0 : left.status === 'queued' ? 1 : 2;
+    const rightRank = right.status === 'running' ? 0 : right.status === 'queued' ? 1 : 2;
+    return (
+      leftRank - rightRank ||
+      Date.parse(right.startedAt) - Date.parse(left.startedAt) ||
+      left.taskId.localeCompare(right.taskId)
+    );
+  });
+}
+
+export function referenceTaskMatchesFilter(
+  record: ReferenceTaskRecord,
+  filter: ReferenceTaskFilter,
+): boolean {
+  if (filter === 'active') return active(record.status);
+  if (filter === 'succeeded') return record.status === 'succeeded';
+  if (filter === 'attention')
+    return record.status === 'failed' || record.status === 'cancelled' || record.partialAvailable;
+  return true;
+}
+
+export function referenceTaskElapsed(elapsedMs: number | null): string {
+  if (elapsedMs === null) return '—';
+  const seconds = Math.max(0, Math.floor(elapsedMs / 1_000));
+  if (seconds < 60) return `${seconds}秒`;
+  return `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
+}

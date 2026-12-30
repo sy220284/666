@@ -12,6 +12,12 @@ import {
 } from '@playwright/test';
 import type { AppearancePreferences, WorldforgeBridge } from '@worldforge/contracts';
 
+import {
+  clickProjectControl,
+  openAuthorCommand,
+  openPrimaryNavigation,
+  openProjectControls,
+} from './author-shell-navigation.js';
 import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
 import { confirmAuthorDialog } from './author-dialog.js';
 
@@ -66,7 +72,7 @@ async function openDetails(page: Page, selector: string): Promise<void> {
 }
 
 async function openCompletePlanning(page: Page): Promise<void> {
-  await page.locator('[data-open-planning]').click();
+  await openAuthorCommand(page, 'navigation.planning', '创作规划');
   await expect(page.locator('[data-planning-dialog]')).toBeVisible();
   const beginner = page.locator('[data-planning-disclosure="beginner"]');
   if (await beginner.isVisible()) {
@@ -113,7 +119,7 @@ async function captureMatrixScreenshot(
 
 async function setAppearance(page: Page, appearance: AppearancePreferences): Promise<void> {
   await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
-  await page.locator('[data-open-settings]').click();
+  await openPrimaryNavigation(page, 'settings');
   await page.locator('[data-settings-navigation="editor"]').click();
   await page.locator('[data-body-font-size]').fill(String(appearance.bodyFontSize));
   await page.locator('[data-content-width]').selectOption(appearance.contentWidth);
@@ -294,7 +300,7 @@ test('completes atomic onboarding and exports only the confirmed diagnostic allo
     });
     database.close();
 
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await page.locator('[data-settings-navigation="advanced"]').click();
     await page.getByRole('button', { name: '预览诊断清单' }).click();
     await expect(page.locator('[data-diagnostic-preview]')).toContainText('project-content');
@@ -333,7 +339,7 @@ test('renders only persisted recent projects and restores general settings after
   expect(legacySettings).toMatchObject({ ok: true, data: { settings: { themeId: 'theme-b' } } });
   await firstWindow.reload();
   await firstWindow.waitForFunction(() => document.body.dataset.rendererReady === 'true');
-  await firstWindow.locator('[data-open-settings]').click();
+  await openPrimaryNavigation(firstWindow, 'settings');
   await expect(firstWindow.locator('[data-settings-dialog]')).toBeVisible();
   await firstWindow.locator('[data-default-mode]').selectOption('professional');
   await firstWindow.locator('[data-save-settings]').click();
@@ -402,7 +408,7 @@ test('renders only persisted recent projects and restores general settings after
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
     await expect(page.locator('[data-recent-card]')).toHaveCount(2);
     await expect(page.locator('[data-project-missing="true"]')).toContainText('路径已丢失');
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await expect(page.locator('[data-default-mode]')).toHaveValue('professional');
     await page.locator('[data-settings-navigation="appearance"]').click();
     await expect(page.locator('[data-theme-id]')).toHaveCount(0);
@@ -503,7 +509,7 @@ test('creates, reopens, moves, and protects a future-schema project through the 
     );
     await page.locator('[data-close-planning]').click();
 
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'closed');
     await expect(page.locator('[data-recent-card]')).toHaveCount(1);
     await page.locator('[data-open-recent]').click();
@@ -514,14 +520,14 @@ test('creates, reopens, moves, and protects a future-schema project through the 
     );
     await expect(page.locator('[data-chapter-title="第二章"]')).toBeVisible();
 
-    await page.locator('[data-move-project]').click();
+    await clickProjectControl(page, '[data-move-project]');
     await expect(page.locator('[data-project-operation-status]')).toContainText('校验通过');
     await expect(page.locator('[data-active-project-path]')).toHaveText(
       await realpath(movedWorkspace),
     );
     expect(await readdir(moveParent)).toContain('夜航.worldforge');
     expect(await readdir(createParent)).not.toContain('夜航.worldforge');
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'closed');
     await closeGracefully(application);
     applicationClosed = true;
@@ -547,8 +553,9 @@ test('creates, reopens, moves, and protects a future-schema project through the 
     await expect(reopenedPage.locator('[data-active-project-readonly]')).toContainText(
       'future-schema',
     );
+    await openProjectControls(reopenedPage);
     await expect(reopenedPage.locator('[data-move-project]')).toBeDisabled();
-    await reopenedPage.locator('[data-close-project]').click();
+    await clickProjectControl(reopenedPage, '[data-close-project]');
     await expect(reopenedPage.locator('body')).toHaveAttribute('data-project-state', 'closed');
   } finally {
     await closeGracefully(reopened);
@@ -815,7 +822,7 @@ test('edits, sanitizes, saves, and rebuilds a four-block Draft through the deskt
     );
 
     await page.locator('[data-back-project]').click();
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     await page.locator('[data-open-recent]').click();
     await expect(page.locator('[data-draft-workspace]')).toBeVisible();
     await expect(page.locator('[data-draft-state]')).toHaveText('已从正文段落重建。');
@@ -903,7 +910,7 @@ test('persists DIP bounds and independent appearance preferences only in app.sql
         ...expectedAppearance,
       },
     });
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await page.locator('[data-settings-navigation="editor"]').click();
     await expect(page.locator('[data-body-font-size]')).toHaveValue('22');
     await expect(page.locator('[data-content-width]')).toHaveValue('wide');
@@ -1212,7 +1219,7 @@ test('creates a verified recovery point, restores a new project and exports a Ve
     await page.locator('[data-close-versions]').click();
 
     await page.locator('[data-back-project]').click();
-    await page.locator('[data-open-recovery]').click();
+    await clickProjectControl(page, '[data-open-recovery]');
     await page.locator('[data-create-checkpoint]').click();
     await expect(page.locator('[data-recovery-checkpoints] .recovery-row')).toHaveCount(1, {
       timeout: 10_000,

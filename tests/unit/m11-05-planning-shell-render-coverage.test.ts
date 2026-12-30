@@ -3,13 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
-import {
-  AppShellPages,
-  type AppShellPagesProps,
-} from '../../apps/desktop/renderer/src/app/app-shell-pages.js';
+import type { AppShellPagesProps } from '../../apps/desktop/renderer/src/app/app-shell-pages.js';
 import { PlanningWorkbench } from '../../apps/desktop/renderer/src/features/planning/planning-workbench.js';
 import { installRendererHookDispatcher } from '../testkit/renderer-hook-dispatcher.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
+import {
+  createAppShellPagesFixture,
+  createShellProjectFixture,
+  renderAppShellPagesFixture,
+} from '../testkit/app-shell-pages-fixture.js';
 
 type Effect = () => void | (() => void);
 
@@ -169,6 +171,7 @@ function callbackProps() {
     onRelocateRecent: vi.fn(async () => undefined),
     onRemoveRecent: vi.fn(async () => undefined),
     onNavigate: vi.fn(),
+    onReferenceNavigate: vi.fn(),
     onNavigateToAuthorTarget: vi.fn(),
     onTransitionToRoute: vi.fn(async () => true),
     onCloseSettings: vi.fn(),
@@ -197,44 +200,25 @@ function shellProps(
   >([
     {
       projectId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      workspacePath: '/works/recent-fixture',
+      displayName: '最近测试作品',
       missingSince: null,
       lastOpenedAt: '2026-08-12T10:00:00.000Z',
     },
   ]),
 ): AppShellPagesProps {
-  return contractInput<AppShellPagesProps>({
+  const defaults = createAppShellPagesFixture();
+  return createAppShellPagesFixture({
     bridge: planningBridge(),
     route,
     activeProject: active
-      ? {
+      ? createShellProjectFixture({
           projectId,
-          name: '覆盖测试作品',
           databaseMode: route === 'checks' ? 'read-only' : 'read-write',
-        }
+        })
       : null,
-    continuation: null,
     recentProjects,
-    tasks: [{ taskId: '11111111-2222-4333-8444-555555555555' }],
-    healthSignals: [],
-    capabilities: { project: {} },
-    disclosureMode: 'beginner',
-    aiReadiness: { status: 'ready' },
-    settings: {},
-    appearance: {},
-    coreStatus: null,
-    message: null,
-    onboardingRequest: 0,
-    pendingKey: null,
-    canonSection: 'entities',
-    dataToolsSection: 'recovery',
-    writingPanel: 'editor',
-    selection: {
-      chapterId,
-      entityId: null,
-      logicalBlockId: null,
-      versionId: null,
-    },
-    navigationQuery: null,
+    selection: { ...defaults.selection, chapterId },
     ...callbacks,
   });
 }
@@ -448,7 +432,7 @@ describe('M11-05 AppShell route coverage', () => {
   it('covers home continuation with active, recent and unavailable projects', () => {
     const activeCallbacks = callbackProps();
     const active = activeChild(
-      AppShellPages(shellProps('home', true, activeCallbacks)) as TestElement,
+      renderAppShellPagesFixture(shellProps('home', true, activeCallbacks)) as TestElement,
     );
     invoke(active, 'onContinue');
     invoke(active, 'onCloseProject', projectId);
@@ -462,7 +446,7 @@ describe('M11-05 AppShell route coverage', () => {
 
     const recentCallbacks = callbackProps();
     const recent = activeChild(
-      AppShellPages(shellProps('project', false, recentCallbacks)) as TestElement,
+      renderAppShellPagesFixture(shellProps('project', false, recentCallbacks)) as TestElement,
     );
     invoke(recent, 'onContinue');
     expect(recentCallbacks.onOpenRecent).toHaveBeenCalledWith(
@@ -472,12 +456,16 @@ describe('M11-05 AppShell route coverage', () => {
     const unavailable = contractInput<AppShellPagesProps['recentProjects']>([
       {
         projectId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+        workspacePath: '/works/missing-fixture',
+        displayName: '丢失路径作品',
         missingSince: '2026-08-12T09:00:00.000Z',
         lastOpenedAt: '2026-08-12T10:00:00.000Z',
       },
     ]);
     const none = activeChild(
-      AppShellPages(shellProps('home', false, callbackProps(), unavailable)) as TestElement,
+      renderAppShellPagesFixture(
+        shellProps('home', false, callbackProps(), unavailable),
+      ) as TestElement,
     );
     invoke(none, 'onContinue');
   });
@@ -485,7 +473,7 @@ describe('M11-05 AppShell route coverage', () => {
   it('covers settings, planning, canon and recovery route callbacks', () => {
     const settingsCallbacks = callbackProps();
     const settings = activeChild(
-      AppShellPages(shellProps('settings', true, settingsCallbacks)) as TestElement,
+      renderAppShellPagesFixture(shellProps('settings', true, settingsCallbacks)) as TestElement,
     );
     invoke(settings, 'onResetSettings');
     invoke(settings, 'onRestartCore');
@@ -493,7 +481,7 @@ describe('M11-05 AppShell route coverage', () => {
 
     const planningCallbacks = callbackProps();
     const planning = activeChild(
-      AppShellPages(shellProps('planning', true, planningCallbacks)) as TestElement,
+      renderAppShellPagesFixture(shellProps('planning', true, planningCallbacks)) as TestElement,
     );
     invoke(planning, 'onDisclosureModeChange', 'professional');
     invoke(planning, 'onClose');
@@ -502,14 +490,14 @@ describe('M11-05 AppShell route coverage', () => {
 
     const canonCallbacks = callbackProps();
     const canon = activeChild(
-      AppShellPages(shellProps('canon', true, canonCallbacks)) as TestElement,
+      renderAppShellPagesFixture(shellProps('canon', true, canonCallbacks)) as TestElement,
     );
     invoke(canon, 'onReturn');
     expect(canonCallbacks.onReturnToAuthorSource).toHaveBeenCalled();
 
     const recoveryCallbacks = callbackProps();
     const recovery = activeChild(
-      AppShellPages(shellProps('recovery', true, recoveryCallbacks)) as TestElement,
+      renderAppShellPagesFixture(shellProps('recovery', true, recoveryCallbacks)) as TestElement,
     );
     const renderDataTools = recovery.props.children;
     expect(typeof renderDataTools).toBe('function');
@@ -523,7 +511,7 @@ describe('M11-05 AppShell route coverage', () => {
   it('covers writing panel transitions, checks and inactive project guards', () => {
     const writingCallbacks = callbackProps();
     const writing = activeChild(
-      AppShellPages(shellProps('writing', true, writingCallbacks)) as TestElement,
+      renderAppShellPagesFixture(shellProps('writing', true, writingCallbacks)) as TestElement,
     );
     invoke(writing, 'onPanelChange', 'versions');
     invoke(writing, 'onPanelChange', 'candidates');
@@ -533,11 +521,15 @@ describe('M11-05 AppShell route coverage', () => {
     expect(writingCallbacks.onTransitionToRoute).toHaveBeenCalledWith('candidates');
     expect(writingCallbacks.onTransitionToRoute).toHaveBeenCalledWith('writing');
 
-    const checks = AppShellPages(shellProps('checks', true, callbackProps())) as TestElement;
+    const checks = renderAppShellPagesFixture(
+      shellProps('checks', true, callbackProps()),
+    ) as TestElement;
     expect(activeChild(checks)).toBeDefined();
 
     for (const route of ['planning', 'canon', 'recovery', 'writing', 'checks'] as const) {
-      const root = AppShellPages(shellProps(route, false, callbackProps())) as TestElement;
+      const root = renderAppShellPagesFixture(
+        shellProps(route, false, callbackProps()),
+      ) as TestElement;
       expect(descendants(root)).toHaveLength(1);
     }
   });

@@ -3,10 +3,21 @@ import { URL, fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 
+const imageFiles = [
+  'worldforge-autumn-study.webp',
+  'reference-cover-1.webp',
+  'reference-cover-2.webp',
+  'reference-cover-3.webp',
+  'worldforge-reference-rail.webp',
+  'worldforge-reference-flame.webp',
+  'worldforge-reference-avatar.webp',
+];
+
 const styleFiles = [
   'base.css',
   'layout.css',
   'components/01-shell.css',
+  'components/01-home-reference.css',
   'components/02-workspace.css',
   'components/03-dialogs.css',
   'components/04-features.css',
@@ -15,15 +26,21 @@ const styleFiles = [
   'components/05-writing.css',
   'components/05-writing-refinement.css',
   'components/06-review.css',
+  'components/07-reference-agent.css',
+  'components/07-reference-skills.css',
+  'components/07-reference-assets.css',
+  'components/07-reference-projects.css',
   'themes.css',
 ];
 
 await mkdir(new URL('./dist/styles/components/', import.meta.url), { recursive: true });
 await mkdir(new URL('./dist/assets/', import.meta.url), { recursive: true });
 await Promise.all([
-  copyFile(
-    new URL('./src/assets/worldforge-autumn-study.webp', import.meta.url),
-    new URL('./dist/assets/worldforge-autumn-study.webp', import.meta.url),
+  ...imageFiles.map((fileName) =>
+    copyFile(
+      new URL(`./src/assets/${fileName}`, import.meta.url),
+      new URL(`./dist/assets/${fileName}`, import.meta.url),
+    ),
   ),
   copyFile(
     new URL('./src/index.html', import.meta.url),

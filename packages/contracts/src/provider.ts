@@ -14,6 +14,7 @@ export const PROVIDER_IPC_CHANNELS = {
   providerSave: 'worldforge:provider:save',
   providerRemove: 'worldforge:provider:remove',
   providerTestConnection: 'worldforge:provider:test-connection',
+  providerListModels: 'worldforge:provider:list-models',
 } as const;
 
 export const PROVIDER_COMMANDS = {
@@ -21,6 +22,7 @@ export const PROVIDER_COMMANDS = {
   providerSave: 'ai.provider.save',
   providerRemove: 'ai.provider.remove',
   providerTestConnection: 'ai.provider.testConnection',
+  providerListModels: 'ai.provider.listModels',
 } as const;
 
 export const PROVIDER_CORE_OPERATIONS = {
@@ -29,6 +31,7 @@ export const PROVIDER_CORE_OPERATIONS = {
   upsert: 'provider.config.upsert',
   remove: 'provider.config.remove',
   testConnection: 'provider.connection.test',
+  listModels: 'provider.models.list',
 } as const;
 
 export const ProviderEndpointScopeSchema = z.enum(['loopback', 'lan', 'external']);
@@ -113,6 +116,33 @@ export const ProviderConnectionTestResultSchema = z.strictObject({
   warnings: z.array(z.string().min(1).max(512)).max(32),
 });
 
+export const ProviderModelIdSchema = z
+  .string()
+  .min(1)
+  .max(256)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._/:+@-]*$/u);
+export const ProviderModelCatalogInputSchema = z.strictObject({
+  providerId: ProviderConfigIdSchema,
+  force: z.boolean(),
+});
+export const ProviderModelCatalogResultSchema = z
+  .strictObject({
+    providerId: ProviderConfigIdSchema,
+    configUpdatedAt: z.iso.datetime(),
+    status: z.enum(['available', 'unsupported']),
+    models: z.array(ProviderModelIdSchema).max(1000),
+    complete: z.boolean(),
+    checkedAt: z.iso.datetime(),
+  })
+  .refine(
+    (catalog) =>
+      new Set(catalog.models).size === catalog.models.length &&
+      (catalog.status === 'available'
+        ? catalog.models.length > 0
+        : catalog.models.length === 0 && !catalog.complete),
+    { message: 'The model catalog metadata is inconsistent.' },
+  );
+
 const commandEnvelope = {
   protocolVersion: z.literal(TASK_PROTOCOL_VERSION),
   requestId: z.uuid(),
@@ -138,6 +168,12 @@ export const ProviderTestConnectionCommandSchema = z.strictObject({
   ...commandEnvelope,
   command: z.literal(PROVIDER_COMMANDS.providerTestConnection),
   payload: z.strictObject({ providerId: ProviderConfigIdSchema }),
+});
+
+export const ProviderListModelsCommandSchema = z.strictObject({
+  ...commandEnvelope,
+  command: z.literal(PROVIDER_COMMANDS.providerListModels),
+  payload: ProviderModelCatalogInputSchema,
 });
 
 const publicFailure = z.strictObject({
@@ -168,6 +204,8 @@ export const ProviderConnectionTestResultEnvelopeSchema = resultSchema(
   ProviderConnectionTestResultSchema,
 );
 
+export const ProviderModelCatalogEnvelopeSchema = resultSchema(ProviderModelCatalogResultSchema);
+
 export const CoreProviderOperationSchema = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal(PROVIDER_CORE_OPERATIONS.list) }),
   z.strictObject({
@@ -181,6 +219,11 @@ export const CoreProviderOperationSchema = z.discriminatedUnion('operation', [
   z.strictObject({
     operation: z.literal(PROVIDER_CORE_OPERATIONS.remove),
     providerId: ProviderConfigIdSchema,
+  }),
+  z.strictObject({
+    operation: z.literal(PROVIDER_CORE_OPERATIONS.listModels),
+    config: ProviderConfigSchema,
+    credential: z.string().min(1).max(32_768).nullable(),
   }),
   z.strictObject({
     operation: z.literal(PROVIDER_CORE_OPERATIONS.testConnection),
@@ -211,6 +254,7 @@ export const CoreProviderResultSchema = z.union([
   coreSuccess(PROVIDER_CORE_OPERATIONS.upsert, ProviderSummarySchema),
   coreSuccess(PROVIDER_CORE_OPERATIONS.remove, z.strictObject({ removed: z.boolean() })),
   coreSuccess(PROVIDER_CORE_OPERATIONS.testConnection, ProviderConnectionTestResultSchema),
+  coreSuccess(PROVIDER_CORE_OPERATIONS.listModels, ProviderModelCatalogResultSchema),
   z.strictObject({
     ok: z.literal(false),
     operation: z.enum(PROVIDER_CORE_OPERATIONS),
@@ -225,5 +269,7 @@ export type ProviderCredentialChange = z.infer<typeof ProviderCredentialChangeSc
 export type ProviderSaveInput = z.infer<typeof ProviderSaveInputSchema>;
 export type ProviderSummary = z.infer<typeof ProviderSummarySchema>;
 export type ProviderConnectionTestResult = z.infer<typeof ProviderConnectionTestResultSchema>;
+export type ProviderModelCatalogInput = z.infer<typeof ProviderModelCatalogInputSchema>;
+export type ProviderModelCatalogResult = z.infer<typeof ProviderModelCatalogResultSchema>;
 export type CoreProviderOperation = z.infer<typeof CoreProviderOperationSchema>;
 export type CoreProviderResult = z.infer<typeof CoreProviderResultSchema>;

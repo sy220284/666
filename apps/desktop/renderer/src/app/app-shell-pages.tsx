@@ -24,6 +24,28 @@ import { JournalWorkbench } from '../features/journal/journal-workbench.js';
 import { PlanningWorkbench } from '../features/planning/planning-workbench.js';
 import { ResearchWorkbench } from '../features/research/research-workbench.js';
 import { SettingsPage } from '../features/settings/settings-page.js';
+import {
+  ReferenceAgentPage,
+  ReferenceTasksPage,
+  buildReferenceAgentRoles,
+  type ReferenceAgentRoleId,
+  type ReferenceTaskTarget,
+} from '../features/reference-agent/index.js';
+import {
+  ReferenceMaterialsPage,
+  ReferenceKnowledgePage,
+} from '../features/reference-assets/reference-assets-pages.js';
+import { isReferenceAuthorDestination } from '../features/reference-assets/reference-assets-model.js';
+import { ReferenceProjectsPage } from '../features/reference-projects/reference-projects-page.js';
+import {
+  ReferenceSkillsPage,
+  ReferenceWorkflowPage,
+} from '../features/reference-skills/reference-skills-page.js';
+import {
+  getReferenceWorkflowStages,
+  type ReferenceWritingMode,
+} from '../features/reference-skills/reference-skills-model.js';
+import type { ReferenceDestination } from '../shell/reference-navigation.js';
 import { WritingWorkbench, type WritingPanel } from '../features/writing/writing-workbench.js';
 import type { AiReadiness } from '../runtime/ai-readiness.js';
 import type { CapabilityMatrix } from '../runtime/capability-matrix.js';
@@ -33,10 +55,16 @@ import type { SettingsBasicSectionId } from '../shell/settings-navigation-model.
 import type { HomeHealthSignal } from '../shell/home-dashboard-model.js';
 import type { RendererRouteId, RendererSelectionState } from '../state/ui-state-boundary.js';
 import { continuationRoute, isWritingRoute } from './app-shell-helpers.js';
+import type { WorkspaceAttention } from '../runtime/workspace-attention.js';
+import { useReferenceHomeMetrics } from './use-reference-home-metrics.js';
+import { ReferenceProjectReadGate } from './reference-project-read-gate.js';
 
 export interface AppShellPagesProps {
   readonly bridge: RendererBridgeAdapter;
   readonly route: RendererRouteId;
+  readonly referenceDestination: ReferenceDestination | null;
+  readonly workspaceAttention?: WorkspaceAttention | null;
+  readonly onReferenceNavigate: (destination: ReferenceDestination) => void;
   readonly activeProject: ProjectWorkspaceSummary | null;
   readonly continuation: ProjectContinuationSnapshot | null;
   readonly recentProjects: readonly RecentProject[];
@@ -90,6 +118,114 @@ export interface AppShellPagesProps {
 
 export function AppShellPages(props: AppShellPagesProps) {
   const readOnly = props.activeProject?.databaseMode === 'read-only';
+  const projectId = props.activeProject?.projectId ?? null;
+  const referenceMetrics = useReferenceHomeMetrics(
+    props.bridge,
+    projectId,
+    (props.route === 'home' || props.route === 'project') &&
+      props.capabilities.project.projectReadable,
+    props.workspaceAttention ?? null,
+  );
+  const onContinue = () => {
+    if (props.activeProject) {
+      void props.onTransitionToRoute(continuationRoute(props.continuation));
+      return;
+    }
+    const recent = [...props.recentProjects]
+      .filter((project) => project.missingSince === null)
+      .sort((left, right) => Date.parse(right.lastOpenedAt) - Date.parse(left.lastOpenedAt))[0];
+    if (recent) void props.onOpenRecent(recent.projectId);
+  };
+  const onOpenDelivery = () => {
+    props.onDataToolsSectionChange('import-export');
+    void props.onTransitionToRoute('recovery');
+  };
+  const openWriting = (generationMode: ReferenceWritingMode, chapterId?: string | null) => {
+    if (!projectId) {
+      props.onReferenceNavigate('projects');
+      return;
+    }
+    props.onNavigateToAuthorTarget({
+      type: 'writing-action',
+      projectId,
+      generationMode,
+      ...(chapterId ? { chapterId } : {}),
+    });
+  };
+  const onOpenRole = (role: ReferenceAgentRoleId) => {
+    if (!projectId) {
+      props.onReferenceNavigate('projects');
+      return;
+    }
+    switch (role) {
+      case 'assembler':
+        props.onNavigate('planning');
+        break;
+      case 'writer':
+        openWriting('chapter');
+        break;
+      case 'merger':
+        openWriting('merge');
+        break;
+      case 'tracker':
+        void props.onTransitionToRoute('versions');
+        break;
+      case 'auditor':
+      case 'cleaner':
+        props.onNavigate('checks');
+        break;
+    }
+  };
+  const onOpenTask = (target: ReferenceTaskTarget) => {
+    if (!projectId || (target.projectId && target.projectId !== projectId)) return;
+    if (target.generationMode) {
+      openWriting(target.generationMode, target.chapterId);
+    } else {
+      void props.onTransitionToRoute(target.route);
+    }
+  };
+  const referenceContext = {
+    project: props.activeProject,
+    providers: props.providers,
+    tasks: props.tasks,
+    aiReadiness: props.aiReadiness,
+    capabilities: props.capabilities,
+  };
+  const skillContext = {
+    projectId,
+    ...(props.activeProject ? { projectName: props.activeProject.name } : {}),
+    readOnly,
+    providerAvailable: props.aiReadiness.status === 'ready',
+    pending: Boolean(props.pendingKey),
+    onNavigate: props.onReferenceNavigate,
+    onWritingAction: openWriting,
+    onOpenDelivery,
+    onOpenJournal: () => void props.onTransitionToRoute('journal'),
+    onOpenStateReview: () => {
+      void props.onTransitionToRoute('canon').then((changed) => {
+        if (changed) props.onCanonSectionChange('proposals');
+      });
+    },
+  };
+  const assetsContext = {
+    bridge: props.bridge,
+    project: props.activeProject,
+    providers: props.providers,
+    selectedEntityId: props.selection.entityId,
+    selectedChapterId: props.selection.chapterId,
+    selectedNoteId: props.selection.researchNoteId,
+    navigationQuery: props.navigationQuery,
+    onNavigate: props.onNavigateToAuthorTarget,
+    onNavigateReference: props.onReferenceNavigate,
+    onOpenProjects: () => props.onReferenceNavigate('projects'),
+    onReturn: () => void props.onReturnToAuthorSource(),
+  };
+  const projectPreferences = props.settings.projectPreferences ?? [];
+  const projectKinds = Object.fromEntries(
+    projectPreferences.flatMap((item) =>
+      item.category ? [[item.projectId, item.category] as const] : [],
+    ),
+  );
   return (
     <>
       {props.route === 'home' || props.route === 'project' ? (
@@ -108,18 +244,13 @@ export function AppShellPages(props: AppShellPagesProps) {
           settings={props.settings}
           onCloseProject={(projectId) => void props.onCloseProject(projectId)}
           onCreate={props.onCreateFromOnboarding}
-          onContinue={() => {
-            if (props.activeProject) {
-              void props.onTransitionToRoute(continuationRoute(props.continuation));
-              return;
-            }
-            const recent = [...props.recentProjects]
-              .filter((project) => project.missingSince === null)
-              .sort(
-                (left, right) => Date.parse(right.lastOpenedAt) - Date.parse(left.lastOpenedAt),
-              )[0];
-            if (recent) void props.onOpenRecent(recent.projectId);
-          }}
+          onContinue={onContinue}
+          onReferenceNavigate={props.onReferenceNavigate}
+          referenceTasks={props.tasks}
+          referenceMetrics={referenceMetrics}
+          referenceProjectKinds={projectKinds}
+          referenceWorkflowStages={getReferenceWorkflowStages(props.settings, projectId)}
+          referenceAgentRoles={buildReferenceAgentRoles(referenceContext)}
           onMoveProject={(projectId) => void props.onMoveProject(projectId)}
           onNavigate={props.onNavigate}
           onWritingAction={props.onNavigateToAuthorTarget}
@@ -128,16 +259,97 @@ export function AppShellPages(props: AppShellPagesProps) {
             props.onDataToolsSectionChange('recovery');
             void props.onTransitionToRoute('recovery');
           }}
-          onOpenDelivery={() => {
-            props.onDataToolsSectionChange('import-export');
-            void props.onTransitionToRoute('recovery');
-          }}
+          onOpenDelivery={onOpenDelivery}
           onOpenResource={(route) => void props.onTransitionToRoute(route)}
           onOpenSelected={(recover) => void props.onOpenSelected(recover)}
           onRelocateRecent={(projectId) => void props.onRelocateRecent(projectId)}
           onRemoveRecent={(projectId) => void props.onRemoveRecent(projectId)}
           onSaveSettings={props.onSaveSettings}
         />
+      ) : null}
+
+      {props.route === 'projects' ? (
+        <ReferenceProjectsPage
+          activeProject={props.activeProject}
+          recentProjects={props.recentProjects}
+          projectPreferences={projectPreferences}
+          projectCapabilities={props.capabilities.project}
+          pendingKey={props.pendingKey}
+          message={props.message}
+          onNewProject={props.onOpenOnboarding}
+          onOpenRecovery={() => {
+            props.onDataToolsSectionChange('recovery');
+            void props.onTransitionToRoute('recovery');
+          }}
+          onOpenSelected={(recover) => void props.onOpenSelected(recover)}
+          onContinue={onContinue}
+          onOpenRecent={(id) => void props.onOpenRecent(id)}
+          onRelocateRecent={(id) => void props.onRelocateRecent(id)}
+          onRemoveRecent={(id) => void props.onRemoveRecent(id)}
+          onCloseProject={(id) => void props.onCloseProject(id)}
+          onMoveProject={(id) => void props.onMoveProject(id)}
+          onSetProjectCategory={(id, category) =>
+            props.onSaveSettings({ projectPreference: { projectId: id, category } })
+          }
+        />
+      ) : null}
+
+      {props.route === 'agents' ? (
+        <ReferenceAgentPage
+          {...referenceContext}
+          onNavigate={props.onReferenceNavigate}
+          onOpenRole={onOpenRole}
+          onOpenProviders={() => props.onNavigate('settings', 'providers')}
+        />
+      ) : null}
+
+      {props.route === 'tasks' ? (
+        <ReferenceTasksPage
+          bridge={props.bridge}
+          project={props.activeProject}
+          tasks={props.tasks}
+          capabilities={props.capabilities}
+          onNavigate={props.onReferenceNavigate}
+          onOpenTask={onOpenTask}
+        />
+      ) : null}
+
+      {props.route === 'skills' ? <ReferenceSkillsPage {...skillContext} /> : null}
+      {props.route === 'workflow' ? (
+        <ReferenceWorkflowPage
+          {...skillContext}
+          settings={props.settings}
+          onSaveSettings={props.onSaveSettings}
+        />
+      ) : null}
+
+      {props.route === 'materials' || props.route === 'knowledge' ? (
+        <ReferenceProjectReadGate
+          project={props.activeProject}
+          capabilities={props.capabilities}
+          pending={Boolean(props.pendingKey)}
+          onOpenRecovery={() => {
+            void props.onTransitionToRoute('recovery').then((changed) => {
+              if (changed) props.onDataToolsSectionChange('recovery');
+            });
+          }}
+          onOpenSettings={() => props.onNavigate('settings', 'advanced')}
+        >
+          {() =>
+            props.route === 'materials' ? (
+              <ReferenceMaterialsPage {...assetsContext} />
+            ) : (
+              <ReferenceKnowledgePage
+                {...assetsContext}
+                destination={
+                  isReferenceAuthorDestination(props.referenceDestination)
+                    ? props.referenceDestination
+                    : null
+                }
+              />
+            )
+          }
+        </ReferenceProjectReadGate>
       ) : null}
 
       {props.route === 'settings' ? (

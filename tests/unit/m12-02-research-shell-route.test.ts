@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 
-import {
-  AppShellPages,
-  type AppShellPagesProps,
-} from '../../apps/desktop/renderer/src/app/app-shell-pages.js';
+import type { AppShellPagesProps } from '../../apps/desktop/renderer/src/app/app-shell-pages.js';
 import { ResearchWorkbench } from '../../apps/desktop/renderer/src/features/research/research-workbench.js';
-import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
-import { contractInput } from '../testkit/strict-test-doubles.js';
+import {
+  createAppShellPagesFixture,
+  createShellProjectFixture,
+  renderAppShellPagesFixture,
+} from '../testkit/app-shell-pages-fixture.js';
 
 const projectId = '11111111-1111-4111-8111-111111111111';
 const noteId = '22222222-2222-4222-8222-222222222222';
@@ -32,18 +32,18 @@ function descendants(node: unknown, result: TestElement[] = []): TestElement[] {
   return result;
 }
 
-function props(active: boolean, onNavigateToAuthorTarget = vi.fn(), onTransitionToRoute = vi.fn()) {
-  return contractInput<AppShellPagesProps>({
-    bridge: contractInput<RendererBridgeAdapter>({}),
+function props(
+  active: boolean,
+  onNavigateToAuthorTarget = vi.fn(),
+  onTransitionToRoute = vi.fn(async () => true),
+): AppShellPagesProps {
+  const defaults = createAppShellPagesFixture();
+  return createAppShellPagesFixture({
     route: 'research',
     activeProject: active
-      ? {
-          projectId,
-          name: '研究资料覆盖作品',
-          databaseMode: 'read-write',
-        }
+      ? createShellProjectFixture({ projectId, name: '研究资料覆盖作品' })
       : null,
-    selection: { researchNoteId: noteId },
+    selection: { ...defaults.selection, researchNoteId: noteId },
     navigationQuery: '城防',
     onNavigateToAuthorTarget,
     onTransitionToRoute,
@@ -54,7 +54,7 @@ describe('M12-02 research shell route', () => {
   it('renders only with an active project and maps note selection and close callbacks', async () => {
     const onNavigateToAuthorTarget = vi.fn();
     const onTransitionToRoute = vi.fn(async () => true);
-    const root = AppShellPages(
+    const root = renderAppShellPagesFixture(
       props(true, onNavigateToAuthorTarget, onTransitionToRoute),
     ) as TestElement;
     const research = descendants(root).find((element) => element.type === ResearchWorkbench);
@@ -84,7 +84,7 @@ describe('M12-02 research shell route', () => {
     await Promise.resolve();
     expect(onTransitionToRoute).toHaveBeenCalledWith('writing');
 
-    const inactive = AppShellPages(props(false)) as TestElement;
+    const inactive = renderAppShellPagesFixture(props(false)) as TestElement;
     expect(descendants(inactive).some((element) => element.type === ResearchWorkbench)).toBe(false);
   });
 });

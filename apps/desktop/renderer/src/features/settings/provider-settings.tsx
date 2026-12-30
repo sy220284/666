@@ -20,12 +20,18 @@ import {
 } from '../provider/provider-settings-controller.js';
 import {
   applyProviderPreset,
+  DEFAULT_PROVIDER_PRESET,
+  mergeModelOptions,
+  presetForAddress,
+  uniqueProviderId,
+  changeProviderModel,
   editableProviderConfig,
   PROVIDER_PRESETS,
   providerPreset,
   providerProtocolLabel,
   type ProviderPresetId,
 } from './provider-presets.js';
+import { useProviderModelCatalog } from './use-provider-model-catalog.js';
 
 export interface ProviderSettingsProps {
   readonly bridge: RendererBridgeAdapter;
@@ -34,7 +40,7 @@ export interface ProviderSettingsProps {
   readonly onProviderInvalidated: (providerId: string) => void;
 }
 
-const EMPTY_CONFIG = applyProviderPreset('ollama');
+const EMPTY_CONFIG = applyProviderPreset(DEFAULT_PROVIDER_PRESET);
 
 export function ProviderSettings({
   bridge,
@@ -45,7 +51,9 @@ export function ProviderSettings({
   const [providers, setProviders] = useState<readonly ProviderSummary[]>([]);
   const [providersLoaded, setProvidersLoaded] = useState(false);
   const [draft, setDraft] = useState<ProviderEditableConfig>(EMPTY_CONFIG);
-  const [activePreset, setActivePreset] = useState<ProviderPresetId | null>('ollama');
+  const [activePreset, setActivePreset] = useState<ProviderPresetId | null>(
+    DEFAULT_PROVIDER_PRESET,
+  );
   const [credential, setCredential] = useState('');
   const [removeCredential, setRemoveCredential] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
@@ -54,12 +62,42 @@ export function ProviderSettings({
   const [testResult, setTestResult] = useState<ProviderConnectionTestResult | null>(null);
   const { dirty, markDirty, clearDirty, confirmDiscard } = useUnsavedChangesGuard('智能连接设置');
   const commandCoordinator = useRef(new RendererCommandCoordinator()).current;
+  const loaded = useRef(false);
+  const [editingSaved, setEditingSaved] = useState(false);
+  const savedProvider = editingSaved
+    ? (providers.find(
+        (provider) =>
+          provider.id === draft.id &&
+          provider.baseUrl === draft.baseUrl &&
+          provider.protocol === draft.protocol,
+      ) ?? null)
+    : null;
+  const catalog = useProviderModelCatalog(
+    bridge,
+    credential || removeCredential ? null : savedProvider,
+  );
+  const matchingPreset = presetForAddress(draft);
+  const modelChoices = mergeModelOptions(
+    matchingPreset?.models ?? [],
+    catalog.result?.models ?? [],
+  );
+  const recommendedModel = matchingPreset?.models.find((model) => model.id === draft.model);
+
   const refreshInput = useMemo(
     () => ({
       bridge,
       setProviders: (next: readonly ProviderSummary[]) => {
         setProviders(next);
         setProvidersLoaded(true);
+        if (!loaded.current) {
+          loaded.current = true;
+          const first = next.find((provider) => provider.protocol !== 'custom');
+          if (first) {
+            setDraft(editableProviderConfig(first));
+            setEditingSaved(true);
+            setActivePreset(presetForAddress(first)?.id ?? null);
+          }
+        }
       },
       onProvidersChanged,
       setMessage,
@@ -81,7 +119,9 @@ export function ProviderSettings({
   }, [commandCoordinator, refreshInput]);
 
   const applyPreset = (presetId: ProviderPresetId): void => {
-    setDraft(applyProviderPreset(presetId));
+    const config = applyProviderPreset(presetId);
+    setDraft({ ...config, id: uniqueProviderId(config.id, providers) });
+    setEditingSaved(false);
     setActivePreset(presetId);
     setCredential('');
     setRemoveCredential(false);
@@ -99,7 +139,8 @@ export function ProviderSettings({
   const edit = async (provider: ProviderSummary): Promise<void> => {
     if (dirty && !(await confirmDiscard('编辑其他智能连接'))) return;
     setDraft(editableProviderConfig(provider));
-    setActivePreset(null);
+    setActivePreset(presetForAddress(provider)?.id ?? null);
+    setEditingSaved(true);
     setCredential('');
     setRemoveCredential(false);
     setTestResult(null);
@@ -107,8 +148,8 @@ export function ProviderSettings({
   };
 
   const reset = async (): Promise<void> => {
-    if (dirty && !(await confirmDiscard('新建本机连接'))) return;
-    applyPreset('ollama');
+    if (dirty && !(await confirmDiscard('新建连接'))) return;
+    applyPreset(DEFAULT_PROVIDER_PRESET);
     markDirty();
   };
 
@@ -136,6 +177,8 @@ export function ProviderSettings({
           clearDirty();
           onProviderInvalidated(outcome.data.id);
           setDraft(editableProviderConfig(outcome.data));
+          setEditingSaved(true);
+          setActivePreset(presetForAddress(outcome.data)?.id ?? null);
           await refreshProviderSettings(refreshInput, scope);
           if (scope.isCurrent())
             setMessage(`已保存“${outcome.data.name}”。实际密钥仅保存在系统安全存储。`);
@@ -173,7 +216,7 @@ export function ProviderSettings({
           onProviderInvalidated(provider.id);
           if (draft.id === provider.id) {
             clearDirty();
-            applyPreset('ollama');
+            applyPreset(DEFAULT_PROVIDER_PRESET);
           }
           await refreshProviderSettings(refreshInput, scope);
           if (scope.isCurrent())
@@ -211,8 +254,8 @@ export function ProviderSettings({
     });
   };
 
-  const presetHint = activePreset
-    ? providerPreset(activePreset).credentialHint
+  const presetHint = matchingPreset
+    ? matchingPreset.credentialHint
     : '编辑已有智能连接时，留空密钥即可保持原值。';
 
   return (
@@ -224,7 +267,7 @@ export function ProviderSettings({
     >
       <header>
         <h2>智能服务与连接</h2>
-        <p>选择常用服务后只需确认模型和密钥。连接不可用不会影响写作、搜索、版本、恢复或导出。</p>
+        <p>选择服务与模型，填写密钥即可。</p>
       </header>
       <p className="feature-status" aria-live="polite" data-provider-status role="status">
         {message}
@@ -254,7 +297,7 @@ export function ProviderSettings({
                 ? '编辑现有连接'
                 : '新建智能连接'}
             </h3>
-            <p>先保存，再测试连接。选择远程服务时，生成所需内容会发送到该服务地址。</p>
+            <p>远程生成会发送所需内容。刷新列表不发送作品，连接测试会进行短文本生成。</p>
           </div>
           <label>
             <span>连接名称</span>
@@ -273,14 +316,72 @@ export function ProviderSettings({
             <input
               required
               data-provider-model
-              placeholder="填写服务中实际可用的模型名称"
+              placeholder="选择或填写模型名称"
               value={draft.model}
               onChange={(event) => {
                 markDirty();
-                setDraft({ ...draft, model: event.target.value });
+                setDraft(changeProviderModel(draft, event.target.value));
               }}
             />
           </label>
+          {modelChoices.length ? (
+            <label>
+              <span>可选模型</span>
+              <select
+                data-provider-model-choice
+                value={modelChoices.some((model) => model.id === draft.model) ? draft.model : ''}
+                onChange={(event) => {
+                  if (!event.target.value) return;
+                  markDirty();
+                  setDraft(changeProviderModel(draft, event.target.value));
+                }}
+              >
+                <option value="">保持当前模型</option>
+                {modelChoices.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.id} · {model.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {recommendedModel ? <small>推荐用途：{recommendedModel.purpose}</small> : null}
+          {savedProvider ? (
+            <div className="provider-section-heading" data-model-catalog>
+              <p role="status" aria-live="polite">
+                {catalog.loading
+                  ? '正在更新模型列表…'
+                  : (catalog.message ??
+                    (catalog.result?.status === 'available'
+                      ? `服务列表：${catalog.result.models.length} 个${catalog.result.complete ? '' : '（部分）'}`
+                      : catalog.result?.status === 'unsupported'
+                        ? '该服务不提供模型列表，可手动填写。'
+                        : '保存密钥后自动更新模型列表。'))}
+              </p>
+              {catalog.result ? (
+                <small>
+                  {catalog.message ? '上次读取：' : '更新：'}
+                  {new Date(catalog.result.checkedAt).toLocaleString('zh-CN', {
+                    month: 'numeric',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </small>
+              ) : null}
+              <button
+                className="quiet-button"
+                type="button"
+                data-refresh-model-catalog
+                disabled={
+                  catalog.loading || Boolean(pending) || Boolean(credential) || removeCredential
+                }
+                onClick={catalog.refresh}
+              >
+                刷新模型
+              </button>
+            </div>
+          ) : null}
           <label>
             <span>服务地址</span>
             <input
@@ -294,6 +395,15 @@ export function ProviderSettings({
               }}
             />
           </label>
+          {editingSaved &&
+          providers.some(
+            (provider) =>
+              provider.id === draft.id &&
+              provider.credentialConfigured &&
+              (provider.baseUrl !== draft.baseUrl || provider.protocol !== draft.protocol),
+          ) ? (
+            <p className="feature-status">更换服务地址或接口后，请重新填写密钥或清除旧密钥。</p>
+          ) : null}
           <label>
             <span>API密钥</span>
             <input
@@ -411,7 +521,7 @@ export function ProviderSettings({
               type="button"
               onClick={reset}
             >
-              新建本机连接
+              新建连接
             </button>
             <button
               className="primary-button"

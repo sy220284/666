@@ -330,7 +330,8 @@ describe('M11 首页交互与创建边界覆盖', () => {
 
     expect(props.onOpenSelected).toHaveBeenNthCalledWith(1, false);
     expect(props.onOpenSelected).toHaveBeenNthCalledWith(2, true);
-    expect(props.onContinue).toHaveBeenCalled();
+    expect(props.onContinue).not.toHaveBeenCalled();
+    expect(props.onOpenRecent).toHaveBeenCalledWith('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
     expect(props.onOpenRecent).toHaveBeenCalledWith('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
     expect(props.onRelocateRecent).toHaveBeenCalledWith('cccccccc-cccc-4ccc-8ccc-cccccccccccc');
     expect(props.onRemoveRecent).toHaveBeenCalledTimes(3);
@@ -574,5 +575,183 @@ describe('M11 首页交互与创建边界覆盖', () => {
       stopPropagation: vi.fn(),
     });
     emptyRenderer.unmount();
+  });
+});
+
+describe('原图首页的真实入口与状态', () => {
+  it('八个快捷入口、团队与自定义流程都交给真实导航，不触发模型', async () => {
+    const onReferenceNavigate = vi.fn();
+    const props = baseProps({ onReferenceNavigate });
+    const renderer = await mount(props);
+    const quickEntries = renderer.root.findAll(
+      (node) => node.type === 'button' && Boolean(node.props['data-home-quick-entry']),
+    );
+    expect(quickEntries.map((node) => node.props['data-home-quick-entry'])).toEqual([
+      'inspiration',
+      'settings-management',
+      'characters',
+      'scenes',
+      'plot',
+      'style',
+      'style-transfer',
+      'evaluation',
+    ]);
+    for (const entry of quickEntries) await invoke(entry, 'onClick');
+    await invoke(buttonContaining(renderer.root, '自定义流程'), 'onClick');
+    await invoke(
+      control(renderer.root, 'button', (node) => node.props['data-home-agent'] === 'writer'),
+      'onClick',
+    );
+    expect(onReferenceNavigate.mock.calls.map((call) => call[0])).toEqual([
+      'inspiration',
+      'settings-management',
+      'characters',
+      'scenes',
+      'plot',
+      'style',
+      'style-transfer',
+      'evaluation',
+      'workflow',
+      'agents',
+    ]);
+    expect(props.onCreate).not.toHaveBeenCalled();
+    expect(props.onSaveSettings).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
+  });
+
+  it('按作者保存类型筛选，只显示真实最近作品', async () => {
+    const novel = recent('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+    const world = recent('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+    const unknown = recent('cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+    const onReferenceNavigate = vi.fn();
+    const renderer = await mount(
+      baseProps({
+        recentProjects: [novel, world, unknown],
+        referenceProjectKinds: { [novel.projectId]: 'novel', [world.projectId]: 'world' },
+        onReferenceNavigate,
+      }),
+    );
+    const cards = () =>
+      renderer.root.findAll(
+        (node) => node.type === 'article' && Boolean(node.props['data-recent-card']),
+      );
+    expect(cards()).toHaveLength(3);
+    await invoke(
+      control(
+        renderer.root,
+        'button',
+        (node) => node.props['data-home-project-filter'] === 'world',
+      ),
+      'onClick',
+    );
+    expect(cards()).toHaveLength(1);
+    expect(textContent(cards()[0]!)).toContain(world.displayName);
+    await invoke(
+      control(
+        renderer.root,
+        'button',
+        (node) => node.props['data-home-project-filter'] === 'script',
+      ),
+      'onClick',
+    );
+    expect(cards()).toHaveLength(0);
+    await invoke(buttonContaining(renderer.root, '管理分类'), 'onClick');
+    expect(onReferenceNavigate).toHaveBeenCalledWith('projects');
+    await invoke(
+      control(renderer.root, 'button', (node) => node.props['data-home-project-filter'] === 'all'),
+      'onClick',
+    );
+    expect(cards()).toHaveLength(3);
+    await act(async () => renderer.unmount());
+  });
+
+  it('当前作品不是首项时仍可继续，其他作品不会错误切换', async () => {
+    const props = baseProps({
+      activeProject,
+      continuation,
+      recentProjects: [recent('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), recent(projectId)],
+    });
+    const renderer = await mount(props);
+    const openButtons = renderer.root.findAll(
+      (node) => node.type === 'button' && Boolean(node.props['data-open-recent']),
+    );
+    expect(openButtons).toHaveLength(2);
+    expect(openButtons[0]!.props.disabled).toBe(true);
+    expect(openButtons[1]!.props.disabled).toBe(false);
+    await invoke(openButtons[1]!, 'onClick');
+    expect(props.onContinue).toHaveBeenCalledOnce();
+    expect(props.onOpenRecent).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
+  });
+
+  it('保存的流程只调整入口，复盘和输出不能被隐藏', async () => {
+    const props = baseProps({
+      activeProject,
+      providerAvailable: true,
+      referenceWorkflowStages: ['writing'],
+      onOpenDelivery: vi.fn(),
+    });
+    const renderer = await mount(props);
+    const steps = renderer.root.findAll(
+      (node) => node.type === 'button' && Boolean(node.props['data-home-workflow']),
+    );
+    expect(steps.map((node) => node.props['data-home-workflow'])).toEqual([
+      'writing',
+      'review',
+      'delivery',
+    ]);
+    await invoke(steps[0]!, 'onClick');
+    expect(props.onContinue).toHaveBeenCalledOnce();
+    await invoke(steps[1]!, 'onClick');
+    expect(props.onNavigate).toHaveBeenCalledWith('checks');
+    await invoke(steps[2]!, 'onClick');
+    expect(props.onOpenDelivery).toHaveBeenCalledOnce();
+    await act(async () => renderer.unmount());
+  });
+});
+
+describe('首页流程与入口语义', () => {
+  it('构思进入灵感，逐章生成进入章节建议稿而非只打开正文', async () => {
+    const onReferenceNavigate = vi.fn();
+    const onWritingAction = vi.fn();
+    const props = baseProps({
+      activeProject,
+      providerAvailable: true,
+      onReferenceNavigate,
+      onWritingAction,
+    });
+    const renderer = await mount(props);
+    await invoke(
+      control(
+        renderer.root,
+        'button',
+        (node) => node.props['data-home-workflow'] === 'inspiration',
+      ),
+      'onClick',
+    );
+    expect(onReferenceNavigate).toHaveBeenCalledWith('inspiration');
+    await invoke(
+      control(renderer.root, 'button', (node) => node.props['data-home-workflow'] === 'writing'),
+      'onClick',
+    );
+    expect(onWritingAction).toHaveBeenCalledWith({
+      type: 'writing-action',
+      projectId,
+      generationMode: 'chapter',
+    });
+    expect(props.onContinue).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
+  });
+  it('没有就绪连接时逐章生成先进入配置，不发起生成', async () => {
+    const onWritingAction = vi.fn();
+    const props = baseProps({ activeProject, providerAvailable: false, onWritingAction });
+    const renderer = await mount(props);
+    await invoke(
+      control(renderer.root, 'button', (node) => node.props['data-home-workflow'] === 'writing'),
+      'onClick',
+    );
+    expect(props.onNavigate).toHaveBeenCalledWith('settings', 'providers');
+    expect(onWritingAction).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
   });
 });

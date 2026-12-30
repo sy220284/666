@@ -169,6 +169,7 @@ describe('代码质量治理：Renderer 0% 岛第二批直接渲染', () => {
       onHelpOpenChange: () => undefined,
       onCommandPaletteOpenChange: () => undefined,
       onNavigate: () => undefined,
+      onReferenceNavigate: () => undefined,
       onTransitionToRoute: async () => true,
       onOpenCanonSection: () => undefined,
       onOpenDataToolsSection: () => undefined,
@@ -181,7 +182,9 @@ describe('代码质量治理：Renderer 0% 岛第二批直接渲染', () => {
 
     expect(html).toContain('WorldForge');
     expect(html).toContain('作者项目');
-    expect(html).toContain('可写 · 本地数据库');
+    expect(html).toContain('已打开');
+    expect(html).toContain('创作者菜单');
+    expect(html).toContain('任务队列');
     expect(html).toContain('已保存');
     expect(html).toContain('正文区域');
   });

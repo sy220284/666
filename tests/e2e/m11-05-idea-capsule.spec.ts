@@ -5,6 +5,8 @@ import path from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 import type { IdeaCapsuleBridge, WorldforgeBridge } from '@worldforge/contracts';
 
+import { openAuthorCommand } from './author-shell-navigation.js';
+
 const temporaryDirectories: string[] = [];
 const root = process.cwd();
 
@@ -79,7 +81,7 @@ test('灵感胶囊可收藏、预览转换并原子跳转到正式大纲目标',
       return created.data.id;
     });
 
-    await page.locator('[data-open-planning]').click();
+    await openAuthorCommand(page, 'navigation.planning', '创作规划');
     const panel = page.locator('[data-idea-capsule]');
     await expect(panel).toBeVisible();
     const card = page.locator(`[data-idea-card="${ideaId}"]`);

@@ -13,6 +13,11 @@ import {
   resolveAuthorNavigationTarget,
   type AuthorNavigationTarget,
 } from '../shell/navigation-target.js';
+import {
+  isReferenceDestination,
+  resolveReferenceDestination,
+  type ReferenceDestination,
+} from '../shell/reference-navigation.js';
 import type { SettingsBasicSectionId } from '../shell/settings-navigation-model.js';
 import type { RendererReturnLocation, RendererRouteId } from '../state/ui-state-boundary.js';
 import { useRendererUiStore } from '../state/ui-store.js';
@@ -52,6 +57,9 @@ export function useAppShellNavigation({
   const navigationGenerationMode = useRendererUiStore(
     (state) => state.filters['navigation.generationMode'] ?? null,
   );
+  const referenceDestination = isReferenceDestination(filters['navigation.referenceDestination'])
+    ? filters['navigation.referenceDestination']
+    : null;
   const foregroundTaskId = useRendererUiStore((state) => state.foregroundRequestKey);
   const dispatch = useRendererUiStore((state) => state.dispatch);
   const [navOpen, setNavOpen] = useState(false);
@@ -63,6 +71,7 @@ export function useAppShellNavigation({
   const navToggle = useRef<HTMLButtonElement>(null);
   const settingsTrigger = useRef<HTMLButtonElement>(null);
   const settingsReturnRoute = useRef<RendererRouteId>('home');
+  const settingsReturnReferenceDestination = useRef<ReferenceDestination | null>(null);
   const mainContent = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -139,8 +148,10 @@ export function useAppShellNavigation({
   );
 
   const transitionToRoute = useCallback(
-    async (nextRoute: RendererRouteId): Promise<boolean> => {
-      if (route === nextRoute) return true;
+    async (nextRoute: RendererRouteId, target?: ReferenceDestination): Promise<boolean> => {
+      const destination = target ?? (isReferenceDestination(nextRoute) ? nextRoute : undefined);
+      if (route === nextRoute && (!destination || destination === referenceDestination))
+        return true;
       if (!(await confirmRegisteredUnsavedChanges('离开当前页面'))) {
         setMessage('已保留当前页面的未保存修改。');
         return false;
@@ -151,10 +162,22 @@ export function useAppShellNavigation({
       }
       setFailure(null);
       setMessage(null);
-      dispatch({ type: 'navigate', route: nextRoute });
+      if (destination) {
+        dispatch({
+          type: 'apply-navigation',
+          route: nextRoute,
+          selection: {},
+          filters: { 'navigation.referenceDestination': destination },
+          returnLocation: null,
+        });
+      } else {
+        dispatch({ type: 'navigate', route: nextRoute });
+        if (referenceDestination)
+          dispatch({ type: 'set-filter', key: 'navigation.referenceDestination', value: null });
+      }
       return true;
     },
-    [dispatch, flushWriting, route, setFailure, setMessage],
+    [dispatch, flushWriting, referenceDestination, route, setFailure, setMessage],
   );
 
   const navigate = useCallback(
@@ -172,6 +195,7 @@ export function useAppShellNavigation({
       setNavOpen(false);
       if (resolution.route === 'settings' && route !== 'settings') {
         settingsReturnRoute.current = route;
+        settingsReturnReferenceDestination.current = referenceDestination;
         setSettingsInitialSection(section);
       }
       void transitionToRoute(resolution.route).then((changed) => {
@@ -183,10 +207,24 @@ export function useAppShellNavigation({
       availability,
       disclosureMode,
       refreshWorkspace,
+      referenceDestination,
       route,
       setMessage,
       transitionToRoute,
     ],
+  );
+
+  const navigateReference = useCallback(
+    (target: ReferenceDestination): void => {
+      const resolution = resolveReferenceDestination(target, { activeProjectId, availability });
+      if (!resolution.accepted) {
+        setMessage(resolution.reason);
+        return;
+      }
+      setNavOpen(false);
+      void transitionToRoute(resolution.route, target);
+    },
+    [activeProjectId, availability, setMessage, transitionToRoute],
   );
 
   const navigateToAuthorTarget = useCallback(
@@ -258,6 +296,7 @@ export function useAppShellNavigation({
     filters,
     returnLocation,
     navigationQuery,
+    referenceDestination,
     navigationGenerationMode,
     foregroundTaskId,
     dispatch,
@@ -267,10 +306,12 @@ export function useAppShellNavigation({
     navToggle,
     settingsTrigger,
     settingsReturnRoute,
+    settingsReturnReferenceDestination,
     settingsInitialSection,
     mainContent,
     transitionToRoute,
     navigate,
+    navigateReference,
     navigateToAuthorTarget,
     returnToAuthorSource,
   };

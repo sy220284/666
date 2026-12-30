@@ -12,6 +12,7 @@ import {
 } from '@playwright/test';
 import type { ContinuityBridge, WorldforgeBridge } from '@worldforge/contracts';
 
+import { openAuthorCommand } from './author-shell-navigation.js';
 import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
 import { confirmAuthorDialog } from './author-dialog.js';
 
@@ -40,7 +41,7 @@ async function closeGracefully(application: ElectronApplication): Promise<void> 
 }
 
 async function openCompletePlanning(page: Page): Promise<void> {
-  await page.locator('[data-open-planning]').click();
+  await openAuthorCommand(page, 'navigation.planning', '创作规划');
   await expect(page.locator('[data-planning-dialog]')).toBeVisible();
   const beginner = page.locator('[data-planning-disclosure="beginner"]');
   if (await beginner.isVisible()) {

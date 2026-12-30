@@ -64,6 +64,7 @@ export function CandidateReviewPanel({
   onClose,
   getRewriteSelectionAnchor,
   initialGenerationMode,
+  initialGenerationInstruction,
 }: {
   readonly bridge: RendererBridgeAdapter;
   readonly chapter: Chapter;
@@ -75,6 +76,7 @@ export function CandidateReviewPanel({
   readonly onClose: () => void;
   readonly getRewriteSelectionAnchor: () => Promise<RewriteSelectionAnchor | null>;
   readonly initialGenerationMode?: string | null;
+  readonly initialGenerationInstruction?: string;
 }) {
   const readOnly = project.databaseMode !== 'read-write';
   const [candidates, setCandidates] = useState<readonly CandidateSummary[]>([]);
@@ -114,7 +116,8 @@ export function CandidateReviewPanel({
     if (
       initialGenerationMode === 'skeleton' ||
       initialGenerationMode === 'chapter' ||
-      initialGenerationMode === 'rewrite'
+      initialGenerationMode === 'rewrite' ||
+      initialGenerationMode === 'merge'
     ) {
       setGenerationMode(initialGenerationMode);
     }
@@ -123,7 +126,9 @@ export function CandidateReviewPanel({
     useState<ChapterGenerationSource>('direct_chapter_goal');
   const [chapterGoal, setChapterGoal] = useState('');
   const [tendency, setTendency] = useState('悬疑推进');
-  const [generationInstruction, setGenerationInstruction] = useState('');
+  const [generationInstruction, setGenerationInstruction] = useState(
+    initialGenerationInstruction ?? '',
+  );
   const [targetCharacters, setTargetCharacters] = useState(3_000);
   const [candidateCount, setCandidateCount] = useState(3);
   const [selectedSkeletonId, setSelectedSkeletonId] = useState('');

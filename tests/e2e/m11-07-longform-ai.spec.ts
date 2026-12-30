@@ -4,6 +4,8 @@ import path from 'node:path';
 
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 
+import { openPrimaryNavigation } from './author-shell-navigation.js';
+
 const temporaryDirectories: string[] = [];
 const root = process.cwd();
 
@@ -90,7 +92,7 @@ test('长篇作者可用命令面板进入生成，并管理记忆、文风和�
     await expect(studio.locator('[data-generation-provider]')).toHaveCount(0);
     await expect(studio.locator('[data-generation-mode]')).toHaveValue('chapter');
 
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await page.locator('[data-settings-navigation="longform"]').click();
     const longform = page.locator('[data-settings-section="longform"]');
     await expect(longform).toBeVisible();

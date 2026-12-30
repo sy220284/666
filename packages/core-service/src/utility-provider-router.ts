@@ -45,6 +45,15 @@ export async function executeProviderOperation(
             removed: await appRuntime.providerConfigs.remove(requestId, operation.providerId),
           },
         });
+      case PROVIDER_CORE_OPERATIONS.listModels:
+        return CoreProviderResultSchema.parse({
+          ok: true,
+          operation: operation.operation,
+          data: await appRuntime.providerConnections.listModels(
+            operation.config,
+            operation.credential,
+          ),
+        });
       case PROVIDER_CORE_OPERATIONS.testConnection:
         return CoreProviderResultSchema.parse({
           ok: true,

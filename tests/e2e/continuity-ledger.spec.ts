@@ -13,6 +13,8 @@ import type {
   WorldforgeBridge,
 } from '@worldforge/contracts';
 
+import { clickProjectControl } from './author-shell-navigation.js';
+
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
 
@@ -178,7 +180,7 @@ test('writes, displays and edits continuity data through the real Electron proce
     });
     expect(bridgeResult).toMatchObject({ counts: [1, 1, 1] });
 
-    await page.locator('[data-open-continuity]').click();
+    await clickProjectControl(page, '[data-open-continuity]');
     await expect(page.locator('[data-continuity-dialog]')).toBeVisible();
     await expect(page.locator('[data-continuity-status]')).toHaveText('项目：连续性工程');
     await expect(page.locator('[data-continuity-results] h3')).toHaveText([

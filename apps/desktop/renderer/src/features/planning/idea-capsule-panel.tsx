@@ -25,6 +25,7 @@ import {
 } from '../../bridge/idea-capsule-client.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
+import { IdeaQuickCapture } from './idea-quick-capture.js';
 
 interface IdeaCapsulePanelProps {
   readonly bridge: RendererBridgeAdapter;
@@ -408,6 +409,17 @@ export function IdeaCapsulePanel({
         </select>
       </div>
 
+      <IdeaQuickCapture
+        key={projectId}
+        projectId={projectId}
+        readOnly={readOnly}
+        kinds={KIND_OPTIONS}
+        onSaved={async () => {
+          if (filter !== 'all') setFilter('all');
+          else await loadIdeas();
+        }}
+      />
+
       <div className="idea-exploration-controls">
         <label>
           类型
@@ -451,6 +463,7 @@ export function IdeaCapsulePanel({
         <label>
           范围
           <select
+            data-idea-scope
             value={scopeChoice}
             onChange={(event) => setScopeChoice(event.target.value as ScopeChoice)}
           >
@@ -461,7 +474,11 @@ export function IdeaCapsulePanel({
         {scopeChoice === 'chapter' ? (
           <label>
             章节
-            <select value={chapterId} onChange={(event) => setChapterId(event.target.value)}>
+            <select
+              data-idea-chapter
+              value={chapterId}
+              onChange={(event) => setChapterId(event.target.value)}
+            >
               <option value="">请选择章节</option>
               {chapters.map((chapter) => (
                 <option key={chapter.id} value={chapter.id}>

@@ -82,6 +82,34 @@ describe('packaged renderer protocol', () => {
     expect(resolveRendererAsset('worldforge-app://renderer/other.webp', rendererRoot)).toBeNull();
   });
 
+  it('serves only the additional bundled reference decorations', async () => {
+    const names = [
+      'reference-cover-1.webp',
+      'reference-cover-2.webp',
+      'reference-cover-3.webp',
+      'worldforge-reference-rail.webp',
+      'worldforge-reference-flame.webp',
+      'worldforge-reference-avatar.webp',
+    ];
+    await mkdir(path.join(rendererRoot, 'assets'));
+    for (const name of names) {
+      const content = Buffer.from('RIFF test WebP');
+      await writeFile(path.join(rendererRoot, 'assets', name), content);
+      const url = 'worldforge-app://renderer/assets/' + name;
+      const response = await createRendererAssetResponse(url, rendererRoot);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('image/webp');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(content);
+    }
+    expect(
+      resolveRendererAsset('worldforge-app://renderer/assets/reference-cover-4.webp', rendererRoot),
+    ).toBeNull();
+    expect(
+      resolveRendererAsset('worldforge-app://renderer/assets/unrelated.webp', rendererRoot),
+    ).toBeNull();
+  });
+
   it('rejects foreign hosts, unsupported files, traversal and missing assets', async () => {
     for (const url of [
       'https://renderer/index.html',

@@ -26,6 +26,12 @@ const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
   'AIReviewCatalogSchema',
   'AIReviewSummarySchema',
   'CentralBridgeCommandSchema',
+  // M13-01 versioned compatibility and new reader evidence schemas.
+  'ResolvedChapterGenerationSourceV1Schema',
+  'ProductionChapterPromptInputV1Schema',
+  'SemanticValidationOutputLegacySchema',
+  'SemanticValidationOutputLegacyJsonSchema',
+  'ReaderRhythmEvidenceSchema',
   'AIReviewProposalTypeSchema',
   'CanonFactProposalDraftSchema',
   'CanonFactProposalValueSchema',
@@ -225,7 +231,7 @@ const BASELINE = {
   protocolVersion: 1,
   ipcChannelCount: 97,
   appCommandCount: 96,
-  runtimeExportCount: 1037,
+  runtimeExportCount: 1042,
   legacySurfaceSha256: 'a841f0657b53bc59b45109093c89621e0b131c8a81ab7d4824942f608e7a5590',
 } as const;
 

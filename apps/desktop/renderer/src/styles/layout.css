@@ -157,6 +157,7 @@
     min-height: 0;
     padding: clamp(18px, 3vw, 42px);
     overflow: auto;
+    scrollbar-gutter: stable both-edges;
   }
 
   .react-page-header,

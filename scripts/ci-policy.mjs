@@ -239,6 +239,7 @@ async function main() {
     "github.event.workflow_run.head_branch == 'main'",
     "github.event.workflow_run.path == '.github/workflows/main-verification.yml'",
     'name: synchronize-integrations',
+    "github.event.workflow_run.actor.login != 'github-actions[bot]'",
   ]);
 
   const mainVerification = workflows.get('main-verification.yml');
@@ -248,6 +249,10 @@ async function main() {
     'statuses: write',
     'scripts/main-verification.mjs',
     'tree identity',
+    'request-integration-sync:',
+    'work-synchronization.yml/dispatches',
+    "github.actor == 'github-actions[bot]'",
+    "needs.main-verification.result == 'success'",
   ]);
   forbidText(errors, 'main-verification.yml', mainVerification, [
     'Main static verification',

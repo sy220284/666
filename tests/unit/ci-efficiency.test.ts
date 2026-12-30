@@ -240,3 +240,19 @@ it('纯治理维护独立审计历史，任务、证据和未知范围继续严�
   ])
     expect(requiresHistoricalScan({ ...maintenance, ...change })).toBe(true);
 });
+
+it('自动主线验证只请求一次独立同步，不授予分支写权限', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { parseWorkflowDocument } = await import('../../scripts/workflow-structure-policy.mjs');
+  const load = async (file: string) =>
+    parseWorkflowDocument(file, await readFile('.github/workflows/' + file, 'utf8'));
+  const request = (await load('main-verification.yml')).jobs['request-integration-sync'];
+  expect(request.needs).toBe('main-verification');
+  expect(request.if).toContain("needs.main-verification.result == 'success'");
+  expect(request.if).toContain("github.actor == 'github-actions[bot]'");
+  expect(request.permissions).toEqual({ actions: 'write' });
+  expect(request.steps.at(-1).run).toContain('work-synchronization.yml/dispatches');
+  const sync = (await load('work-synchronization.yml')).jobs.synchronize;
+  expect(sync.if).toContain("github.event.workflow_run.actor.login != 'github-actions[bot]'");
+  expect(sync.if).toContain("github.event_name == 'workflow_dispatch'");
+});

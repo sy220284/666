@@ -110,6 +110,34 @@ describe('Writing生成启动编排', () => {
     },
   );
 
+  it('ChatGPT 套餐不可用时不自动切换为普通计费服务', async () => {
+    const plan = contractInput<StartInput['providers'][number]>({
+      id: 'plan',
+      model: 'gpt-6.2-sol',
+      protocol: 'openai_compatible',
+      options: { chatgptPlan: 'disconnected' },
+      credentialConfigured: false,
+    });
+    const paid = contractInput<StartInput['providers'][number]>({
+      id: 'paid',
+      model: 'gpt-6.2-sol',
+      protocol: 'openai_compatible',
+      options: {},
+      credentialConfigured: true,
+    });
+    const route = contractInput<RendererBridgeAdapter>({
+      longformAi: {
+        resolveTaskRoute: vi.fn(async () =>
+          success({ providerId: 'paid', selection: 'fallback', rejectedProviderIds: ['plan'] }),
+        ),
+      },
+    });
+    const context = setup({ providerId: '', providers: [plan, paid], bridge: route });
+    await startGenerationTask(context.input);
+    expect(context.start).not.toHaveBeenCalled();
+    expect(context.statuses.at(-1)).toContain('手动选择其他计费连接');
+  });
+
   it('组装骨架、章节三来源与显式Intent', async () => {
     const skeleton = setup({ generationMode: 'skeleton' });
     await startGenerationTask(skeleton.input);

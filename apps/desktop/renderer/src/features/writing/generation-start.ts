@@ -116,6 +116,19 @@ export async function startGenerationTask(input: GenerationStartInput): Promise<
           );
           return;
         }
+        const planRejected = input.providers.some(
+          (provider) =>
+            provider.protocol === 'openai_compatible' &&
+            provider.options.chatgptPlan &&
+            route.data.rejectedProviderIds?.includes(provider.id),
+        );
+        const selected = input.providers.find((provider) => provider.id === route.data.providerId);
+        const selectedPlan =
+          selected?.protocol === 'openai_compatible' && Boolean(selected.options.chatgptPlan);
+        if (planRejected && !selectedPlan) {
+          input.setStatus('ChatGPT 套餐连接不可用。请重新授权，或手动选择其他计费连接。');
+          return;
+        }
         providerId = route.data.providerId;
         input.setStatus(
           route.data.selection === 'fallback'

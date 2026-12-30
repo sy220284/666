@@ -34,7 +34,11 @@ export function summarizeProviderConfig(config: ProviderConfig): ProviderSummary
     model: config.model,
     timeoutMs: config.timeoutMs,
     options: config.options,
-    credentialConfigured: config.credentialRef !== null,
+    credentialConfigured:
+      config.credentialRef !== null &&
+      (config.protocol !== 'openai_compatible' ||
+        !config.options.chatgptPlan ||
+        config.options.chatgptPlan === 'enabled'),
     endpoint: validateProviderEndpoint(config.baseUrl),
     createdAt: config.createdAt,
     updatedAt: config.updatedAt,

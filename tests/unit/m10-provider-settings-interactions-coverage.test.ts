@@ -309,6 +309,66 @@ describe('M10 智能连接设置交互覆盖', () => {
     await act(async () => renderer.unmount());
   });
 
+  it('ChatGPT 套餐通过账号授权入口接入，随后只能选择账号模型而不能编辑服务密钥', async () => {
+    const plan = {
+      ...provider,
+      id: 'chatgpt-plan-fixture',
+      name: 'ChatGPT 套餐',
+      baseUrl: 'https://api.openai.com/v1',
+      protocol: 'openai_compatible' as const,
+      model: 'gpt-6.2-sol',
+      options: { chatgptPlan: 'enabled' as const },
+      endpoint: { ...endpoint, scope: 'external' as const, secureTransport: true },
+    };
+    let current: readonly ProviderSummary[] = [];
+    const providerBridge = bridge({
+      list: vi.fn(async () => success({ providers: current })),
+      save: vi.fn(async () => {
+        current = [plan];
+        return success(plan);
+      }),
+      listModels: vi.fn(async () =>
+        success({
+          providerId: plan.id,
+          configUpdatedAt: now,
+          status: 'available' as const,
+          models: [plan.model, 'gpt-6.3-astra'],
+          displayNames: { 'gpt-6.3-astra': 'GPT-6.3 Astra' },
+          complete: true,
+          checkedAt: now,
+        }),
+      ),
+    });
+    const renderer = await mount(props(providerBridge));
+    await invoke(
+      control(renderer.root, 'button', (node) => Boolean(node.props['data-chatgpt-sign-in'])),
+      'onClick',
+    );
+    expect(providerBridge.providers.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({
+          baseUrl: 'https://api.openai.com/v1',
+          options: { chatgptPlan: 'disconnected' },
+        }),
+        credential: { action: 'chatgpt_sign_in' },
+      }),
+    );
+    expect(
+      renderer.root.findAll((node) => Boolean(node.props['data-provider-credential'])),
+    ).toHaveLength(0);
+    expect(
+      control(renderer.root, 'input', (node) => Boolean(node.props['data-provider-base-url'])).props
+        .readOnly,
+    ).toBe(true);
+    expect(textContent(renderer.root)).toContain('GPT-6.3 Astra');
+    expect(textContent(renderer.root)).toContain('使用套餐额度');
+    expect(providerBridge.providers.testConnection).not.toHaveBeenCalled();
+    const { resetAuthorDialogsForTesting } =
+      await import('../../apps/desktop/renderer/src/runtime/author-dialog.js');
+    resetAuthorDialogsForTesting();
+    await act(async () => renderer.unmount());
+  });
+
   it('连接地址更换时隐藏原目录，晚到的旧列表不会污染新预设', async () => {
     let resolve!: (value: ReturnType<typeof success<ProviderModelCatalogResult>>) => void;
     const listModels = vi.fn(

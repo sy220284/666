@@ -6,6 +6,7 @@ import {
   type ProviderConfigInput,
 } from '@worldforge/contracts';
 
+import { ProviderRuntimeError } from './provider-errors.js';
 import type { AppDatabase, DatabaseClock } from './database/index.js';
 
 const systemClock: DatabaseClock = { now: () => new Date() };
@@ -57,6 +58,16 @@ export class ProviderConfigsRepository {
 
   async upsert(requestId: string, input: ProviderConfigInput): Promise<ProviderConfig> {
     const config = ProviderConfigInputSchema.parse(input);
+    if (
+      config.protocol === 'openai_compatible' &&
+      config.options.chatgptPlan &&
+      config.baseUrl !== 'https://api.openai.com/v1'
+    ) {
+      throw new ProviderRuntimeError(
+        'AI_ENDPOINT_UNSAFE_013',
+        'ChatGPT plan requires the official Responses API.',
+      );
+    }
     const updatedAt = this.#clock.now().toISOString();
     const result = await this.#database.write(requestId, (database) => {
       const existing = database

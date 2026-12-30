@@ -8,6 +8,7 @@ import type {
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
+import { authorConfirm } from '../../runtime/author-dialog.js';
 import { RendererCommandCoordinator } from '../../runtime/command-coordinator.js';
 import {
   confirmRegisteredUnsavedChanges,
@@ -63,6 +64,7 @@ export function ProviderSettings({
   const { dirty, markDirty, clearDirty, confirmDiscard } = useUnsavedChangesGuard('智能连接设置');
   const commandCoordinator = useRef(new RendererCommandCoordinator()).current;
   const loaded = useRef(false);
+  const pendingChatGptId = useRef<string | null>(null);
   const [editingSaved, setEditingSaved] = useState(false);
   const savedProvider = editingSaved
     ? (providers.find(
@@ -76,11 +78,12 @@ export function ProviderSettings({
     bridge,
     credential || removeCredential ? null : savedProvider,
   );
-  const matchingPreset = presetForAddress(draft);
+  const planDraft = draft.protocol === 'openai_compatible' && Boolean(draft.options.chatgptPlan);
+  const matchingPreset = planDraft ? undefined : presetForAddress(draft);
   const modelChoices = mergeModelOptions(
     matchingPreset?.models ?? [],
     catalog.result?.models ?? [],
-  );
+  ).map((model) => ({ ...model, label: catalog.result?.displayNames?.[model.id] ?? model.label }));
   const recommendedModel = matchingPreset?.models.find((model) => model.id === draft.model);
 
   const refreshInput = useMemo(
@@ -189,6 +192,74 @@ export function ProviderSettings({
     });
   };
 
+  const chatgptAccount = async (provider?: ProviderSummary, signOut = false): Promise<void> => {
+    if (dirty && !(await confirmDiscard(signOut ? '退出 ChatGPT' : '连接 ChatGPT'))) return;
+    if (!provider && pendingChatGptId.current === null)
+      pendingChatGptId.current = 'chatgpt-plan-' + crypto.randomUUID();
+    const accountCount = providers.filter(
+      (item) => item.protocol === 'openai_compatible' && item.options.chatgptPlan,
+    ).length;
+    const config: ProviderEditableConfig = provider
+      ? editableProviderConfig(provider)
+      : {
+          id: pendingChatGptId.current!,
+          name: `ChatGPT 套餐 ${accountCount + 1}`,
+          protocol: 'openai_compatible',
+          baseUrl: 'https://api.openai.com/v1',
+          model: 'gpt-6.2-sol',
+          timeoutMs: 120_000,
+          options: { chatgptPlan: 'disconnected' },
+        };
+    await runProviderSettingsCommand({
+      coordinator: commandCoordinator,
+      pendingKey: signOut ? 'chatgpt-signout' : 'chatgpt-signin',
+      setPending,
+      setMessage,
+      operation: async (scope) => {
+        setMessage(signOut ? '正在退出 ChatGPT…' : '请在打开的浏览器中登录并授权套餐用量。');
+        const outcome = await bridge.providers.save({
+          config,
+          credential: { action: signOut ? 'chatgpt_sign_out' : 'chatgpt_sign_in' },
+        });
+        if (!scope.isCurrent()) return;
+        if (outcome.state === 'failure') {
+          setMessage('ChatGPT 连接未完成。请确认授权、网络或套餐权限。');
+          return;
+        }
+        if (outcome.state !== 'success') return;
+        clearDirty();
+        if (!provider) pendingChatGptId.current = null;
+        setCredential('');
+        setRemoveCredential(false);
+        setTestResult(null);
+        setDraft(editableProviderConfig(outcome.data));
+        setEditingSaved(true);
+        setActivePreset(null);
+        onProviderInvalidated(outcome.data.id);
+        await refreshProviderSettings(refreshInput, scope);
+        if (!scope.isCurrent()) return;
+        const enabled =
+          outcome.data.protocol === 'openai_compatible' &&
+          outcome.data.options.chatgptPlan === 'enabled';
+        setMessage(
+          signOut
+            ? outcome.data.endpoint.warnings.join(' ') || '已退出 ChatGPT。'
+            : enabled
+              ? '已连接 ChatGPT 套餐。'
+              : '账号已登录，请授权套餐用量后使用。',
+        );
+        if (enabled && !provider) {
+          void authorConfirm({
+            title: '正在使用 ChatGPT 套餐',
+            message: '符合条件的创作请求将使用你的 ChatGPT 套餐额度，可在 ChatGPT 设置中管理用量。',
+            confirmLabel: '知道了',
+            cancelLabel: '关闭',
+          });
+        }
+      },
+    });
+  };
+
   const remove = async (provider: ProviderSummary): Promise<void> => {
     if (deleteArmed !== provider.id) {
       setDeleteArmed(provider.id);
@@ -267,11 +338,30 @@ export function ProviderSettings({
     >
       <header>
         <h2>智能服务与连接</h2>
-        <p>选择服务与模型，填写密钥即可。</p>
+        <p>使用账号套餐，或连接自己的模型服务。</p>
       </header>
       <p className="feature-status" aria-live="polite" data-provider-status role="status">
         {message}
       </p>
+      <div className="feature-card" data-chatgpt-plan-entry>
+        <div className="feature-card__heading">
+          <h3>使用 ChatGPT 套餐</h3>
+          <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">
+            管理用量
+          </a>
+        </div>
+        <p>使用套餐额度创作，无需 API 密钥。</p>
+        <button
+          data-oai-siwc-button
+          data-chatgpt-sign-in
+          className="primary-button"
+          disabled={Boolean(pending)}
+          type="button"
+          onClick={() => void chatgptAccount()}
+        >
+          {pending === 'chatgpt-signin' ? '等待浏览器授权…' : '使用 ChatGPT 登录'}
+        </button>
+      </div>
       <div className="provider-preset-grid" data-provider-presets>
         {PROVIDER_PRESETS.map((preset) => (
           <button
@@ -314,10 +404,11 @@ export function ProviderSettings({
           <label>
             <span>模型名称</span>
             <input
+              readOnly={planDraft}
               required
               data-provider-model
               placeholder="选择或填写模型名称"
-              value={draft.model}
+              value={planDraft && draft.model === 'chatgpt-model-pending' ? '' : draft.model}
               onChange={(event) => {
                 markDirty();
                 setDraft(changeProviderModel(draft, event.target.value));
@@ -382,11 +473,20 @@ export function ProviderSettings({
               </button>
             </div>
           ) : null}
+          {planDraft ? (
+            <p className="feature-status">
+              使用 ChatGPT 套餐 ·{' '}
+              <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">
+                管理用量
+              </a>
+            </p>
+          ) : null}
           <label>
             <span>服务地址</span>
             <input
               required
               data-provider-base-url
+              readOnly={planDraft}
               type="url"
               value={draft.baseUrl}
               onChange={(event) => {
@@ -404,21 +504,23 @@ export function ProviderSettings({
           ) ? (
             <p className="feature-status">更换服务地址或接口后，请重新填写密钥或清除旧密钥。</p>
           ) : null}
-          <label>
-            <span>API密钥</span>
-            <input
-              autoComplete="new-password"
-              data-provider-credential
-              placeholder="本机无密钥服务可留空"
-              type="password"
-              value={credential}
-              onChange={(event) => {
-                markDirty();
-                setCredential(event.target.value);
-              }}
-            />
-            <small>{presetHint}</small>
-          </label>
+          {!planDraft ? (
+            <label>
+              <span>API密钥</span>
+              <input
+                autoComplete="new-password"
+                data-provider-credential
+                placeholder="本机无密钥服务可留空"
+                type="password"
+                value={credential}
+                onChange={(event) => {
+                  markDirty();
+                  setCredential(event.target.value);
+                }}
+              />
+              <small>{presetHint}</small>
+            </label>
+          ) : null}
           <details className="provider-advanced-settings">
             <summary>高级连接设置</summary>
             <label>
@@ -439,6 +541,7 @@ export function ProviderSettings({
               <span>接口类型</span>
               <select
                 data-provider-protocol
+                disabled={planDraft}
                 value={draft.protocol}
                 onChange={(event) => {
                   markDirty();
@@ -494,25 +597,27 @@ export function ProviderSettings({
                         options: { ...draft.options, contextWindowTokens },
                       });
                     } else {
-                      setDraft({ ...draft, options: { contextWindowTokens } });
+                      setDraft({ ...draft, options: { ...draft.options, contextWindowTokens } });
                     }
                   }}
                 />
                 <small>按模型实际容量配置；生成时优先压缩可选参考，保留作者约束。</small>
               </label>
             ) : null}
-            <label className="react-switch-row">
-              <input
-                checked={removeCredential}
-                data-provider-remove-credential
-                type="checkbox"
-                onChange={(event) => {
-                  markDirty();
-                  setRemoveCredential(event.target.checked);
-                }}
-              />
-              <span>保存时清除已有密钥</span>
-            </label>
+            {!planDraft ? (
+              <label className="react-switch-row">
+                <input
+                  checked={removeCredential}
+                  data-provider-remove-credential
+                  type="checkbox"
+                  onChange={(event) => {
+                    markDirty();
+                    setRemoveCredential(event.target.checked);
+                  }}
+                />
+                <span>保存时清除已有密钥</span>
+              </label>
+            ) : null}
           </details>
           <footer>
             <button
@@ -526,7 +631,12 @@ export function ProviderSettings({
             <button
               className="primary-button"
               data-provider-save
-              disabled={Boolean(pending)}
+              disabled={
+                Boolean(pending) ||
+                (draft.protocol === 'openai_compatible' &&
+                  Boolean(draft.options.chatgptPlan) &&
+                  draft.options.chatgptPlan !== 'enabled')
+              }
               type="submit"
             >
               {pending === 'save' ? '正在保存…' : '保存智能连接'}
@@ -548,14 +658,25 @@ export function ProviderSettings({
             <article className="feature-card" data-provider-card={provider.id} key={provider.id}>
               <h3>{provider.name}</h3>
               <p>
-                {providerProtocolLabel(provider.protocol)} · {provider.model}
+                {provider.protocol === 'openai_compatible' && provider.options.chatgptPlan
+                  ? 'ChatGPT 套餐'
+                  : providerProtocolLabel(provider.protocol)}{' '}
+                · {provider.model}
               </p>
               <p>
                 {providerScopeLabel(provider.endpoint.scope)} ·{' '}
                 {provider.endpoint.secureTransport ? '加密连接' : '未加密连接'}
               </p>
               <p className="provider-credential-state">
-                {provider.credentialConfigured ? '已配置密钥' : '未配置密钥'}
+                {provider.protocol === 'openai_compatible' && provider.options.chatgptPlan
+                  ? provider.credentialConfigured
+                    ? '已登录 · 使用套餐额度'
+                    : provider.options.chatgptPlan === 'consent_required'
+                      ? '待授权套餐'
+                      : '未登录'
+                  : provider.credentialConfigured
+                    ? '已配置密钥'
+                    : '未配置密钥'}
               </p>
               {provider.endpoint.warnings.map((warning) => (
                 <p key={warning}>{warning}</p>
@@ -565,6 +686,30 @@ export function ProviderSettings({
                 <p>{provider.baseUrl}</p>
               </details>
               <footer>
+                {provider.protocol === 'openai_compatible' && provider.options.chatgptPlan ? (
+                  <>
+                    <button
+                      className="quiet-button"
+                      type="button"
+                      disabled={Boolean(pending)}
+                      onClick={() => void chatgptAccount(provider, false)}
+                      data-chatgpt-reauthorize
+                    >
+                      重新授权
+                    </button>
+                    {provider.options.chatgptPlan !== 'disconnected' ? (
+                      <button
+                        className="quiet-button"
+                        type="button"
+                        disabled={Boolean(pending)}
+                        onClick={() => void chatgptAccount(provider, true)}
+                        data-chatgpt-sign-out
+                      >
+                        退出登录
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
                 <button
                   className="quiet-button"
                   disabled={Boolean(pending) || provider.protocol === 'custom'}
@@ -576,7 +721,13 @@ export function ProviderSettings({
                 <button
                   className="primary-button"
                   data-provider-test={provider.id}
-                  disabled={Boolean(pending) || provider.protocol === 'custom'}
+                  disabled={
+                    Boolean(pending) ||
+                    provider.protocol === 'custom' ||
+                    (provider.protocol === 'openai_compatible' &&
+                      Boolean(provider.options.chatgptPlan) &&
+                      !provider.credentialConfigured)
+                  }
                   type="button"
                   onClick={() => void test(provider)}
                 >
@@ -585,7 +736,12 @@ export function ProviderSettings({
                 <button
                   className="quiet-button"
                   data-provider-remove={provider.id}
-                  disabled={Boolean(pending)}
+                  disabled={
+                    Boolean(pending) ||
+                    (provider.protocol === 'openai_compatible' &&
+                      Boolean(provider.options.chatgptPlan) &&
+                      provider.options.chatgptPlan !== 'disconnected')
+                  }
                   type="button"
                   onClick={() => void remove(provider)}
                 >

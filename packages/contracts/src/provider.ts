@@ -67,6 +67,8 @@ export const ProviderEditableConfigSchema = z.discriminatedUnion('protocol', [
 export const ProviderCredentialChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('preserve') }),
   z.strictObject({ action: z.literal('remove') }),
+  z.strictObject({ action: z.literal('chatgpt_sign_in') }),
+  z.strictObject({ action: z.literal('chatgpt_sign_out') }),
   z.strictObject({
     action: z.literal('replace'),
     credential: z.string().min(1).max(32_768),
@@ -79,6 +81,22 @@ export const ProviderSaveInputSchema = z
     credential: ProviderCredentialChangeSchema,
   })
   .superRefine((input, context) => {
+    const plan =
+      input.config.protocol === 'openai_compatible' && Boolean(input.config.options.chatgptPlan);
+    const action = input.credential.action;
+    if (
+      (plan &&
+        (input.config.baseUrl !== 'https://api.openai.com/v1' ||
+          action === 'replace' ||
+          action === 'remove')) ||
+      (!plan && (action === 'chatgpt_sign_in' || action === 'chatgpt_sign_out'))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['credential'],
+        message: 'ChatGPT plan authentication must use its official account flow.',
+      });
+    }
     if (input.config.protocol === 'custom') {
       context.addIssue({
         code: 'custom',
@@ -131,12 +149,14 @@ export const ProviderModelCatalogResultSchema = z
     configUpdatedAt: z.iso.datetime(),
     status: z.enum(['available', 'unsupported']),
     models: z.array(ProviderModelIdSchema).max(1000),
+    displayNames: z.record(ProviderModelIdSchema, z.string().min(1).max(256)).optional(),
     complete: z.boolean(),
     checkedAt: z.iso.datetime(),
   })
   .refine(
     (catalog) =>
       new Set(catalog.models).size === catalog.models.length &&
+      Object.keys(catalog.displayNames ?? {}).every((id) => catalog.models.includes(id)) &&
       (catalog.status === 'available'
         ? catalog.models.length > 0
         : catalog.models.length === 0 && !catalog.complete),

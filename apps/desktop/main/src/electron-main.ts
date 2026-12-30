@@ -25,6 +25,8 @@ import { registerGenerationIpc } from './generation-ipc.js';
 import { registerLongformAiIpc } from './longform-ai-ipc.js';
 import { CoreSupervisor, type UtilityProcessHandle } from './core-supervisor.js';
 import { CredentialBroker } from './credential-broker.js';
+import { ChatGptOAuth } from './chatgpt-plan-auth.js';
+import { ChatGptPlanSessions } from './chatgpt-plan-sessions.js';
 import { registerIpcHandlers } from './ipc-handlers.js';
 import { registerNarrativePlanningIpc } from './narrative-planning-ipc.js';
 import { installNavigationPolicy, type NavigationWebContents } from './navigation-policy.js';
@@ -186,6 +188,13 @@ async function bootstrap(): Promise<void> {
   const credentialBroker = new CredentialBroker(
     safeStorage,
     path.join(app.getPath('userData'), 'credentials.v1.json'),
+  );
+
+  const chatgptPlanSessions = new ChatGptPlanSessions(
+    credentialBroker,
+    new ChatGptOAuth(path.join(app.getPath('userData'), 'chatgpt-plan'), (url) =>
+      shell.openExternal(url),
+    ),
   );
 
   startupStage = 'core-start';
@@ -373,6 +382,7 @@ async function bootstrap(): Promise<void> {
     ipcMain,
     supervisor,
     credentialBroker,
+    chatgptPlanSessions,
     rendererUrl,
     version: app.getVersion(),
     platform: process.platform,
@@ -417,6 +427,7 @@ async function bootstrap(): Promise<void> {
     ipcMain,
     supervisor,
     credentialBroker,
+    chatgptPlanSessions,
     rendererUrl,
     logger,
   });

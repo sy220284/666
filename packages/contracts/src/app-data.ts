@@ -216,6 +216,7 @@ export const RecentProjectRegistrationSchema = z.strictObject({
 const providerContextWindow = z.number().int().min(4_096).max(4_194_304).optional();
 const OpenAiCompatibleProviderOptionsSchema = z.strictObject({
   contextWindowTokens: providerContextWindow,
+  chatgptPlan: z.enum(['enabled', 'disconnected', 'consent_required']).optional(),
 });
 const AnthropicProviderOptionsSchema = z.strictObject({
   anthropicVersion: z.string().trim().min(1).max(64).optional(),

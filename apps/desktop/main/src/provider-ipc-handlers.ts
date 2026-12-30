@@ -14,6 +14,7 @@ import {
   type CommandResult,
   type ErrorCode,
   type ProviderConfig,
+  type ProviderSaveInput,
 } from '@worldforge/contracts';
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 
@@ -22,6 +23,11 @@ import type { CredentialBroker } from './credential-broker.js';
 import type { PrivacyLogger } from './privacy-logger.js';
 import { ProviderOperationCoordinator } from './provider-operation-coordinator.js';
 import { ProviderModelCatalogCache } from './provider-model-catalog-cache.js';
+import {
+  CHATGPT_PLAN_ENDPOINT,
+  isChatGptPlan,
+  type ChatGptPlanSessions,
+} from './chatgpt-plan-sessions.js';
 
 interface ProviderIpcHandlerOptions {
   readonly ipcMain: IpcMain;
@@ -30,6 +36,7 @@ interface ProviderIpcHandlerOptions {
   readonly rendererUrl: string;
   readonly logger: PrivacyLogger;
   readonly coordinator?: ProviderOperationCoordinator;
+  readonly chatgptPlanSessions?: ChatGptPlanSessions;
 }
 
 const PROVIDER_CHANNELS = [
@@ -241,6 +248,140 @@ async function restoreProviderConfig(
   return false;
 }
 
+async function changeChatGptPlan(
+  options: ProviderIpcHandlerOptions,
+  requestId: string,
+  input: ProviderSaveInput,
+  existing: ProviderConfig | null,
+): Promise<unknown> {
+  const config = input.config;
+  const manager = options.chatgptPlanSessions;
+  const invalid = () =>
+    failure(requestId, 'COMMON_INVALID_INPUT_001', '请使用独立的 ChatGPT 套餐连接。', false);
+  if (
+    !manager ||
+    config.protocol !== 'openai_compatible' ||
+    config.baseUrl !== CHATGPT_PLAN_ENDPOINT ||
+    !config.options.chatgptPlan ||
+    (existing && !isChatGptPlan(existing))
+  )
+    return invalid();
+  const previousRef = existing?.credentialRef ?? null;
+  if (input.credential.action === 'chatgpt_sign_out') {
+    if (!previousRef || !existing) return invalid();
+    try {
+      const outcome = await manager.signOutLocked(config.id, previousRef);
+      const saved = await options.supervisor.invokeProviderOperation(requestId, {
+        operation: PROVIDER_CORE_OPERATIONS.upsert,
+        config: {
+          ...config,
+          credentialRef: previousRef,
+          options: { ...config.options, chatgptPlan: 'disconnected' },
+        },
+      });
+      if (!saved.ok || saved.operation !== PROVIDER_CORE_OPERATIONS.upsert)
+        return providerFailure(requestId, saved.ok ? 'COMMON_INTERNAL_999' : saved.errorCode);
+      return success(requestId, {
+        ...saved.data,
+        endpoint: {
+          ...saved.data.endpoint,
+          warnings: [
+            ...saved.data.endpoint.warnings,
+            ...(outcome.revoked ? [] : ['本机已退出；远端撤销未确认，请到 ChatGPT 设置解除连接。']),
+          ],
+        },
+      });
+    } catch {
+      return providerFailure(requestId, 'AI_CREDENTIAL_MISSING_002');
+    }
+  }
+  if (input.credential.action !== 'chatgpt_sign_in') return invalid();
+  let createdRef: string | null = null;
+  let previousValue: string | null = null;
+  try {
+    const profile = await manager.signInLocked(config.id, previousRef);
+    const now = new Date().toISOString();
+    let model = existing ? config.model : 'chatgpt-model-pending';
+    const catalogWarnings: string[] = [];
+    if (profile.status === 'enabled') {
+      const catalog = await options.supervisor.invokeProviderOperation(randomUUID(), {
+        operation: PROVIDER_CORE_OPERATIONS.listModels,
+        config: {
+          ...config,
+          credentialRef: previousRef,
+          options: { ...config.options, chatgptPlan: 'enabled' },
+          createdAt: now,
+          updatedAt: now,
+        },
+        credential: profile.accessToken,
+      });
+      if (
+        catalog.ok &&
+        catalog.operation === PROVIDER_CORE_OPERATIONS.listModels &&
+        catalog.data.models.length
+      ) {
+        if (!existing)
+          model = catalog.data.models.includes(config.model)
+            ? config.model
+            : catalog.data.models[0]!;
+        else if (!catalog.data.models.includes(model))
+          catalogWarnings.push('原模型不在当前账号列表，请重新选择模型。');
+      } else {
+        // A temporary directory failure does not discard a successful grant.
+        catalogWarnings.push('模型列表暂不可用，请刷新并选择账号模型。');
+      }
+    }
+    const encoded = JSON.stringify(profile);
+    let credentialRef = previousRef;
+    if (previousRef) {
+      previousValue = await options.credentialBroker.resolveForProvider(config.id, previousRef);
+      if (!previousValue) return providerFailure(requestId, 'AI_CREDENTIAL_MISSING_002');
+      await options.credentialBroker.replaceForProvider(config.id, previousRef, encoded);
+    } else {
+      createdRef = await options.credentialBroker.store(config.id, encoded);
+      credentialRef = createdRef;
+    }
+    const saved = await options.supervisor.invokeProviderOperation(requestId, {
+      operation: PROVIDER_CORE_OPERATIONS.upsert,
+      config: {
+        ...config,
+        name:
+          existing?.name ??
+          (profile.email ? `${config.name} · ${profile.email}`.slice(0, 240) : config.name),
+        model,
+        credentialRef,
+        options: { ...config.options, chatgptPlan: profile.status },
+      },
+    });
+    if (saved.ok && saved.operation === PROVIDER_CORE_OPERATIONS.upsert)
+      return success(requestId, {
+        ...saved.data,
+        endpoint: {
+          ...saved.data.endpoint,
+          warnings: [...saved.data.endpoint.warnings, ...catalogWarnings],
+        },
+      });
+    if (previousRef && previousValue)
+      await options.credentialBroker.replaceForProvider(config.id, previousRef, previousValue);
+    if (createdRef) await options.credentialBroker.removeForProvider(config.id, createdRef);
+    return providerFailure(requestId, saved.ok ? 'COMMON_INTERNAL_999' : saved.errorCode);
+  } catch {
+    // Do not return remote diagnostics containing credentials or browser URLs.
+    if (createdRef)
+      await options.credentialBroker.removeForProvider(config.id, createdRef).catch(() => false);
+    if (previousRef && previousValue)
+      await options.credentialBroker
+        .replaceForProvider(config.id, previousRef, previousValue)
+        .catch(() => undefined);
+    return failure(
+      requestId,
+      'AI_AUTH_FAILED_004',
+      'ChatGPT 登录未完成，请确认浏览器授权或重新登录。',
+      false,
+    );
+  }
+}
+
 export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions): () => void {
   const coordinator = options.coordinator ?? new ProviderOperationCoordinator();
   const modelCatalogCache = new ProviderModelCatalogCache();
@@ -264,9 +405,38 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
     const result = await options.supervisor.invokeProviderOperation(parsed.data.requestId, {
       operation: PROVIDER_CORE_OPERATIONS.list,
     });
-    return result.ok
-      ? success(parsed.data.requestId, result.data)
-      : providerFailure(parsed.data.requestId, result.errorCode);
+    if (!result.ok) return providerFailure(parsed.data.requestId, result.errorCode);
+    if (result.operation !== PROVIDER_CORE_OPERATIONS.list)
+      return providerFailure(parsed.data.requestId, 'COMMON_INTERNAL_999');
+    const manager = options.chatgptPlanSessions;
+    if (!manager) return success(parsed.data.requestId, result.data);
+    const providers = await Promise.all(
+      result.data.providers.map(async (provider) => {
+        if (provider.protocol !== 'openai_compatible' || !provider.options.chatgptPlan)
+          return provider;
+        let state: 'enabled' | 'disconnected' | 'consent_required' = 'disconnected';
+        try {
+          const saved = await options.supervisor.invokeProviderOperation(randomUUID(), {
+            operation: PROVIDER_CORE_OPERATIONS.get,
+            providerId: provider.id,
+          });
+          if (
+            saved.ok &&
+            saved.operation === PROVIDER_CORE_OPERATIONS.get &&
+            saved.data.provider?.credentialRef
+          )
+            state = await manager.status(provider.id, saved.data.provider.credentialRef);
+        } catch {
+          /* Unreadable protected storage is not a connected account. */
+        }
+        return {
+          ...provider,
+          credentialConfigured: state === 'enabled',
+          options: { ...provider.options, chatgptPlan: state },
+        };
+      }),
+    );
+    return success(parsed.data.requestId, { providers });
   });
 
   options.ipcMain.handle(IPC_CHANNELS.providerSave, async (event, raw) => {
@@ -286,6 +456,35 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
         return providerFailure(requestId, 'COMMON_INTERNAL_999');
       }
       const existing = existingResult.data.provider;
+      const action = parsed.data.payload.credential.action;
+      const next = parsed.data.payload.config;
+      if (action === 'chatgpt_sign_in' || action === 'chatgpt_sign_out') {
+        modelCatalogCache.invalidate(providerId);
+        return options.chatgptPlanSessions
+          ? options.chatgptPlanSessions.runExclusive(providerId, () =>
+              changeChatGptPlan(options, requestId, parsed.data.payload, existing),
+            )
+          : failure(requestId, 'AI_CREDENTIAL_MISSING_002', 'ChatGPT 登录服务不可用。', false);
+      }
+      if (isChatGptPlan(next) || (existing && isChatGptPlan(existing))) {
+        if (
+          !existing ||
+          !isChatGptPlan(existing) ||
+          !isChatGptPlan(next) ||
+          action !== 'preserve' ||
+          next.baseUrl !== CHATGPT_PLAN_ENDPOINT ||
+          existing.protocol !== 'openai_compatible' ||
+          next.protocol !== 'openai_compatible' ||
+          next.options.chatgptPlan !== existing.options.chatgptPlan
+        ) {
+          return failure(
+            requestId,
+            'COMMON_INVALID_INPUT_001',
+            'ChatGPT 套餐连接不能更换计费方式或地址。',
+            false,
+          );
+        }
+      }
       // A preserved credential belongs to the saved endpoint as well as the
       // provider ID. A new address or protocol requires a fresh author choice.
       if (
@@ -441,6 +640,22 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
         return providerFailure(requestId, 'COMMON_INTERNAL_999');
       }
       const existing = existingResult.data.provider;
+      if (existing && isChatGptPlan(existing) && existing.credentialRef) {
+        try {
+          if (
+            (await options.chatgptPlanSessions?.status(providerId, existing.credentialRef)) !==
+            'disconnected'
+          )
+            return failure(
+              requestId,
+              'COMMON_INVALID_INPUT_001',
+              '请先退出 ChatGPT 账号再删除连接。',
+              false,
+            );
+        } catch {
+          return providerFailure(requestId, 'AI_CREDENTIAL_MISSING_002');
+        }
+      }
       modelCatalogCache.invalidate(providerId);
       if (existing?.credentialRef) {
         try {
@@ -518,11 +733,15 @@ export function registerProviderIpcHandlers(options: ProviderIpcHandlerOptions):
       let credential: string | null = null;
       if (config.credentialRef) {
         try {
-          credential = await resolveCredentialForProvider(
-            options.credentialBroker,
-            providerId,
-            config.credentialRef,
-          );
+          credential = options.chatgptPlanSessions
+            ? await options.chatgptPlanSessions.resolve(config)
+            : isChatGptPlan(config)
+              ? null
+              : await resolveCredentialForProvider(
+                  options.credentialBroker,
+                  providerId,
+                  config.credentialRef,
+                );
         } catch {
           return providerFailure(requestId, 'AI_CREDENTIAL_MISSING_002');
         }

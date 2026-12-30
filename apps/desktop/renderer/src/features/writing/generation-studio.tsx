@@ -94,6 +94,11 @@ export function GenerationStudio(props: GenerationStudioProps) {
   } = props;
 
   const skeleton = skeletonCandidates.find((item) => item.candidateId === selectedSkeletonId);
+  const activeProvider = providers.find(
+    (provider) => provider.id === (activeRun?.providerId ?? providerId),
+  );
+  const planInUse =
+    activeProvider?.protocol === 'openai_compatible' && Boolean(activeProvider.options.chatgptPlan);
 
   return (
     <section className="generation-studio" data-generation-studio>
@@ -101,6 +106,14 @@ export function GenerationStudio(props: GenerationStudioProps) {
         <div>
           <h3>生成任务</h3>
           <p>选择本次写作任务，补充要求后开始生成。</p>
+          {planInUse ? (
+            <p data-chatgpt-plan-in-use>
+              使用 ChatGPT 套餐 ·{' '}
+              <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">
+                管理用量
+              </a>
+            </p>
+          ) : null}
         </div>
         <span
           className="generation-run-state"
@@ -215,6 +228,9 @@ export function GenerationStudio(props: GenerationStudioProps) {
                 {providers.map((provider) => (
                   <option key={provider.id} value={provider.id}>
                     {provider.name} · {provider.model}
+                    {provider.protocol === 'openai_compatible' && provider.options.chatgptPlan
+                      ? ' · 套餐额度'
+                      : ''}
                   </option>
                 ))}
               </select>

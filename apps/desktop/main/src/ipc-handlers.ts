@@ -28,6 +28,7 @@ export function registerIpcHandlers(options: IpcHandlerOptions): () => void {
     ipcMain: guardedProviderIpcMain,
     supervisor: options.supervisor,
     credentialBroker: options.credentialBroker,
+    ...(options.chatgptPlanSessions ? { chatgptPlanSessions: options.chatgptPlanSessions } : {}),
     rendererUrl: options.rendererUrl,
     logger: options.logger,
   });

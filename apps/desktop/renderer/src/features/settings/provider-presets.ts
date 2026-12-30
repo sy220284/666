@@ -144,7 +144,9 @@ export function changeProviderModel(
   if (model === config.model) return config;
   return config.protocol === 'anthropic'
     ? { ...config, model, options: { anthropicVersion: config.options.anthropicVersion } }
-    : { ...config, model, options: {} };
+    : config.protocol === 'openai_compatible' && config.options.chatgptPlan
+      ? { ...config, model, options: { chatgptPlan: config.options.chatgptPlan } }
+      : { ...config, model, options: {} };
 }
 
 export function mergeModelOptions(

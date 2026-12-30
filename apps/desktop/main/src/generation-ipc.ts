@@ -22,6 +22,7 @@ import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 
 import type { CoreSupervisor } from './core-supervisor.js';
 import type { CredentialBroker } from './credential-broker.js';
+import { isChatGptPlan, type ChatGptPlanSessions } from './chatgpt-plan-sessions.js';
 import { registerIpcInvokeHandler } from './handler-guard.js';
 import type { PrivacyLogger } from './privacy-logger.js';
 
@@ -29,6 +30,7 @@ export interface GenerationIpcOptions {
   readonly ipcMain: IpcMain;
   readonly supervisor: CoreSupervisor;
   readonly credentialBroker: CredentialBroker;
+  readonly chatgptPlanSessions?: ChatGptPlanSessions;
   readonly rendererUrl: string;
   readonly logger: PrivacyLogger;
 }
@@ -92,12 +94,16 @@ async function providerFor(
     return { ok: false, result: failure(requestId, 'AI_PROVIDER_NOT_CONFIGURED_001') };
   }
   const config = providerResult.data.provider;
-  if (!config.credentialRef) return { ok: true, config, credential: null };
+  if (!config.credentialRef)
+    return isChatGptPlan(config)
+      ? { ok: false, result: failure(requestId, 'AI_CREDENTIAL_MISSING_002') }
+      : { ok: true, config, credential: null };
   try {
-    const credential = await options.credentialBroker.resolveForProvider(
-      providerId,
-      config.credentialRef,
-    );
+    const credential = options.chatgptPlanSessions
+      ? await options.chatgptPlanSessions.resolve(config)
+      : isChatGptPlan(config)
+        ? null
+        : await options.credentialBroker.resolveForProvider(providerId, config.credentialRef);
     return credential
       ? { ok: true, config, credential }
       : { ok: false, result: failure(requestId, 'AI_CREDENTIAL_MISSING_002') };

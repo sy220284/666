@@ -84,13 +84,22 @@ export const ExportVersionChoiceSchema = z.strictObject({
 });
 export const ExportVersionCatalogSchema = z.strictObject({
   projectId: ProjectIdSchema,
+  chapters: z.array(
+    z.strictObject({
+      chapterId: z.uuid(),
+      volumeTitle: z.string().min(1).max(240),
+      chapterTitle: z.string().min(1).max(240),
+      state: z.enum(['empty', 'draft', 'final', 'revised']),
+    }),
+  ),
   versions: z.array(ExportVersionChoiceSchema),
 });
 export const ExportVersionListInputSchema = z.strictObject({ projectId: ProjectIdSchema });
+const exportFormat = TextDocumentFormatSchema.or(z.literal('epub'));
 export const ExportVersionsInputSchema = z.strictObject({
   projectId: ProjectIdSchema,
   versionIds: z.array(z.uuid()).min(1).max(1_000),
-  format: TextDocumentFormatSchema,
+  format: exportFormat,
   fileName: z
     .string()
     .trim()
@@ -108,7 +117,7 @@ export const ExportVersionsInputSchema = z.strictObject({
 export const ExportVersionsResultSchema = z.strictObject({
   projectId: ProjectIdSchema,
   versionIds: z.array(z.uuid()).min(1),
-  format: TextDocumentFormatSchema,
+  format: exportFormat,
   fileName: z.string().min(1).max(512),
   filePath: z.string().min(1).max(32_768),
   sizeBytes: z.number().int().nonnegative(),

@@ -14,13 +14,13 @@ import {
   IdempotentRequestConflictError,
 } from '../bounded-idempotent-promise-cache.js';
 import type { DatabaseClock } from '../database/index.js';
+import { normalizeBlock } from '../draft/draft-model.js';
 import type { ProjectWorkspaceService } from '../project-workspace.js';
 import type { RecoveryService } from '../recovery.js';
 import {
   ImportExportServiceError,
   ORDER_STEP,
   PLAN_TTL_MS,
-  blockHash,
   sha256,
   stable,
   systemClock,
@@ -240,7 +240,7 @@ export class ImportCommitService {
             `INSERT INTO draft_blocks(
                id, draft_id, logical_block_id, order_key, block_type, text,
                attributes_json, source, locked, content_hash, revision
-             ) VALUES(?, ?, ?, ?, ?, ?, '{}', 'imported', 0, ?, 1)`,
+             ) VALUES(?, ?, ?, ?, ?, ?, ?, 'imported', 0, ?, 1)`,
           );
           const insertVersion = database.prepare(
             `INSERT INTO versions(
@@ -252,7 +252,7 @@ export class ImportCommitService {
             `INSERT INTO version_blocks(
                version_id, logical_block_id, order_key, block_type, text,
                attributes_json, source, locked, content_hash
-             ) VALUES(?, ?, ?, ?, ?, '{}', 'imported', 0, ?)`,
+             ) VALUES(?, ?, ?, ?, ?, ?, 'imported', 0, ?)`,
           );
           chapters.forEach((chapter, chapterIndex) => {
             const chapterId = this.#idFactory();
@@ -272,26 +272,27 @@ export class ImportCommitService {
             const versionBlocks: ImportedVersionBlock[] = chapter.blocks.map(
               (block, blockIndex) => {
                 const logicalBlockId = this.#idFactory();
-                const contentHash = blockHash(block);
+                const normalized = normalizeBlock({
+                  blockType: block.blockType,
+                  content: block.text,
+                });
                 const orderKey = BigInt(blockIndex + 1) * ORDER_STEP;
                 insertDraftBlock.run(
                   this.#idFactory(),
                   draftId,
                   logicalBlockId,
                   orderKey,
-                  block.blockType,
-                  block.text,
-                  contentHash,
+                  normalized.blockType,
+                  normalized.text,
+                  JSON.stringify(normalized.attributes),
+                  normalized.contentHash,
                 );
                 return {
                   logicalBlockId,
                   orderKey: String(orderKey),
-                  blockType: block.blockType,
-                  text: block.text,
-                  attributes: {},
+                  ...normalized,
                   source: 'imported',
                   locked: false,
-                  contentHash,
                 };
               },
             );
@@ -299,7 +300,7 @@ export class ImportCommitService {
               versionId,
               chapterId,
               draftId,
-              wordCount(chapter.blocks),
+              wordCount(versionBlocks),
               versionHash(versionBlocks),
               now,
             );
@@ -310,6 +311,7 @@ export class ImportCommitService {
                 BigInt(block.orderKey),
                 block.blockType,
                 block.text,
+                JSON.stringify(block.attributes),
                 block.contentHash,
               );
             }
@@ -320,7 +322,7 @@ export class ImportCommitService {
               block: {
                 blockType: block.blockType,
                 content: block.text,
-                attributes: {},
+                attributes: block.attributes,
               },
             }));
             database

@@ -792,3 +792,40 @@
     margin-top: 16px;
   }
 }
+
+.publication-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.85;
+}
+.publication-print {
+  display: none;
+}
+@media print {
+  body:has(> .publication-print) > :not(.publication-print) {
+    display: none !important;
+  }
+  html:has(.publication-print),
+  body:has(> .publication-print) {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white;
+  }
+  .publication-print {
+    display: block;
+    color: black;
+    background: white;
+    font: 12pt/1.8 serif;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .publication-print article + article {
+    break-before: page;
+  }
+  .publication-print h1 {
+    font-size: 17pt;
+    break-after: avoid;
+  }
+}

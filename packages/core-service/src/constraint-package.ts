@@ -1,4 +1,8 @@
-import { recallEarlierChapters } from './story-recall.js';
+import {
+  isCurrentSupplementalEvidence,
+  recallStoryMemory,
+  type HistoricalEvidence,
+} from './story-recall.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -26,6 +30,10 @@ import type { ProjectWorkspaceService } from './project-workspace.js';
 import { SearchIndexService } from './search-index.js';
 import { StateProposalService } from './state-proposal.js';
 import { sqliteResult } from './database/sqlite-result.js';
+import {
+  readChapterTimelineGuidance,
+  readForeshadowingGuidance,
+} from './narrative-planning/chapter-narrative-guidance.js';
 
 export type ConstraintPackageServiceErrorCode =
   | 'CONSTRAINT_PACKAGE_NOT_FOUND'
@@ -82,9 +90,12 @@ interface BaseContext {
   readonly canonFacts: readonly Record<string, unknown>[];
   readonly foreshadowings: readonly Record<string, unknown>[];
   readonly arcs: readonly Record<string, unknown>[];
+  readonly timeline: ReturnType<typeof readChapterTimelineGuidance>;
   readonly validationExceptions: readonly Record<string, unknown>[];
   readonly draftBlocks: readonly Record<string, unknown>[];
   readonly storyDigests: readonly Record<string, unknown>[];
+  readonly historicalEvidence: readonly HistoricalEvidence[];
+  readonly finalVersionIds: ReadonlyMap<string, string>;
   readonly activeStyleProfile: Record<string, unknown> | null;
 }
 
@@ -247,11 +258,18 @@ function loadBaseContext(
       .prepare(
         `SELECT DISTINCT entity.id, entity.entity_type AS entityType, entity.name,
               entity.aliases_json AS aliasesJson, entity.summary
-         FROM scene_beat_entities link
-         JOIN scene_beats beat ON beat.id = link.scene_beat_id
-         JOIN entities entity ON entity.id = link.entity_id AND entity.project_id = link.project_id
-        WHERE link.project_id = ? AND beat.chapter_id = ? AND beat.deleted_at IS NULL
-          AND entity.status = 'active'
+         FROM entities entity
+        WHERE entity.project_id = ? AND entity.status = 'active'
+          AND (
+            entity.entity_type = 'rule' OR EXISTS (
+              SELECT 1
+                FROM scene_beat_entities link
+                JOIN scene_beats beat ON beat.id = link.scene_beat_id
+                  AND beat.project_id = link.project_id
+               WHERE link.project_id = entity.project_id AND link.entity_id = entity.id
+                 AND beat.chapter_id = ? AND beat.deleted_at IS NULL
+            )
+          )
         ORDER BY entity.entity_type, lower(entity.name), entity.id`,
       )
       .all(projectId, chapterId),
@@ -275,18 +293,48 @@ function loadBaseContext(
   const foreshadowings = sqliteResult<Record<string, unknown>[]>(
     connection
       .prepare(
-        `SELECT DISTINCT item.id, item.title, item.description, item.status,
+        `WITH anchor AS (
+           SELECT chapter.order_key AS chapterOrder, volume.order_key AS volumeOrder
+             FROM chapters chapter JOIN volumes volume ON volume.id = chapter.volume_id
+            WHERE chapter.id = ? AND volume.project_id = ?
+         ), due AS (
+           SELECT item.id
+             FROM foreshadowings item
+             JOIN chapters target ON target.id =
+                COALESCE(item.reveal_from_chapter_id, item.reveal_by_chapter_id)
+             JOIN volumes volume ON volume.id = target.volume_id
+             CROSS JOIN anchor
+            WHERE item.project_id = ? AND item.status NOT IN ('revealed', 'cancelled')
+              AND target.deleted_at IS NULL AND volume.deleted_at IS NULL
+              AND (volume.order_key < anchor.volumeOrder OR
+                   (volume.order_key = anchor.volumeOrder AND
+                    target.order_key <= anchor.chapterOrder))
+            ORDER BY volume.order_key, target.order_key, item.id LIMIT 24
+         )
+         SELECT DISTINCT item.id, item.title, item.description, item.status,
               item.reveal_from_chapter_id AS revealFromChapterId,
               item.reveal_by_chapter_id AS revealByChapterId
          FROM foreshadowings item
          LEFT JOIN foreshadowing_chapters link
            ON link.foreshadowing_id = item.id AND link.project_id = item.project_id
         WHERE item.project_id = ? AND item.status <> 'cancelled'
-          AND (link.chapter_id = ? OR item.reveal_from_chapter_id = ? OR item.reveal_by_chapter_id = ?)
+          AND (link.chapter_id = ? OR item.reveal_from_chapter_id = ? OR
+               item.reveal_by_chapter_id = ? OR item.id IN (SELECT id FROM due))
         ORDER BY item.updated_at DESC, item.id`,
       )
-      .all(projectId, chapterId, chapterId, chapterId),
-  );
+      .all(chapterId, projectId, projectId, projectId, chapterId, chapterId, chapterId),
+  ).map((item) => ({
+    ...item,
+    guidance: readForeshadowingGuidance(
+      connection,
+      projectId,
+      chapterId,
+      text(item.id, 'foreshadowing.id'),
+      nullableText(item.revealFromChapterId, 'foreshadowing.revealFromChapterId'),
+      nullableText(item.revealByChapterId, 'foreshadowing.revealByChapterId'),
+    ),
+  }));
+  const timeline = readChapterTimelineGuidance(connection, projectId, chapterId);
   const arcs =
     entityIds.length === 0
       ? []
@@ -302,7 +350,19 @@ function loadBaseContext(
                       'status', milestone.status,
                       'sortIndex', milestone.sort_index,
                       'plannedChapterId', milestone.planned_chapter_id,
-                      'actualChapterId', milestone.actual_chapter_id
+                      'actualChapterId', milestone.actual_chapter_id,
+                      'dependencyMilestoneIds', json(COALESCE((
+                        SELECT json_group_array(dep.dependency_milestone_id)
+                          FROM arc_milestone_dependencies dep
+                         WHERE dep.project_id = arc.project_id
+                           AND dep.milestone_id = milestone.id
+                      ), '[]')),
+                      'dependencyTimelineEventIds', json(COALESCE((
+                        SELECT json_group_array(dep.timeline_event_id)
+                          FROM arc_milestone_timeline_dependencies dep
+                         WHERE dep.project_id = arc.project_id
+                           AND dep.milestone_id = milestone.id
+                      ), '[]'))
                     )) FILTER (WHERE milestone.id IS NOT NULL), '[]') AS milestonesJson
                FROM character_arcs arc
                LEFT JOIN arc_milestones milestone
@@ -347,14 +407,32 @@ function loadBaseContext(
   const eligibleChapterIds = chapters
     .slice(0, chapterIndex)
     .map((row) => text(row.id, 'chapter.id'));
-  const recalled = recallEarlierChapters(
+  const meaningfulTitle = /^第[\d一二三四五六七八九十百千万]+章$/u.test(chapter.title)
+    ? ''
+    : chapter.title;
+  const recallQuery =
+    query ||
+    beats.map((beat) => `${String(beat.title)} ${String(beat.goal)}`).join(' ') ||
+    meaningfulTitle;
+  const memory = recallStoryMemory(
     connection,
     projectId,
-    eligibleChapterIds.slice(0, -12),
-    query,
+    chapter.id,
+    eligibleChapterIds,
+    recallQuery.slice(0, 500),
   );
+  const recalled = memory.chapterIds;
   const recentChapterIds = [...eligibleChapterIds.slice(-12), ...recalled];
-  const priorFinals = new Set(chapters.slice(0, chapterIndex).map((row) => row.finalVersionId));
+  const priorFinalVersionIds = new Map(
+    chapters
+      .slice(0, chapterIndex)
+      .flatMap((row) =>
+        typeof row.finalVersionId === 'string'
+          ? [[String(row.id), row.finalVersionId] as const]
+          : [],
+      ),
+  );
+  const priorFinals = new Set(priorFinalVersionIds.values());
   const storyDigests = sqliteResult<Record<string, unknown>[]>(
     connection
       .prepare(
@@ -399,8 +477,16 @@ function loadBaseContext(
     canonFacts,
     foreshadowings,
     arcs,
+    timeline,
     validationExceptions,
     draftBlocks,
+    historicalEvidence: memory.evidence,
+    finalVersionIds: new Map([
+      ...priorFinalVersionIds,
+      ...(typeof rawChapter.finalVersionId === 'string'
+        ? [[chapter.id, rawChapter.finalVersionId] as const]
+        : []),
+    ]),
     storyDigests: storyDigests
       .map((digest): Record<string, unknown> => ({
         ...digest,
@@ -414,7 +500,9 @@ function loadBaseContext(
         return (
           Array.isArray(ids) &&
           ids.length > 0 &&
-          ids.every((id) => typeof id === 'string' && priorFinals.has(id))
+          ids.every((id) => typeof id === 'string' && priorFinals.has(id)) &&
+          (digest.scopeType !== 'chapter' ||
+            (ids.length === 1 && priorFinalVersionIds.get(String(digest.scopeId)) === ids[0]))
         );
       }),
     activeStyleProfile,
@@ -516,7 +604,16 @@ function addSnapshotSources(
   }
 }
 
-function supplementalSource(item: SearchResultItem, relevance: number): ConstraintSource {
+function supplementalSource(
+  item: SearchResultItem,
+  relevance: number,
+  finalVersionIds: ReadonlyMap<string, string>,
+): ConstraintSource {
+  const unconfirmed =
+    item.sourceType === 'draft' ||
+    (item.sourceType === 'version' &&
+      (item.chapterId === null || finalVersionIds.get(item.chapterId) !== item.targetId));
+  const label = item.title || `${item.sourceType}补充召回`;
   return makeSource({
     priority: 'P4',
     sourceType: 'supplemental_search',
@@ -524,10 +621,10 @@ function supplementalSource(item: SearchResultItem, relevance: number): Constrai
     sourceVersionId: item.sourceType === 'version' ? item.targetId : null,
     chapterId: item.chapterId,
     semanticKey: `supplemental:${item.sourceType}:${item.targetId}:${item.anchorId ?? 'root'}`,
-    label: item.title || `${item.sourceType}补充召回`,
+    label: unconfirmed ? `未定稿参考（非确认事实） ${label}` : label,
     content: item.excerpt,
     relevance,
-    temporalStatus: item.sourceType === 'version' ? 'historical' : 'current',
+    temporalStatus: item.sourceType === 'version' || unconfirmed ? 'historical' : 'current',
   });
 }
 
@@ -754,6 +851,22 @@ export class ConstraintPackageService {
         relevance: 0.97,
       });
     }
+    for (const event of context.timeline) {
+      add({
+        priority: 'P2',
+        sourceType: 'timeline_event',
+        sourceId: event.id,
+        chapterId: event.chapterId,
+        semanticKey: `timeline-event:${event.id}`,
+        label: event.title,
+        content: {
+          ...event,
+          authorPlanOnly: true,
+          interpretation: '计划时间线；依赖与后续影响用于检查，不证明正文中已发生。',
+        },
+        relevance: 0.97,
+      });
+    }
     for (const item of context.foreshadowings) {
       const id = text(item.id, 'foreshadowing.id');
       add({
@@ -766,6 +879,8 @@ export class ConstraintPackageService {
         content: {
           description: text(item.description, 'foreshadowing.description'),
           status: text(item.status, 'foreshadowing.status'),
+          authorPlanOnly: true,
+          guidance: item.guidance,
           revealFromChapterId: nullableText(
             item.revealFromChapterId,
             'foreshadowing.revealFromChapterId',
@@ -792,6 +907,7 @@ export class ConstraintPackageService {
           status: text(arc.status, 'arc.status'),
           authorIntent: text(arc.authorIntent, 'arc.authorIntent'),
           milestones: parseJson(arc.milestonesJson, 'arc.milestonesJson'),
+          interpretation: '按作者意图和前置经历发展人物；未来或缺少依据的节点不是已发生事实。',
         },
         relevance: 0.92,
       });
@@ -807,6 +923,21 @@ export class ConstraintPackageService {
         label: '作品频道',
         content: channel,
         relevance: 0.8,
+      });
+    }
+    for (const evidence of context.historicalEvidence) {
+      const anchor = `version:${evidence.versionId}:${evidence.blockId}`;
+      add({
+        priority: 'P3',
+        sourceType: 'supplemental_search',
+        sourceId: anchor,
+        sourceVersionId: evidence.versionId,
+        chapterId: evidence.chapterId,
+        semanticKey: `supplemental:${anchor}`,
+        label: `前文定稿原文 ${evidence.chapterTitle}`,
+        content: evidence.excerpt,
+        relevance: evidence.relevance,
+        temporalStatus: 'historical',
       });
     }
     for (const digest of context.storyDigests) {
@@ -901,9 +1032,15 @@ export class ConstraintPackageService {
       });
       const eligibleChapterIds = new Set(context.eligibleChapterIds);
       result.items
-        .filter((item) => item.chapterId === null || eligibleChapterIds.has(item.chapterId))
+        .filter(
+          (item) =>
+            (item.chapterId === null || eligibleChapterIds.has(item.chapterId)) &&
+            isCurrentSupplementalEvidence(item, context.finalVersionIds),
+        )
         .forEach((item, index) =>
-          sources.push(supplementalSource(item, Math.max(0.2, 0.7 - index * 0.02))),
+          sources.push(
+            supplementalSource(item, Math.max(0.2, 0.7 - index * 0.02), context.finalVersionIds),
+          ),
         );
     }
 

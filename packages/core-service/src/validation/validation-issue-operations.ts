@@ -90,7 +90,7 @@ export class ValidationIssueOperations {
           issue.chapterId,
           issue.logicalBlockId,
           issue.issueId,
-          input.title ?? issue.suggestion ?? issue.rationale.slice(0, 240),
+          input.title ?? (issue.suggestion ?? issue.rationale).slice(0, 240),
           now,
           now,
         );

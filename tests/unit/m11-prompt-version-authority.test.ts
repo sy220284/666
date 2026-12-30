@@ -10,6 +10,7 @@ import {
   stateExtractPromptV1,
   validatePrompt,
   validatePromptV1,
+  validatePromptV2,
 } from '../../packages/prompts/src/registry.js';
 import { withPromptIdentity } from '../../packages/prompts/src/types.js';
 
@@ -42,10 +43,11 @@ describe('M11 Prompt Version Authority', () => {
   });
 
   it('keeps pre-M11-03 validation and state extraction versions resolvable', () => {
-    expect(listPromptVersions(VALIDATE_PROMPT_ID)).toEqual([1, 2]);
+    expect(listPromptVersions(VALIDATE_PROMPT_ID)).toEqual([1, 2, 3]);
     expect(listPromptVersions(STATE_EXTRACT_PROMPT_ID)).toEqual([1, 2]);
     expect(getPromptDefinition(VALIDATE_PROMPT_ID, 1)).toBe(validatePromptV1);
-    expect(getPromptDefinition(VALIDATE_PROMPT_ID, 2)).toBe(validatePrompt);
+    expect(getPromptDefinition(VALIDATE_PROMPT_ID, 2)).toBe(validatePromptV2);
+    expect(getPromptDefinition(VALIDATE_PROMPT_ID, 3)).toBe(validatePrompt);
     expect(getPromptDefinition(STATE_EXTRACT_PROMPT_ID, 1)).toBe(stateExtractPromptV1);
     expect(getPromptDefinition(STATE_EXTRACT_PROMPT_ID, 2)).toBe(stateExtractPrompt);
     expect(validatePromptV1.build(validationInput).system).not.toBe(
@@ -54,7 +56,7 @@ describe('M11 Prompt Version Authority', () => {
     expect(stateExtractPromptV1.build(extractionInput).system).not.toBe(
       stateExtractPrompt.build(extractionInput).system,
     );
-    expect(validatePrompt.version).toBe(2);
+    expect(validatePrompt.version).toBe(3);
     expect(stateExtractPrompt.version).toBe(2);
   });
 
@@ -77,8 +79,8 @@ describe('M11 Prompt Version Authority', () => {
   });
 
   it('fails closed for unknown prompt versions and derives metadata without a second version field', () => {
-    expect(() => getPromptDefinition(VALIDATE_PROMPT_ID, 3)).toThrow(
-      `Unknown prompt version: ${VALIDATE_PROMPT_ID}@3`,
+    expect(() => getPromptDefinition(VALIDATE_PROMPT_ID, 4)).toThrow(
+      `Unknown prompt version: ${VALIDATE_PROMPT_ID}@4`,
     );
     expect(() => getPromptDefinition('unknown.prompt', 1)).toThrow('Unknown prompt');
 

@@ -95,6 +95,7 @@ export const ProjectOnboardingContentSchema = z
         targetWordMax: z.number().int().min(0).max(1_000_000).nullable(),
       })
       .nullable(),
+    sample: z.literal('fog-harbor').optional(),
     sceneGoals: z.array(z.string().trim().min(1).max(4_000)).max(20),
   })
   .superRefine((content, context) => {
@@ -122,7 +123,9 @@ export const ProjectCreateInputSchema = z
     if (
       input.initialStructure === 'blank' &&
       input.onboarding &&
-      (input.onboarding.firstChapter !== null || input.onboarding.sceneGoals.length > 0)
+      (input.onboarding.sample ||
+        input.onboarding.firstChapter !== null ||
+        input.onboarding.sceneGoals.length > 0)
     ) {
       context.addIssue({
         code: 'custom',

@@ -229,7 +229,11 @@ test('completes atomic onboarding and exports only the confirmed diagnostic allo
   try {
     const page = await application.firstWindow();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
-    await expect(page.locator('[data-onboarding-entry]')).toHaveCount(4);
+    await expect(page.locator('[data-onboarding-entry]')).toHaveCount(5);
+    await page.locator('[data-onboarding-entry="sample"]').click();
+    await expect(page.locator('[data-project-name]')).toHaveValue('雾港来信（练习）');
+    await expect(page.locator('[data-sample-guide]')).toContainText('第二章仍是草稿');
+    await page.getByRole('button', { name: '取消', exact: true }).click();
 
     await page.locator('[data-onboarding-entry="quick"]').click();
     await expect(page.locator('[data-create-project-dialog]')).toBeVisible();

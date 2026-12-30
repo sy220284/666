@@ -121,6 +121,64 @@ for (const file of authority.maintenancePushPaths) {
   }
 }
 
+const lockRefresh = authority.controlledLockRefresh;
+if (
+  lockRefresh?.workflow !== authority.maintenanceWorkflow ||
+  lockRefresh.mode !== 'lock-refresh' ||
+  lockRefresh.script !== 'scripts/controlled-lock-refresh.mjs' ||
+  lockRefresh.runner !== authority.maintenanceRunner ||
+  lockRefresh.sourceBranch !== 'work' ||
+  lockRefresh.baseBranch !== 'main' ||
+  lockRefresh.requiresAuditLevel !== 'high'
+)
+  fail('Controlled lock-refresh authority is incomplete');
+const lockSource = await readText(lockRefresh.script);
+if (maintenanceWorkflow.includes("github.ref == 'refs/heads/work'"))
+  fail('Manual lock refresh cannot execute a work workflow');
+for (const expected of [
+  "inputs.mode == 'lock-refresh'",
+  "github.ref == 'refs/heads/main'",
+  'types: [opened, synchronize, edited]',
+  'github.event.pull_request.draft == true',
+  'github.event.sender.id == github.event.repository.owner.id',
+  'github.event.pull_request.user.id == github.event.repository.owner.id',
+  '<!-- worldforge-lock-refresh: ',
+  'LOCK_BASE_SHA:',
+  'LOCK_SOURCE_SHA:',
+  'LOCK_MANIFEST_SHA256:',
+  'LOCK_PR_NUMBER:',
+  'pull-requests: read',
+  'run_install: false',
+  'node scripts/controlled-lock-refresh.mjs verify-bootstrap',
+  'sha256sum -c SHA256SUMS.txt',
+  'node scripts/controlled-lock-refresh.mjs refresh',
+]) {
+  if (!maintenanceWorkflow.includes(expected)) fail(`Lock refresh workflow missing: ${expected}`);
+}
+for (const expected of [
+  'GITHUB_WORKFLOW_SHA',
+  'validateOwnerPullEvent',
+  'parseLockRefreshMarker',
+  'validateMergeProof',
+  'GITHUB_ACTOR_ID',
+  'merge-base',
+  "'--lockfile-only'",
+  "'--no-frozen-lockfile'",
+  "'--ignore-scripts'",
+  "'--offline'",
+  "'--frozen-lockfile'",
+  "'--audit-level=high'",
+  "'--audit-level=low'",
+  'normalizeLockYaml',
+  'parsedYamlEquivalent',
+  'rawResolvedLockSha256',
+  'assertAuditResult',
+  'verifyRefs',
+]) {
+  if (!lockSource.includes(expected)) fail(`Lock refresh source missing: ${expected}`);
+}
+if (/\b(?:contents|statuses|pull-requests):\s*write/u.test(maintenanceWorkflow))
+  fail('Lock refresh must never receive repository write permissions');
 const expectedBootstrapName = authority.workspaceBootstrapArtifactName.replace(
   '{sourceSha}',
   '${{ env.SOURCE_SHA }}',

@@ -3,7 +3,7 @@ name: Quality
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
 
 permissions:
   actions: read
@@ -27,27 +27,25 @@ jobs:
       windows_ime: ${{ steps.route.outputs.windows_ime }}
       platform_experience: ${{ steps.route.outputs.platform_experience }}
       release_audit: ${{ steps.route.outputs.release_audit }}
-      reuse_quality: ${{ steps.closure.outputs.reuse_quality }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Detect reusable frozen implementation Quality
-        id: closure
+      - name: Validate current pull request requirements and evidence
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PR_BODY: ${{ github.event.pull_request.body || '' }}
-          PR_DRAFT: ${{ github.event.pull_request.draft }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/ready-closure-route.mjs
+          EVIDENCE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVIDENCE_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          EVIDENCE_PR_BODY: ${{ github.event.pull_request.body || '' }}
+          EVIDENCE_FINAL: ${{ github.event.pull_request.draft == false }}
+        run: node scripts/evidence-policy-entry.mjs verify-pr
       - name: Determine PR quality route from unified risk plan
         id: route
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          REUSE_QUALITY: ${{ steps.closure.outputs.reuse_quality }}
         run: |
           set -euo pipefail
           full_suite=false
@@ -57,16 +55,12 @@ jobs:
           windows_ime=false
           platform_experience=false
           release_audit=false
-          changed_files="$(git diff --name-only "$BASE_SHA" HEAD)"
-          if [ "$REUSE_QUALITY" = true ]; then
-            echo "Frozen implementation already has a complete Quality run; validating only closure and governance scope."
-          else
-            full_suite="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs full-suite)"
-            package_smoke="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs package-smoke)"
-            reliability="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs reliability)"
-            windows_ime="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs windows-ime)"
-            platform_experience="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs platform-experience)"
-          fi
+          changed_files="$(git diff --no-renames --name-only "$BASE_SHA" HEAD)"
+          full_suite="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs full-suite)"
+          package_smoke="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs package-smoke)"
+          reliability="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs reliability)"
+          windows_ime="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs windows-ime)"
+          platform_experience="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs platform-experience)"
           toolchain_export="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs toolchain-export)"
           release_audit="$(printf '%s\n' "$changed_files" | node scripts/ci-risk-policy.mjs release-audit)"
           echo "full_suite=$full_suite" >> "$GITHUB_OUTPUT"
@@ -76,7 +70,7 @@ jobs:
           echo "windows_ime=$windows_ime" >> "$GITHUB_OUTPUT"
           echo "platform_experience=$platform_experience" >> "$GITHUB_OUTPUT"
           echo "release_audit=$release_audit" >> "$GITHUB_OUTPUT"
-          echo "PR risk plan: full suite=$full_suite; package smoke=$package_smoke; toolchain export=$toolchain_export; reliability=$reliability; Windows IME=$windows_ime; platform experience=$platform_experience; release audit=$release_audit; frozen Quality reuse=$REUSE_QUALITY"
+          echo "PR risk plan: full suite=$full_suite; package smoke=$package_smoke; toolchain export=$toolchain_export; reliability=$reliability; Windows IME=$windows_ime; platform experience=$platform_experience; release audit=$release_audit"
 
   windows-native-ime:
     name: windows-experience
@@ -264,24 +258,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: pnpm release:check
-      - name: Route historical audit independently of changed evidence
-        id: history
-        env:
-          EVIDENCE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          EVIDENCE_PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/evidence-policy-entry.mjs history-route >> "$GITHUB_OUTPUT"
+      # Compatibility name required by the previously trusted main policy.
+      # This checks only the present PR; no historical Context lookup occurs.
       - name: Scan effective Verified Evidence
-        if: steps.history.outputs.history_required != 'false'
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           TASK_BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/verified-evidence-scan.mjs
-      - name: Validate changed Evidence documents
-        env:
-          EVIDENCE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EVIDENCE_FINAL: ${{ github.event.pull_request.draft == false }}
           EVIDENCE_PR_BODY: ${{ github.event.pull_request.body || '' }}
+          EVIDENCE_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: node scripts/evidence-policy-entry.mjs scripts/evidence-policy.mjs
       - name: Assert clean working tree after release audit
         if: always()

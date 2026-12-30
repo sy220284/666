@@ -1,5 +1,7 @@
 # WorldForge Codex闭环执行手册
 
+> 历史流程快照：其中任务卡、Runtime、marker及历史task-verification强制规则均已退役。当前执行以 [AGENTS.md](../../AGENTS.md) 与 [PROJECT_EXECUTION_ENTRY.md](../PROJECT_EXECUTION_ENTRY.md) 为准。四项质量门禁、受控合并、主线验证及分支同步不变。
+
 > 状态：Active  
 > 作用：规定产品任务与仓库治理从接收、实现、验证、合并、主线验证到集成分支同步的完整路径。
 

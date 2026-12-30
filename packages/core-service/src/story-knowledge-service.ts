@@ -5,6 +5,10 @@ import {
   type StoryKnowledgeProjectionInput,
 } from '@worldforge/contracts';
 
+import { CandidateService } from './candidate.js';
+import { GenerationSourceResolver } from './generation-source-resolver.js';
+import { HardenedConstraintPackageService } from './constraint-package-hardening.js';
+import { buildChapterContext } from './chapter-context.js';
 import type { ProjectWorkspaceService } from './project-workspace.js';
 import {
   projectChapterAssist,
@@ -34,6 +38,25 @@ export class StoryKnowledgeProjectionService {
     ) {
       return this.#base.project(input);
     }
+    const preview = input.view === 'chapter_assist' ? input.preview : undefined;
+    const intent = preview?.intent;
+    const context = () => {
+      if (intent?.runType !== 'chapter') return undefined;
+      const resolved = new GenerationSourceResolver(
+        this.workspace,
+        new CandidateService(this.workspace),
+      ).resolveChapter(input.projectId, input.chapterId, intent.source);
+      const constraints = buildChapterContext(
+        new HardenedConstraintPackageService(this.workspace),
+        input.projectId,
+        input.chapterId,
+        intent,
+        resolved,
+        preview?.capacity,
+      );
+      return { constraints, source: JSON.stringify(resolved.source, null, 2) };
+    };
+    const prepared = context();
     return this.workspace.readProject(input.projectId, (connection) => {
       const chapter = connection
         .prepare(
@@ -56,6 +79,17 @@ export class StoryKnowledgeProjectionService {
           : input.view === 'history'
             ? projectHistory(connection, input)
             : projectForeshadowingLane(connection, input);
+      if (prepared) {
+        const chapters = connection
+          .prepare(
+            `SELECT c.id, v.title || ' / ' || c.title AS label, c.final_version_id AS finalVersionId FROM chapters c JOIN volumes v ON c.volume_id=v.id WHERE v.project_id=? AND v.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY v.order_key,c.order_key,c.id`,
+          )
+          .all(input.projectId);
+        return StoryKnowledgeProjectionSchema.parse({
+          ...projection,
+          context: { ...prepared, chapters },
+        });
+      }
       return StoryKnowledgeProjectionSchema.parse(projection);
     });
   }

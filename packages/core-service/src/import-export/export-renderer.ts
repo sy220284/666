@@ -1,5 +1,6 @@
-import type { TextDocumentFormat } from '@worldforge/contracts';
+import type { ExportVersionsInput } from '@worldforge/contracts';
 
+import { renderEpub } from './epub.js';
 import { renderDocx } from '../docx-transfer.js';
 import type { ExportBlockRow } from './import-export-model.js';
 
@@ -36,9 +37,11 @@ export function renderMarkdown(
 }
 
 export function renderExportContent(
-  format: TextDocumentFormat,
+  format: ExportVersionsInput['format'],
   versions: readonly { readonly chapterTitle: string; readonly blocks: ExportBlockRow[] }[],
+  title = 'WorldForge',
 ): Buffer {
+  if (format === 'epub') return renderEpub(versions, title);
   return format === 'docx'
     ? renderDocx(versions)
     : Buffer.from(format === 'markdown' ? renderMarkdown(versions) : renderText(versions), 'utf8');

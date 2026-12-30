@@ -6,6 +6,21 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 
+const suggestionLabels: Record<RhythmDashboard['suggestions'][number]['kind'], string> = {
+  excitement_density: '转折参考密度',
+  ending_hook: '章末追读期待',
+  golden_three: '开篇阅读期待',
+  update_pace: '更新节奏',
+  unverified_outcome: '剧情结果核对',
+  repeated_outcome: '重复推进核对',
+};
+
+const hookLabels = {
+  candidate: '有待核对的悬念线索',
+  uncertain: '尚无充分证据',
+  no_text: '无正文',
+} as const;
+
 export function RhythmPanel({
   bridge,
   projectId,
@@ -129,7 +144,7 @@ export function RhythmPanel({
       </p>
       <p>
         统计从 {new Date(dashboard.profile.statisticsStartedAt).toLocaleString()} 开始；只计入
-        manual_edit，AI采用、导入、安全替换、结构、恢复和系统变更均排除。
+        人工编辑，AI采用、导入、安全替换、结构、恢复和系统变更均排除。
       </p>
       <form
         className="form-grid"
@@ -143,7 +158,7 @@ export function RhythmPanel({
           启用节奏建议
         </label>
         <label>
-          爽点密度下限/千字
+          转折结果文字命中下限/千字
           <input
             defaultValue={dashboard.profile.excitementMinPer1000}
             min="0"
@@ -153,7 +168,7 @@ export function RhythmPanel({
           />
         </label>
         <label>
-          爽点密度上限/千字
+          转折结果文字命中上限/千字
           <input
             defaultValue={dashboard.profile.excitementMaxPer1000}
             min="0"
@@ -205,6 +220,10 @@ export function RhythmPanel({
           保存配置
         </button>
       </form>
+      <p>
+        本地核对使用作者场景规划、关联正文和伏笔记录。文字命中并不证明情节已经兑现或读者产生爽感；
+        表达不同、未建立场景关联的正文需要作者或智能语义检查进一步核对。不足千字不触发密度建议。
+      </p>
       <div className="ledger-list">
         {dashboard.chapters.map((chapter) => (
           <article className="ledger-record" key={chapter.chapterId}>
@@ -212,10 +231,27 @@ export function RhythmPanel({
               第 {chapter.ordinal} 章 · {chapter.title}
             </h3>
             <p>
-              {chapter.characterCount} 字 · 爽点/转折 {chapter.excitementPer1000.toFixed(2)}/千字 ·
-              章末钩子 {chapter.endingHookDetected ? '已识别' : '未识别'}
+              {chapter.characterCount} 字 · 转折结果文字命中 {chapter.excitementPer1000.toFixed(2)}
+              /千字 · 章末钩子 {hookLabels[chapter.readerEvidence.hook.status]}
               {chapter.inGoldenThree ? ' · 黄金三章' : ''}
             </p>
+            <p>
+              规划场景 {chapter.readerEvidence.plannedBeatCount} · 目标场景{' '}
+              {chapter.readerEvidence.goalBeatCount} · 冲突场景{' '}
+              {chapter.readerEvidence.tensionBeatCount} · 独立预期结果{' '}
+              {chapter.readerEvidence.plannedOutcomeCount} · 关联结果{' '}
+              {chapter.readerEvidence.linkedOutcomeCount} · 文字命中{' '}
+              {chapter.readerEvidence.matchedOutcomeCount} · 重复结果{' '}
+              {chapter.readerEvidence.repeatedOutcomeCount} · 登记揭示{' '}
+              {chapter.readerEvidence.recordedRevealCount}
+            </p>
+            <p>{chapter.readerEvidence.hook.reason}</p>
+            {chapter.readerEvidence.hook.excerpt ? (
+              <p>章末原文：「{chapter.readerEvidence.hook.excerpt}」</p>
+            ) : null}
+            {chapter.readerEvidence.outcomeEvidence.map((evidence) => (
+              <p key={evidence}>{evidence}</p>
+            ))}
           </article>
         ))}
         {dashboard.suggestions.map((suggestion) => (
@@ -224,7 +260,7 @@ export function RhythmPanel({
             data-rhythm-priority={suggestion.priority}
             key={suggestion.suggestionId}
           >
-            <h3>{suggestion.kind} · P3建议</h3>
+            <h3>{suggestionLabels[suggestion.kind]} · P3建议</h3>
             <p>{suggestion.message}</p>
             <p>{suggestion.evidence.join(' · ')}</p>
           </article>

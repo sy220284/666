@@ -1,6 +1,7 @@
 import type { GenerationRun } from '@worldforge/contracts';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
+import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import {
   rendererCommandCoordinatorFor,
   type RendererCommandScope,
@@ -44,7 +45,15 @@ export function useGenerationRunActions({
     if (!activeRun) return;
     await runGenerationAction(async (scope) => {
       const outcome = await bridge.generation.cancel({ projectId, runId: activeRun.runId });
-      if (!scope.isCurrent() || outcome.state !== 'success') return;
+      if (!scope.isCurrent()) return;
+      if (outcome.state !== 'success') {
+        setStatus(
+          outcome.state === 'failure'
+            ? `取消请求未完成 · ${authorErrorSummary(outcome.error)}`
+            : '取消请求已中断，请核实任务状态后重试。',
+        );
+        return;
+      }
       setActiveRun(outcome.data);
       setStatus(
         outcome.data.partialStatus === 'available'

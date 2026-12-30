@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { type DatabaseSync } from 'node:sqlite';
 
 import {
+  CandidateRewriteAnchorSchema,
   type CandidateBlockInput,
   type CandidateDocument,
   type CandidateType,
@@ -25,6 +26,11 @@ import {
   type SkeletonCandidateOutput,
 } from '@worldforge/contracts';
 
+import { readCandidateSummary } from '../candidate.js';
+import {
+  assertCandidateReviewSource,
+  CANDIDATE_REVIEW_PROMPT_ID,
+} from '../candidate-semantic-context.js';
 import { type DatabaseClock } from '../database/index.js';
 import { type ProjectWorkspaceService } from '../project-workspace.js';
 import { sqliteResult } from '../database/sqlite-result.js';
@@ -267,6 +273,8 @@ export function resultRefs(database: DatabaseSync, runId: string): GenerationRes
       refs.push({ resultType: 'idea_card', resultId: row.resultId });
     } else if (row.resultType === 'journal_entry') {
       refs.push({ resultType: 'journal_entry', resultId: row.resultId });
+    } else if (row.resultType === 'candidate_semantic_review') {
+      refs.push({ resultType: 'candidate_semantic_review', resultId: row.resultId });
     }
   }
   return refs;
@@ -327,7 +335,12 @@ export function assertActive(run: GenerationRun): void {
   }
 }
 
-export function auditSources(constraints: ConstraintPackage) {
+function requiredReviewScene(content: string): boolean {
+  const parsed: unknown = JSON.parse(content);
+  return !!parsed && typeof parsed === 'object' && 'required' in parsed && parsed.required === true;
+}
+
+export function auditSources(constraints: ConstraintPackage, groundedReview = false) {
   return (['P0', 'P1', 'P2', 'P3', 'P4'] as const).flatMap((priority) =>
     constraints.sections[priority].map((source) => ({
       id: source.id,
@@ -341,6 +354,9 @@ export function auditSources(constraints: ConstraintPackage) {
       temporalStatus: source.temporalStatus,
       contentHash: source.contentHash,
       estimatedTokens: source.estimatedTokens,
+      ...(groundedReview && source.sourceType === 'scene_beat'
+        ? { requiredReviewScene: requiredReviewScene(source.content) }
+        : {}),
     })),
   );
 }
@@ -426,6 +442,172 @@ function assertGenerationScope(database: DatabaseSync, input: GenerationRunCreat
   }
 }
 
+// Validate the selected revision inside the same write transaction that records
+// its provenance. An edit or discard queued after source resolution must not
+// create a run that silently sends a superseded plan to the Provider.
+function assertSkeletonSource(database: DatabaseSync, input: GenerationRunCreateInput): void {
+  for (const source of input.inputSources ?? []) {
+    if (source.sourceType !== 'skeleton_candidate') continue;
+    if (input.runType !== 'chapter' || input.chapterId === null) {
+      throw new GenerationRunServiceError(
+        'GENERATION_BASE_CONFLICT',
+        'A Skeleton input source requires chapter generation.',
+      );
+    }
+    const candidate = readCandidateSummary(database, {
+      projectId: input.projectId,
+      chapterId: input.chapterId,
+      candidateId: source.sourceId,
+    });
+    if (
+      candidate.candidateType !== 'skeleton' ||
+      candidate.status === 'discarded' ||
+      candidate.contentHash !== source.contentHash ||
+      candidate.skeletonRevisionId !== source.metadata?.skeletonRevisionId ||
+      (candidate.sourceState === 'stale' && source.metadata?.acknowledgedStaleSource !== true)
+    ) {
+      throw new GenerationRunServiceError(
+        'GENERATION_BASE_CONFLICT',
+        'The selected Skeleton revision changed before generation started.',
+      );
+    }
+  }
+}
+
+function assertCandidateRepairSource(
+  database: DatabaseSync,
+  input: GenerationRunCreateInput,
+): void {
+  for (const source of input.inputSources ?? []) {
+    if (source.sourceType !== 'candidate' || source.metadata?.repairRange === undefined) continue;
+    const anchor = CandidateRewriteAnchorSchema.parse(source.metadata.repairRange);
+    if (
+      input.runType !== 'rewrite' ||
+      input.chapterId === null ||
+      anchor.candidateId !== source.sourceId
+    ) {
+      throw new GenerationRunServiceError(
+        'GENERATION_BASE_CONFLICT',
+        'A Candidate repair source requires the matching rewrite run.',
+      );
+    }
+    const candidate = readCandidateSummary(database, {
+      projectId: input.projectId,
+      chapterId: input.chapterId,
+      candidateId: source.sourceId,
+    });
+    if (
+      candidate.candidateType === 'skeleton' ||
+      candidate.status !== 'pending' ||
+      candidate.completeness !== 'complete' ||
+      candidate.contentHash !== anchor.expectedCandidateHash ||
+      candidate.contentHash !== source.contentHash ||
+      candidate.baseDraftId !== input.baseDraftId ||
+      candidate.baseDraftRevision !== input.baseDraftRevision
+    ) {
+      throw new GenerationRunServiceError(
+        'GENERATION_BASE_CONFLICT',
+        'The Candidate repair source changed before the run started.',
+      );
+    }
+  }
+}
+
+function resolveContinuationPrefix(
+  database: DatabaseSync,
+  input: GenerationRunCreateInput,
+): string | undefined {
+  const sources = (input.inputSources ?? []).filter(
+    (source) => source.sourceType === 'generation_run',
+  );
+  if (sources.length === 0) return undefined;
+  const source = sources[0]!;
+  if (sources.length !== 1 || input.runType !== 'chapter' || input.chapterId === null) {
+    throw new GenerationRunServiceError(
+      'GENERATION_BASE_CONFLICT',
+      'Continuation requires one original chapter GenerationRun.',
+    );
+  }
+  const identity = { projectId: input.projectId, runId: source.sourceId };
+  const originalRun = readRun(database, identity);
+  const original = readContinuationContext(database, identity);
+  if (
+    originalRun.chapterId !== input.chapterId ||
+    source.contentHash !== original.originalConstraintHash ||
+    source.metadata?.originalPromptId !== original.originalPromptId ||
+    source.metadata?.originalPromptVersion !== original.originalPromptVersion ||
+    source.metadata?.receivedCharacters !== original.receivedText.length ||
+    source.metadata?.receivedTextHash !== sha256(original.receivedText)
+  ) {
+    throw new GenerationRunServiceError(
+      'GENERATION_BASE_CONFLICT',
+      'The original partial chapter changed before continuation started.',
+    );
+  }
+  return original.receivedText;
+}
+
+function writePartialBuffer(
+  database: DatabaseSync,
+  runId: string,
+  text: string,
+  now: string,
+): void {
+  database
+    .prepare(
+      `INSERT INTO generation_partial_buffers(
+           run_id, text, content_hash, received_characters, created_at, updated_at
+         ) VALUES(?, ?, ?, ?, ?, ?)
+         ON CONFLICT(run_id) DO UPDATE SET
+           text = excluded.text,
+           content_hash = excluded.content_hash,
+           received_characters = excluded.received_characters,
+           updated_at = excluded.updated_at`,
+    )
+    .run(runId, text, sha256(text), text.length, now, now);
+}
+
+// Continuation buffers are seeded with the original complete prefix at run
+// creation. A checkpoint, failure or cancellation replaces only this run's
+// delta; it never replaces the already persisted prefix.
+export function preservePartialBuffer(
+  database: DatabaseSync,
+  runId: string,
+  delta: string | undefined,
+  now: string,
+): boolean {
+  const prior = database
+    .prepare('SELECT text FROM generation_partial_buffers WHERE run_id = ?')
+    .get(runId) as PartialBufferRow | undefined;
+  if (!delta) return prior !== undefined;
+  const continuation = database
+    .prepare(
+      "SELECT metadata_json AS metadataJson FROM generation_input_sources WHERE run_id = ? AND source_type = 'generation_run'",
+    )
+    .get(runId) as { readonly metadataJson: string } | undefined;
+  const metadata: unknown = continuation ? JSON.parse(continuation.metadataJson) : null;
+  let text = delta;
+  if (metadata && typeof metadata === 'object' && 'receivedTextHash' in metadata) {
+    const count = 'receivedCharacters' in metadata ? metadata.receivedCharacters : undefined;
+    if (!prior || typeof count !== 'number' || !Number.isInteger(count) || count <= 0) {
+      throw new GenerationRunServiceError(
+        'GENERATION_PARTIAL_UNAVAILABLE',
+        'The original continuation prefix is missing.',
+      );
+    }
+    const prefix = prior.text.slice(0, count);
+    if (prefix.length !== count || sha256(prefix) !== metadata.receivedTextHash) {
+      throw new GenerationRunServiceError(
+        'GENERATION_PARTIAL_UNAVAILABLE',
+        'The saved continuation prefix failed its content check.',
+      );
+    }
+    text = [prefix, delta].join('\n\n');
+  }
+  writePartialBuffer(database, runId, text, now);
+  return true;
+}
+
 export function create(
   context: GenerationRunServiceContext,
   requestId: string,
@@ -462,6 +644,36 @@ export function create(
     if (existing) return mapRun(database, existing);
 
     assertGenerationScope(database, input);
+    if (input.promptId === CANDIDATE_REVIEW_PROMPT_ID) {
+      const sources = (input.inputSources ?? []).filter(
+        (source) => source.sourceType === 'candidate',
+      );
+      const source = sources.length === 1 ? sources[0] : undefined;
+      if (
+        input.runType !== 'validate' ||
+        input.scopeType !== 'chapter' ||
+        !input.chapterId ||
+        !source?.contentHash ||
+        typeof source.metadata?.authorityHash !== 'string' ||
+        input.constraintPackage === null
+      ) {
+        throw new GenerationRunServiceError(
+          'GENERATION_BASE_CONFLICT',
+          'Candidate review requires an exact pending candidate and current authority.',
+        );
+      }
+      assertCandidateReviewSource(database, {
+        projectId: input.projectId,
+        chapterId: input.chapterId,
+        candidateId: source.sourceId,
+        candidateHash: source.contentHash,
+        authorityHash: source.metadata.authorityHash,
+      });
+    }
+
+    assertSkeletonSource(database, input);
+    assertCandidateRepairSource(database, input);
+    const continuationPrefix = resolveContinuationPrefix(database, input);
     if ((input.baseDraftId === null) !== (input.baseDraftRevision === null)) {
       throw new GenerationRunServiceError(
         'GENERATION_BASE_CONFLICT',
@@ -539,7 +751,13 @@ export function create(
           constraints.contentHash,
           constraints.snapshotSource,
           JSON.stringify(constraints.sourceVersionIds),
-          JSON.stringify(auditSources(constraints)),
+          JSON.stringify(
+            auditSources(
+              constraints,
+              (input.promptId === 'worldforge.validate' && input.promptVersion >= 3) ||
+                input.promptId === CANDIDATE_REVIEW_PROMPT_ID,
+            ),
+          ),
           constraints.estimatedTokens,
           JSON.stringify(constraints.trimLog),
           createdAt,
@@ -574,6 +792,9 @@ export function create(
         JSON.stringify(source.metadata ?? {}),
         createdAt,
       );
+    }
+    if (continuationPrefix !== undefined) {
+      writePartialBuffer(database, runId, continuationPrefix, createdAt);
     }
     return readRun(database, { projectId: input.projectId, runId });
   });
@@ -619,62 +840,79 @@ export function list(
   });
 }
 
+function readContinuationContext(
+  database: DatabaseSync,
+  input: GenerationRunIdentity,
+): GenerationContinuationContext {
+  const run = readRun(database, input);
+  if (
+    run.runType !== 'chapter' ||
+    (run.status !== 'failed' && run.status !== 'cancelled') ||
+    (run.partialStatus !== 'available' && run.partialStatus !== 'saved')
+  ) {
+    throw new GenerationRunServiceError(
+      'GENERATION_PARTIAL_UNAVAILABLE',
+      'The GenerationRun has no partial output that can be continued.',
+    );
+  }
+  let receivedText: string;
+  if (run.partialStatus === 'available') {
+    const buffer = database
+      .prepare(
+        'SELECT text, content_hash AS contentHash FROM generation_partial_buffers WHERE run_id = ?',
+      )
+      .get(run.runId) as { readonly text: string; readonly contentHash: string } | undefined;
+    if (!buffer || sha256(buffer.text) !== buffer.contentHash) {
+      throw new GenerationRunServiceError(
+        'GENERATION_PARTIAL_UNAVAILABLE',
+        'The saved partial text is missing or failed its content check.',
+      );
+    }
+    receivedText = buffer.text;
+  } else {
+    receivedText = sqliteResult<Array<{ readonly text: string }>>(
+      database
+        .prepare(
+          `SELECT block.text
+             FROM candidates candidate
+             JOIN candidate_blocks block ON block.candidate_id = candidate.id
+            WHERE candidate.generation_run_id = ?
+              AND candidate.completeness = 'partial' AND candidate.status <> 'discarded'
+            ORDER BY candidate.created_at DESC, block.order_key, block.id`,
+        )
+        .all(run.runId),
+    )
+      .map((row) => row.text)
+      .join('\n\n');
+  }
+  const constraint = database
+    .prepare(
+      `SELECT constraint_hash AS constraintHash
+           FROM generation_constraint_packages WHERE run_id = ?`,
+    )
+    .get(run.runId) as { readonly constraintHash: string } | undefined;
+  if (!receivedText.trim() || !constraint) {
+    throw new GenerationRunServiceError(
+      'GENERATION_PARTIAL_UNAVAILABLE',
+      'The persisted partial continuation boundary is missing.',
+    );
+  }
+  return {
+    originalRunId: run.runId,
+    receivedText,
+    originalPromptId: run.promptId,
+    originalPromptVersion: run.promptVersion,
+    originalConstraintHash: constraint.constraintHash,
+  };
+}
+
 export function getContinuationContext(
   context: GenerationRunServiceContext,
   input: GenerationRunIdentity,
 ): GenerationContinuationContext {
-  return context.workspace.readProject(input.projectId, (database) => {
-    const run = readRun(database, input);
-    if (
-      (run.status !== 'failed' && run.status !== 'cancelled') ||
-      (run.partialStatus !== 'available' && run.partialStatus !== 'saved')
-    ) {
-      throw new GenerationRunServiceError(
-        'GENERATION_PARTIAL_UNAVAILABLE',
-        'The GenerationRun has no partial output that can be continued.',
-      );
-    }
-    const receivedText =
-      run.partialStatus === 'available'
-        ? ((
-            database
-              .prepare(`SELECT text FROM generation_partial_buffers WHERE run_id = ?`)
-              .get(run.runId) as PartialBufferRow | undefined
-          )?.text ?? '')
-        : sqliteResult<Array<{ readonly text: string }>>(
-            database
-              .prepare(
-                `SELECT block.text
-               FROM candidates candidate
-               JOIN candidate_blocks block ON block.candidate_id = candidate.id
-              WHERE candidate.generation_run_id = ?
-                AND candidate.completeness = 'partial'
-              ORDER BY candidate.created_at DESC, block.order_key, block.id`,
-              )
-              .all(run.runId),
-          )
-            .map((row) => row.text)
-            .join('\n\n');
-    const constraint = database
-      .prepare(
-        `SELECT constraint_hash AS constraintHash
-             FROM generation_constraint_packages WHERE run_id = ?`,
-      )
-      .get(run.runId) as { readonly constraintHash: string } | undefined;
-    if (!receivedText.trim() || !constraint) {
-      throw new GenerationRunServiceError(
-        'GENERATION_PARTIAL_UNAVAILABLE',
-        'The persisted partial continuation boundary is missing.',
-      );
-    }
-    return {
-      originalRunId: run.runId,
-      receivedText,
-      originalPromptId: run.promptId,
-      originalPromptVersion: run.promptVersion,
-      originalConstraintHash: constraint.constraintHash,
-    };
-  });
+  return context.workspace.readProject(input.projectId, (database) =>
+    readContinuationContext(database, input),
+  );
 }
 
 export function markRunning(
@@ -752,22 +990,9 @@ export function cancel(
     const run = readRun(database, input);
     assertActive(run);
     const now = context.clock.now().toISOString();
-    let partialStatus = run.partialStatus;
-    if (partialText) {
-      database
-        .prepare(
-          `INSERT INTO generation_partial_buffers(
-               run_id, text, content_hash, received_characters, created_at, updated_at
-             ) VALUES(?, ?, ?, ?, ?, ?)
-             ON CONFLICT(run_id) DO UPDATE SET
-               text = excluded.text,
-               content_hash = excluded.content_hash,
-               received_characters = excluded.received_characters,
-               updated_at = excluded.updated_at`,
-        )
-        .run(input.runId, partialText, sha256(partialText), partialText.length, now, now);
-      partialStatus = 'available';
-    }
+    const partialStatus = preservePartialBuffer(database, run.runId, partialText, now)
+      ? 'available'
+      : run.partialStatus;
     database
       .prepare(
         `UPDATE generation_runs
@@ -793,29 +1018,9 @@ export function fail(
     const run = readRun(database, input);
     assertActive(run);
     const now = context.clock.now().toISOString();
-    let partialStatus = run.partialStatus;
-    if (input.partialText) {
-      database
-        .prepare(
-          `INSERT INTO generation_partial_buffers(
-               run_id, text, content_hash, received_characters, created_at, updated_at
-             ) VALUES(?, ?, ?, ?, ?, ?)
-             ON CONFLICT(run_id) DO UPDATE SET
-               text = excluded.text,
-               content_hash = excluded.content_hash,
-               received_characters = excluded.received_characters,
-               updated_at = excluded.updated_at`,
-        )
-        .run(
-          input.runId,
-          input.partialText,
-          sha256(input.partialText),
-          input.partialText.length,
-          now,
-          now,
-        );
-      partialStatus = 'available';
-    }
+    const partialStatus = preservePartialBuffer(database, run.runId, input.partialText, now)
+      ? 'available'
+      : run.partialStatus;
     database
       .prepare(
         `UPDATE generation_runs

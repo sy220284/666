@@ -120,8 +120,97 @@ export const CandidateSummarySchema = z.discriminatedUnion('candidateType', [
   SkeletonCandidateSummarySchema,
 ]);
 
+const CandidateReviewEvidenceIdSchema = z.string().trim().min(1).max(1_000);
+const CandidateReviewIssueBase = {
+  type: z.string().trim().min(1).max(120),
+  severity: z.enum(['high', 'medium', 'low', 'info']),
+  candidateBlockId: DraftEntityIdSchema.optional(),
+  quote: z.string().min(1).max(2_000).optional(),
+  rationale: z.string().trim().min(1).max(8_000),
+  suggestion: z.string().trim().min(1).max(8_000),
+  confidence: z.number().finite().min(0).max(1),
+  evidenceIds: z.array(CandidateReviewEvidenceIdSchema).max(100),
+};
+export const CandidateReviewOutputSchema = z.strictObject({
+  issues: z.array(z.strictObject(CandidateReviewIssueBase)).max(100),
+});
+export const CandidateReviewOutputJsonSchema = z.toJSONSchema(CandidateReviewOutputSchema);
+export const CandidateReviewPromptInputSchema = z.strictObject({
+  candidateId: DraftEntityIdSchema,
+  candidateHash: DraftContentHashValueSchema,
+  constraintHash: DraftContentHashValueSchema,
+  constraintContext: z.string().min(1).max(2_000_000),
+  blocks: z
+    .array(
+      z.strictObject({
+        candidateBlockId: DraftEntityIdSchema,
+        content: z.string().max(200_000),
+      }),
+    )
+    .min(1)
+    .max(50_000),
+  selectedPlans: z
+    .array(
+      z.strictObject({
+        evidenceId: CandidateReviewEvidenceIdSchema,
+        label: z.string().min(1).max(240),
+        content: z.string().min(1).max(2_000_000),
+      }),
+    )
+    .max(256),
+});
+export const CandidateSemanticReviewSchema = z.strictObject({
+  runId: DraftEntityIdSchema,
+  candidateId: DraftEntityIdSchema,
+  candidateHash: DraftContentHashValueSchema,
+  reviewedAt: z.iso.datetime(),
+  freshness: z.enum(['current', 'stale']),
+  issues: z
+    .array(
+      z.strictObject({
+        ...CandidateReviewIssueBase,
+        rangeHint: z
+          .strictObject({ start: z.number().int().nonnegative(), end: z.number().int().positive() })
+          .nullable(),
+        currentEvidenceIds: z.array(CandidateReviewEvidenceIdSchema).max(100),
+        conflictEvidenceIds: z.array(CandidateReviewEvidenceIdSchema).max(100),
+      }),
+    )
+    .max(100),
+  evidence: z
+    .array(
+      z.strictObject({
+        evidenceId: CandidateReviewEvidenceIdSchema,
+        label: z.string().min(1).max(500),
+        excerpt: z.string().max(2_000),
+      }),
+    )
+    .max(1_000),
+});
+export type CandidateReviewOutput = z.infer<typeof CandidateReviewOutputSchema>;
+export type CandidateReviewPromptInput = z.infer<typeof CandidateReviewPromptInputSchema>;
+export type CandidateSemanticReview = z.infer<typeof CandidateSemanticReviewSchema>;
+
 export const ProseCandidateDocumentSchema = ProseCandidateSummarySchema.extend({
   blocks: z.array(CandidateBlockSchema).min(1).max(50_000),
+  semanticReview: CandidateSemanticReviewSchema.optional(),
+  structureReview: z
+    .strictObject({
+      planSource: z.enum(['selected_skeleton', 'selected_scenes', 'unavailable']),
+      outputMode: z.enum(['structured', 'text']),
+      beats: z
+        .array(
+          z.strictObject({
+            beatId: z.string().min(1).max(128),
+            label: z.string().min(1).max(240),
+            state: z.enum(['linked', 'missing_link', 'unknown']),
+          }),
+        )
+        .max(256),
+      emptyProseBlockCount: z.number().int().nonnegative(),
+      unrecognizedLinkCount: z.number().int().nonnegative(),
+    })
+    .optional(),
 }).strict();
 
 export const SkeletonCandidateDocumentSchema = SkeletonCandidateSummarySchema.extend({

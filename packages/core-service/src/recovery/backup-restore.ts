@@ -116,7 +116,14 @@ export function remapProjectIdentity(
     database.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
     prepareProjectClone(database, timestamp);
     const tables = projectCloneTables(database);
-    for (const table of tables) {
+    // Ownership triggers remain active during identity remapping. Move scope
+    // targets before the records whose update triggers inspect their owner.
+    const scopeTargets = ['volumes', 'entities', 'scene_beats', 'validation_issues'];
+    const remapOrder = [
+      ...scopeTargets.filter((table) => tables.includes(table)),
+      ...tables.filter((table) => !scopeTargets.includes(table)),
+    ];
+    for (const table of remapOrder) {
       const action = projectCloneAction(table);
       if (action === 'preserve' || action === 'identity' || action === 'regenerate') continue;
       const references = database

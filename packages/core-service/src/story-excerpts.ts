@@ -68,3 +68,52 @@ export function memoryTerms(query: string): string[] {
   }
   return [...terms];
 }
+
+/** Return an actual contiguous span of the finalized paragraph, centered on the densest clue. */
+export function relevantStoryExcerpt(
+  text: string,
+  terms: readonly { readonly term: string; readonly weight: number }[],
+  limit = 640,
+): string {
+  if (limit <= 0) return '';
+  if (text.length <= limit) return text.trim();
+  const lower = text.toLowerCase();
+  // Score distinct terms rather than frequency: a repetitive name must not crowd out a rare
+  // object clue. Examine bounded occurrences and the final occurrence of each term.
+  const anchors = new Set<number>();
+  for (const { term } of terms) {
+    if (!term) continue;
+    let hit = lower.indexOf(term);
+    for (let occurrence = 0; hit >= 0 && occurrence < 8; occurrence += 1) {
+      anchors.add(hit);
+      hit = lower.indexOf(term, hit + term.length);
+    }
+    const last = lower.lastIndexOf(term);
+    if (last >= 0) anchors.add(last);
+  }
+  if (!anchors.size) {
+    for (const signal of signals) {
+      const hit = text.search(signal);
+      if (hit >= 0) anchors.add(hit);
+    }
+  }
+  let bestStart = 0;
+  let bestScore = -1;
+  for (const hit of anchors) {
+    const start = Math.max(0, Math.min(hit - Math.floor(limit / 3), text.length - limit));
+    const window = lower.slice(start, start + limit);
+    const score = terms.reduce(
+      (sum, item) => sum + (window.includes(item.term) ? item.weight : 0),
+      0,
+    );
+    if (score > bestScore) {
+      bestScore = score;
+      bestStart = start;
+    }
+  }
+  // Avoid leaving half of a UTF-16 surrogate at an excerpt boundary.
+  if (/[\uDC00-\uDFFF]/u.test(text.charAt(bestStart))) bestStart += 1;
+  let end = Math.min(bestStart + limit, text.length);
+  if (/[\uD800-\uDBFF]/u.test(text.charAt(end - 1))) end -= 1;
+  return text.slice(bestStart, end).trim();
+}

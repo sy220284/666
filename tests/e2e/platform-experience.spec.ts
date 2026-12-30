@@ -121,9 +121,10 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
   const application = await launch(userDataPath, createParent);
   const assertions: string[] = [];
   let closed = false;
+  let page: Page | undefined;
 
   try {
-    const page = await application.firstWindow();
+    page = await application.firstWindow();
     await setViewport(application, viewport);
     await page.waitForFunction(
       (targetViewport) =>
@@ -181,6 +182,29 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
     closed = true;
     assertions.push('graceful-close');
     return { viewport, assertions, screenshot, passed: true };
+  } catch (error) {
+    if (page) {
+      const directory = path.join(evidenceDirectory(), 'failures', platformId());
+      await mkdir(directory, { recursive: true });
+      await Promise.allSettled([
+        page.screenshot({
+          path: path.join(directory, viewport.id + '.png'),
+          animations: 'disabled',
+          timeout: 5_000,
+        }),
+        page
+          .locator('body')
+          .innerText({ timeout: 5_000 })
+          .then((body) =>
+            writeFile(
+              path.join(directory, viewport.id + '.json'),
+              JSON.stringify({ viewport, assertions, body }, null, 2) + '\n',
+              'utf8',
+            ),
+          ),
+      ]);
+    }
+    throw error;
   } finally {
     if (!closed) await closeGracefully(application);
   }

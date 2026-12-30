@@ -66,6 +66,23 @@ export const WritingDayMetricSchema = z.strictObject({
   manualNetCharacters: z.number().int(),
   effectiveSeconds: z.number().int().nonnegative(),
 });
+export const ReaderRhythmEvidenceSchema = z.strictObject({
+  plannedBeatCount: z.number().int().nonnegative(),
+  goalBeatCount: z.number().int().nonnegative(),
+  tensionBeatCount: z.number().int().nonnegative(),
+  plannedOutcomeCount: z.number().int().nonnegative(),
+  linkedOutcomeCount: z.number().int().nonnegative(),
+  matchedOutcomeCount: z.number().int().nonnegative(),
+  repeatedOutcomeCount: z.number().int().nonnegative(),
+  recordedRevealCount: z.number().int().nonnegative(),
+  outcomeEvidence: z.array(z.string().min(1).max(500)).max(3),
+  hook: z.strictObject({
+    status: z.enum(['candidate', 'uncertain', 'no_text']),
+    reason: z.string().min(1).max(500),
+    excerpt: z.string().max(240),
+  }),
+});
+
 export const RhythmChapterMetricSchema = z.strictObject({
   chapterId: z.uuid(),
   title: z.string().min(1).max(240),
@@ -75,11 +92,19 @@ export const RhythmChapterMetricSchema = z.strictObject({
   excitementBeatCount: z.number().int().nonnegative(),
   excitementPer1000: z.number().finite().nonnegative(),
   endingHookDetected: z.boolean(),
+  readerEvidence: ReaderRhythmEvidenceSchema,
 });
 export const RhythmSuggestionSchema = z.strictObject({
   suggestionId: z.string().min(1).max(240),
   chapterId: z.uuid().nullable(),
-  kind: z.enum(['excitement_density', 'ending_hook', 'golden_three', 'update_pace']),
+  kind: z.enum([
+    'excitement_density',
+    'ending_hook',
+    'golden_three',
+    'update_pace',
+    'unverified_outcome',
+    'repeated_outcome',
+  ]),
   priority: z.literal('P3'),
   message: z.string().min(1).max(2_000),
   evidence: z.array(z.string().min(1).max(500)).max(20),

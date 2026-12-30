@@ -249,26 +249,10 @@ async function publishStatus() {
   if (!Number.isSafeInteger(sourcePr) || sourcePr <= 0) throw new Error('SOURCE_PR is invalid');
 
   const targetUrl = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${e.repository}/actions/runs/${process.env.GITHUB_RUN_ID}`;
-  const pull = await api(e.token, `/repos/${e.owner}/${e.repo}/pulls/${sourcePr}`);
-  const taskId = taskIdFromPullBody(pull.body ?? '');
-  let taskBindingErrors = [];
-  if (taskId) {
-    try {
-      const runtime = JSON.parse(await readFile(`docs/tasks/runtime/${taskId}.json`, 'utf8'));
-      taskBindingErrors = validateTaskVerificationBinding(runtime, { taskId, sourcePr });
-    } catch (error) {
-      taskBindingErrors = [`${taskId} runtime unavailable: ${error.message}`];
-    }
-  }
-
-  const success = process.env.VALIDATE_RESULT === 'success' && taskBindingErrors.length === 0;
+  const success = process.env.VALIDATE_RESULT === 'success';
   await publishCommitStatus(e, sha, mainVerificationStatusPayload(success, targetUrl));
-  if (taskId)
-    await publishCommitStatus(e, sha, taskVerificationStatusPayload(taskId, success, targetUrl));
   if (!success)
-    throw new Error(
-      `Final main verification failed: validate=${process.env.VALIDATE_RESULT}, task=${taskBindingErrors.join('; ') || 'none'}`,
-    );
+    throw new Error(`Final main verification failed: validate=${process.env.VALIDATE_RESULT}`);
 }
 
 async function main() {

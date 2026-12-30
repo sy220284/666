@@ -191,6 +191,7 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     readOnly: false,
     reviewGroups: reviewGroups(),
     saveSkeletonEdit: vi.fn().mockResolvedValue(undefined),
+    onSkeletonEditError: vi.fn(),
     sceneBeats: sceneBeats(),
     selectedBeats: new Set<string>(),
     selectedBlocks: new Set<string>(),

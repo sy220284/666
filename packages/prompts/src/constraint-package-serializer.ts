@@ -2,7 +2,10 @@ import type { ConstraintPackage, ConstraintPriority } from '@worldforge/contract
 
 const priorities: readonly ConstraintPriority[] = ['P0', 'P1', 'P2', 'P3', 'P4'];
 
-export function serializeConstraintPackage(value: ConstraintPackage): string {
+export function serializeConstraintPackage(
+  value: ConstraintPackage,
+  includeEvidenceIds = false,
+): string {
   const lines = [
     `constraintHash: ${value.constraintHash}`,
     `contentHash: ${value.contentHash}`,
@@ -21,6 +24,7 @@ export function serializeConstraintPackage(value: ConstraintPackage): string {
       lines.push(
         `- [${source.sourceType}][${source.temporalStatus}] ${source.label}`,
         `  source: ${source.sourceId}`,
+        ...(includeEvidenceIds ? [`  evidenceId: ${source.id}`] : []),
         `  temporalStatus: ${source.temporalStatus}`,
         ...(source.sourceVersionId ? [`  sourceVersionId: ${source.sourceVersionId}`] : []),
         `  semanticKey: ${source.semanticKey}`,

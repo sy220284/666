@@ -1,0 +1,65 @@
+# 权威工具链：GitHub Actions 52287032253，artifact 18045652836
+sha256sum -c SHA256SUMS.txt
+# 三项归档 OK；pnpm-lock.yaml SHA256 7a05732f62f852591ca030d41266051c595f12b797aec72cd1acb582b5d6b60c
+node --version # v24.18.1
+pnpm --version # 11.21.0
+prettier --version # 3.9.6
+vitest --version # 4.1.10
+tsc --version # 6.0.3
+# 使用恢复包内确切的 CLI，非临时下载安装。
+tsc -p packages/domain/tsconfig.json
+tsc -p packages/contracts/tsconfig.json
+tsc -p packages/prompts/tsconfig.json
+tsc -p packages/editor-core/tsconfig.json
+tsc -p packages/core-service/tsconfig.json
+tsc -p packages/testkit/tsconfig.json
+tsc -p apps/desktop/main/tsconfig.json --noEmit
+tsc -p apps/desktop/preload/tsconfig.json --noEmit
+tsc -p apps/desktop/renderer/tsconfig.json --noEmit
+eslint .
+node scripts/check-author-language.mjs
+node scripts/check-boundaries.mjs
+node scripts/check-source-structure.mjs
+node scripts/check-css-quality.mjs
+node scripts/check-sql-migrations.mjs
+node scripts/test-quality-audit.mjs
+git diff --check
+git diff --name-only cebd131 HEAD -z | xargs -0 prettier --check
+# 下列单元文件筛选：tests/unit/*.test.ts 排除含 apps/desktop/main、apps/desktop/preload、
+# 直接 electron 导入、electron-e2e-runner 文件。首轮 300 文件，1583/1584；接口测试复验通过。
+python - <<'PYTHON' > /tmp/m13-core-unit-files.txt
+from pathlib import Path
+for p in sorted(Path('tests/unit').glob('*.test.ts')):
+    s = p.read_text()
+    if ('apps/desktop/main' not in s and 'apps/desktop/preload' not in s
+            and "'electron'" not in s and '"electron"' not in s
+            and 'electron-e2e-runner' not in p.name):
+        print(p)
+PYTHON
+vitest run $(cat /tmp/m13-core-unit-files.txt) --reporter=dot
+vitest run tests/integration --exclude '**/electron-sqlite-runtime.test.ts' --reporter=dot
+# 411/413；并行超时的两项旧恢复用例与协议兼容测试串行复验，9/9。
+vitest run tests/unit/ar08-contracts-public-surface.test.ts tests/integration/audit-m0-m2-remediation.test.ts tests/integration/recovery-service.test.ts --no-file-parallelism --reporter=verbose
+vitest run tests/integration/m13-skeleton-execution.test.ts tests/integration/m13-continuation-lineage.test.ts
+vitest run tests/performance/m11-07-semantic-retrieval-gate.test.ts tests/performance/m11-07-longform-scale.test.ts tests/performance/constraint-package-performance.test.ts --no-file-parallelism --reporter=verbose
+# 3/3
+# 官方 pnpm 离线再安装尝试：缺少 package mirror metadata；无替换锁文件，无在线补包。
+# 真实 Electron 可执行文件缺失，完整平台验证由 PR 工作流执行。
+
+# 第二阶段本地验证
+for p in packages/domain packages/contracts packages/prompts packages/editor-core packages/core-service packages/testkit apps/desktop/main apps/desktop/preload apps/desktop/renderer; do tsc -p "$p/tsconfig.json"; done
+vitest run tests/unit/ar08-contracts-public-surface.test.ts tests/unit/candidate-semantic-review-ui.test.ts tests/unit/m10-12-renderer-generation-epoch.test.ts tests/unit/semantic-evidence-policy.test.ts tests/unit/skeleton-branch-comparison.test.ts tests/integration/candidate-review-authority.test.ts tests/integration/m13-candidate-repair.test.ts tests/integration/m13-creative-closed-loop.test.ts tests/integration/m13-skeleton-branch-comparison.test.ts tests/migration/candidate-semantic-review-migration.test.ts tests/performance/m13-01-creative-quality-eval.test.ts --maxWorkers=2 --reporter=dot
+# 11 files passed; 34 passed, 1 skipped (explicit real model eval disabled).
+# 正在运行新提交完整集成与迁移；不在本次阶段证据宣称终态。
+
+# 恢复复验：项目身份迁移/真实复审、恢复服务及故障恢复相关测试，22/22。
+vitest run tests/integration/recovery-identity-remap.test.ts
+vitest run tests/integration/recovery-service.test.ts --no-file-parallelism
+prettier --check packages/core-service/src/recovery/backup-restore.ts packages/core-service/src/recovery/project-clone-policy.ts tests/integration/recovery-identity-remap.test.ts
+eslint packages/core-service/src/recovery/backup-restore.ts packages/core-service/src/recovery/project-clone-policy.ts tests/integration/recovery-identity-remap.test.ts
+
+# 权威安全锁：GitHub Actions Toolchain Snapshot Maintenance run 52682433861 artifact 18212770801；候选 e1656b8e35f04464064ba978dab30df6014e9dd0。
+sha256sum -c SHA256SUMS.txt
+# 5/5；ZIP digest、12 manifests、base/source tree、候选lock及两个真实审计报告校验。
+# 工作流实际 pnpm lock-only resolve / canonical Prettier / 独立 offline frozen install / pnpm audit high、full均通过。
+# 无本地联网解析或安装；新锁新工具链由正式CI输出。

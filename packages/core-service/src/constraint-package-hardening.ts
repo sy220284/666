@@ -19,11 +19,13 @@ import {
 } from './constraint-package.js';
 import type { ProjectWorkspaceService } from './project-workspace.js';
 import { HardenedSearchIndexService } from './search-index-hardening.js';
+import { isCurrentSupplementalEvidence } from './story-recall.js';
 
 interface SupplementalContext {
   readonly projectId: string;
   readonly currentChapterId: string;
   readonly eligibleChapterIds: ReadonlySet<string>;
+  readonly finalVersionIds: ReadonlyMap<string, string>;
 }
 
 function deduplicate(items: readonly SearchResultItem[], limit: number): SearchResultItem[] {
@@ -63,7 +65,8 @@ class ConstraintAwareSearchIndexService extends HardenedSearchIndexService {
       result.items.filter(
         (item) =>
           (item.chapterId === null || context.eligibleChapterIds.has(item.chapterId)) &&
-          !(item.sourceType === 'draft' && item.chapterId === context.currentChapterId),
+          !(item.sourceType === 'draft' && item.chapterId === context.currentChapterId) &&
+          isCurrentSupplementalEvidence(item, context.finalVersionIds),
       ),
       input.limit,
     );
@@ -99,20 +102,19 @@ export class HardenedConstraintPackageService extends BaseConstraintPackageServi
       return super.build(input);
     }
 
-    const chapterIds = this.#workspace.readProject(input.projectId, (connection) =>
+    const chapters = this.#workspace.readProject(input.projectId, (connection) =>
       connection
         .prepare(
-          `SELECT chapter.id
+          `SELECT chapter.id, chapter.final_version_id AS finalVersionId
              FROM chapters chapter
              JOIN volumes volume ON volume.id = chapter.volume_id
             WHERE volume.project_id = ? AND chapter.deleted_at IS NULL
               AND volume.deleted_at IS NULL
             ORDER BY volume.order_key, chapter.order_key, chapter.id`,
         )
-        .all(input.projectId)
-        .map((row) => String(row.id)),
+        .all(input.projectId),
     );
-    const chapterIndex = chapterIds.indexOf(input.chapterId);
+    const chapterIndex = chapters.findIndex((row) => row.id === input.chapterId);
     if (chapterIndex < 0) {
       return super.build(input);
     }
@@ -121,7 +123,18 @@ export class HardenedConstraintPackageService extends BaseConstraintPackageServi
       {
         projectId: input.projectId,
         currentChapterId: input.chapterId,
-        eligibleChapterIds: new Set(chapterIds.slice(0, chapterIndex + 1)),
+        eligibleChapterIds: new Set(
+          chapters.slice(0, chapterIndex + 1).map((row) => String(row.id)),
+        ),
+        finalVersionIds: new Map(
+          chapters
+            .slice(0, chapterIndex + 1)
+            .flatMap((row) =>
+              typeof row.finalVersionId === 'string'
+                ? [[String(row.id), row.finalVersionId] as const]
+                : [],
+            ),
+        ),
       },
       () => super.build(input),
     );

@@ -1,13 +1,13 @@
 import { access, constants, lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { TextDocumentFormat } from '@worldforge/contracts';
+import type { ExportVersionsInput } from '@worldforge/contracts';
 
 import { ImportExportServiceError } from './import-export-model.js';
 
-export function safeFileName(value: string, format: TextDocumentFormat): string {
-  const extension = format === 'markdown' ? '.md' : format === 'docx' ? '.docx' : '.txt';
-  const base = value.trim().replace(/\.(?:txt|md|markdown|docx)$/iu, '');
+export function safeFileName(value: string, format: ExportVersionsInput['format']): string {
+  const extension = format === 'markdown' ? '.md' : '.' + format;
+  const base = value.trim().replace(/\.(?:txt|md|markdown|docx|epub)$/iu, '');
   if (
     !base ||
     base !== path.basename(base) ||

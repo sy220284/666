@@ -3,9 +3,11 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { unzipSync, strFromU8 } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openAppRuntime } from '../../packages/core-service/src/app-runtime.js';
+import { DraftService, draftContentHash } from '../../packages/core-service/src/draft.js';
 import { ImportExportService } from '../../packages/core-service/src/import-export.js';
 import { ProjectStructureService } from '../../packages/core-service/src/project-structure.js';
 import { ProjectWorkspaceService } from '../../packages/core-service/src/project-workspace.js';
@@ -75,6 +77,131 @@ afterEach(async () => {
 });
 
 describe('M1-09 TXT and Markdown import/export', () => {
+  it('counts chapters without versions, flags later edits and rejects trashed selections', async () => {
+    const value = await harness();
+    const { projectId } = value.project;
+    try {
+      const file = path.join(value.importDirectory, '雾港来信.md');
+      await writeFile(file, '# 第一章\n\n沈砚走进南城。\n\n# 第二章\n\n顾舟拆开了信。\n');
+      const plan = await value.service.previewImport({ projectId }, file);
+      const imported = await value.service.commitImport(randomUUID(), {
+        projectId,
+        planId: plan.planId,
+        volumeTitle: '第一卷',
+        chapters: plan.chapters,
+      });
+      for (const title of ['第三章', '第四章']) {
+        await value.structure.createChapter(randomUUID(), {
+          projectId,
+          volumeId: imported.volumeId,
+          title,
+          placement: { kind: 'end' },
+        });
+      }
+      const chapterId = imported.chapterIds[0]!;
+      const versionId = imported.versionIds[0]!;
+      await value.versions.setFinal(randomUUID(), { projectId, chapterId, versionId });
+      const catalog = () => value.service.listExportVersions(projectId);
+      expect(catalog().chapters.map((item) => item.state)).toEqual([
+        'final',
+        'draft',
+        'empty',
+        'empty',
+      ]);
+      const drafts = new DraftService(value.workspace, { clock });
+      const draft = await drafts.open(randomUUID(), { projectId, chapterId });
+      const block = draft.blocks[0]!;
+      const expected = draftContentHash({ blockType: 'paragraph', content: '沈砚走进南城。' });
+      expect(block.contentHash).toBe(expected);
+      const baseline = value.versions.get({ projectId, chapterId, versionId });
+      expect(baseline.blocks[0]!.contentHash).toBe(expected);
+      const changed = await drafts.applyPatch(randomUUID(), {
+        projectId,
+        chapterId,
+        draftId: draft.draftId,
+        baseRevision: draft.revision,
+        operations: [
+          {
+            type: 'update',
+            logicalBlockId: block.logicalBlockId,
+            expectedHash: block.contentHash!,
+            content: '顾舟走进南城。',
+          },
+        ],
+      });
+      expect(catalog().chapters[0]?.state).toBe('revised');
+      const input = {
+        projectId,
+        versionIds: [versionId],
+        format: 'txt' as const,
+        fileName: '定稿',
+      };
+      const exported = await value.service.exportVersions(input, value.exportDirectory);
+      expect(await readFile(exported.filePath, 'utf8')).toContain('沈砚走进南城。');
+      await value.versions.restore(randomUUID(), {
+        projectId,
+        chapterId,
+        versionId,
+        expectedDraftId: changed.draftId,
+        expectedRevision: changed.revision,
+      });
+      const restored = await drafts.open(randomUUID(), { projectId, chapterId });
+      expect(restored.blocks[0]!.text).toBe('沈砚走进南城。');
+      expect(restored.blocks[0]!.contentHash).toBe(expected);
+      await value.structure.deleteChapter(randomUUID(), { projectId, chapterId });
+      expect(catalog().chapters).toHaveLength(3);
+      await expect(
+        value.service.exportVersions({ ...input, fileName: '失效选择' }, value.exportDirectory),
+      ).rejects.toMatchObject({ code: 'EXPORT_VERSION_REQUIRED' });
+    } finally {
+      await value.workspace.shutdown();
+      await value.appRuntime.close();
+    }
+  });
+
+  it('verifies legacy imports before opening and still rejects changed text', async () => {
+    const value = await harness();
+    const { projectId } = value.project;
+    try {
+      const file = path.join(value.importDirectory, '旧版.txt');
+      await writeFile(file, '旧稿正文。');
+      const plan = await value.service.previewImport({ projectId }, file);
+      const imported = await value.service.commitImport(randomUUID(), {
+        projectId,
+        planId: plan.planId,
+        volumeTitle: '旧版导入',
+        chapters: plan.chapters,
+      });
+      const chapterId = imported.chapterIds[0]!;
+      const draftId = imported.draftIds[0]!;
+      const legacyHash = 'eb10ff2220c8f9e718202fa12d333157d781c814a56cbf932ef0aac77d500769';
+      await value.workspace.writeProject(randomUUID(), projectId, (database) => {
+        database
+          .prepare('UPDATE draft_blocks SET content_hash = ? WHERE draft_id = ?')
+          .run(legacyHash, draftId);
+      });
+      const drafts = new DraftService(value.workspace, { clock });
+      const opened = await drafts.open(randomUUID(), { projectId, chapterId });
+      expect(opened.blocks[0]!.contentHash).toBe(
+        draftContentHash({ blockType: 'paragraph', content: '旧稿正文。' }),
+      );
+      await value.workspace.writeProject(randomUUID(), projectId, (database) => {
+        const row = database
+          .prepare('SELECT content_hash FROM draft_blocks WHERE draft_id = ?')
+          .get(draftId);
+        expect(row?.content_hash).toBe(legacyHash);
+        const alter = database.prepare('UPDATE draft_blocks SET text = ? WHERE draft_id = ?');
+        alter.run('篡改', draftId);
+      });
+      await expect(drafts.open(randomUUID(), { projectId, chapterId })).rejects.toMatchObject({
+        code: 'DRAFT_INVARIANT_FAILED',
+      });
+    } finally {
+      await value.workspace.shutdown();
+      await value.appRuntime.close();
+    }
+  });
+
   it('previews without database writes, commits one atomic volume and exports selected immutable Versions', async () => {
     const value = await harness();
     try {
@@ -146,6 +273,25 @@ describe('M1-09 TXT and Markdown import/export', () => {
       expect(text).toContain('# 第二章');
       expect(exported.sha256).toMatch(/^[a-f0-9]{64}$/u);
 
+      const epub = await value.service.exportVersions(
+        {
+          projectId: value.project.projectId,
+          versionIds: catalog.versions.map((v) => v.versionId).reverse(),
+          format: 'epub',
+          fileName: '夜谈 & 纸灯',
+        },
+        value.exportDirectory,
+      );
+      expect(epub.fileName).toBe('夜谈 & 纸灯.epub');
+      const bytes = await readFile(epub.filePath);
+      expect(bytes.readUInt16LE(8)).toBe(0);
+      expect(bytes.subarray(30, 38).toString()).toBe('mimetype');
+      const book = unzipSync(bytes);
+      expect(strFromU8(book.mimetype!)).toBe('application/epub+zip');
+      expect(strFromU8(book['book.opf']!)).toContain('夜谈 &amp; 纸灯');
+      expect(strFromU8(book['nav.xhtml']!)).toMatch(/第一章.*第二章/su);
+      expect(strFromU8(book['chapter-1.xhtml']!)).toContain('雨落旧站。');
+      expect(strFromU8(book['chapter-2.xhtml']!)).toContain('天将破晓。');
       const txtExport = await value.service.exportVersions(
         {
           projectId: value.project.projectId,

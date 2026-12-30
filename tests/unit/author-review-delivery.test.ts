@@ -196,7 +196,7 @@ describe('整书定稿导出', () => {
     expect(finalizedVersionIds(versions)).toEqual(['final-1', 'final-2']);
     expect(selectedAllFinalized(new Set(['final-1', 'final-2']), versions)).toBe(true);
     expect(wholeBookExportLabel(new Set(['final-1', 'final-2']), versions)).toBe(
-      '选择目录并导出整部作品',
+      '选择目录并导出 2 章定稿',
     );
   });
 

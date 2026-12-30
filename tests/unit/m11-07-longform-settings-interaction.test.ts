@@ -218,9 +218,6 @@ describe('M11-07 long-form author settings interactions', () => {
     const styleSelect = renderer.root.findByProps({ 'data-active-style-profile': true });
     expect(String(styleSelect.props.value)).not.toBe('');
 
-    await click(renderer, '检查最近定稿');
-    expect(evaluateStyle).toHaveBeenCalledOnce();
-
     const routeFieldset = renderer.root.findAllByType('fieldset')[0]!;
     const routeSelects = routeFieldset.findAllByType('select');
     await change(routeSelects[1]!, provider.id);
@@ -236,6 +233,8 @@ describe('M11-07 long-form author settings interactions', () => {
       primaryProviderId: provider.id,
       minimumSupport: 'limited',
     });
+    await click(renderer, '检查最近定稿');
+    expect(evaluateStyle).toHaveBeenCalledOnce();
 
     await act(async () => renderer.unmount());
   });

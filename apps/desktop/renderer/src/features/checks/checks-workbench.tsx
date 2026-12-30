@@ -8,6 +8,7 @@ import type {
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
+import { issueTypeLabel } from '../../presentation/author-issue-labels.js';
 import { authorStatusLabel } from '../../presentation/author-status-labels.js';
 import { authorTerm } from '../../presentation/author-terms.js';
 import { authorPrompt, authorSelect } from '../../runtime/author-dialog.js';
@@ -821,7 +822,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
               <option value="">全部类型</option>
               {availableCommentIssueTypes.map((issueType) => (
                 <option key={issueType} value={issueType}>
-                  {issueType}
+                  {issueTypeLabel(issueType)}
                 </option>
               ))}
             </select>
@@ -974,16 +975,4 @@ function generationStageLabel(stage: string): string {
   if (stage === 'validating') return '正在检查结果';
   if (stage === 'persisting') return '正在保存';
   return '处理中';
-}
-
-function issueTypeLabel(issueType: string): string {
-  const known: Readonly<Record<string, string>> = {
-    continuity: '前后文连续性',
-    character_arc: '人物成长线',
-    terminology: '专名与术语',
-    timeline: '时间线',
-    foreshadowing: '伏笔',
-    rhythm: '连载节奏',
-  };
-  return known[issueType] ?? issueType.replaceAll('_', ' ');
 }

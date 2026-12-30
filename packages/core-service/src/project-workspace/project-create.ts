@@ -32,6 +32,7 @@ function initializeChapterDraft(
   chapterId: string,
   timestamp: string,
   idFactory: () => string,
+  content = '',
 ): void {
   if (!draftTablesAvailable(connection)) return;
   const draftId = idFactory();
@@ -39,7 +40,7 @@ function initializeChapterDraft(
   const logicalBlockId = idFactory();
   const initial = normalizeDraftBlockSemantic({
     blockType: 'paragraph',
-    content: '',
+    content,
     attributes: {},
   });
   const contentHash = createHash('sha256')
@@ -78,6 +79,7 @@ function initializeProjectStructure(
   mode: 'starter' | 'blank',
   createdAt: string,
   idFactory: () => string,
+  sample: boolean,
 ): { readonly volumeId: string; readonly chapterId: string } | null {
   if (mode === 'blank') return null;
   const volumeId = idFactory();
@@ -96,7 +98,32 @@ function initializeProjectStructure(
        ) VALUES(?, ?, '第一章', 1024, 'pending', NULL, NULL, NULL, NULL, NULL)`,
     )
     .run(chapterId, volumeId);
-  initializeChapterDraft(connection, chapterId, createdAt, idFactory);
+  initializeChapterDraft(
+    connection,
+    chapterId,
+    createdAt,
+    idFactory,
+    sample
+      ? '雾起时，沈砚收到一封没有邮票的信。信封上是他自己的字迹。守灯人把一枚铜铃塞进他手里，低声说：“沈砚，等灯灭了再拆。”'
+      : '',
+  );
+  if (sample) {
+    for (const [index, title] of ['第二章 拆信', '第三章 失约', '第四章 回声'].entries()) {
+      const nextId = idFactory();
+      connection
+        .prepare(
+          `INSERT INTO chapters(id,volume_id,title,order_key,status) VALUES(?,?,?,?,'pending')`,
+        )
+        .run(nextId, volumeId, title, (index + 2) * 1024);
+      initializeChapterDraft(
+        connection,
+        nextId,
+        createdAt,
+        idFactory,
+        index === 0 ? '第二天，沈砚拆开了信。信纸上只画着一盏熄灭的灯。' : '',
+      );
+    }
+  }
   return { volumeId, chapterId };
 }
 
@@ -110,7 +137,20 @@ function initializeOnboardingContent(
 ): void {
   if (!input) return;
 
-  if (input.brief) {
+  const brief =
+    input.brief ??
+    (input.sample === 'fog-harbor'
+      ? {
+          concept: '雾港的守灯人每年都会收到一封来自未来的信。',
+          readingPromise: '追查铜铃和来信的关系',
+          protagonistGoal: '查明寄信人',
+          coreConflict: '拆信会改变未来',
+          endingIntent: '',
+          required: [],
+          forbidden: [],
+        }
+      : null);
+  if (brief) {
     connection
       .prepare(
         `INSERT INTO project_briefs(
@@ -121,13 +161,13 @@ function initializeOnboardingContent(
       .run(
         idFactory(),
         projectId,
-        input.brief.concept,
-        input.brief.readingPromise,
-        input.brief.protagonistGoal,
-        input.brief.coreConflict,
-        input.brief.endingIntent,
-        JSON.stringify(input.brief.required),
-        JSON.stringify(input.brief.forbidden),
+        brief.concept,
+        brief.readingPromise,
+        brief.protagonistGoal,
+        brief.coreConflict,
+        brief.endingIntent,
+        JSON.stringify(brief.required),
+        JSON.stringify(brief.forbidden),
         createdAt,
       );
   }
@@ -250,6 +290,7 @@ export async function createProjectWorkspace(
           project.initialStructure ?? 'starter',
           createdAt,
           runtime.idFactory,
+          project.onboarding?.sample === 'fog-harbor',
         );
         initializeOnboardingContent(
           connection,

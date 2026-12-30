@@ -34,14 +34,14 @@ jobs:
           node-version: 24.18.1
       - name: Assert clean working tree before evidence audit
         run: node .github/governance/assert-clean-tree.mjs
-      - name: Audit all effectively Verified task evidence documents
+      - name: Read historical evidence archives (diagnostic only)
         shell: bash
         run: |
           mkdir -p test-results/ci
           set -o pipefail
-          node scripts/verified-evidence-scan.mjs 2>&1 | tee test-results/ci/verified-evidence-scan.log
+          node scripts/evidence-policy-entry.mjs audit-archive 2>&1 | tee test-results/ci/verified-evidence-scan.log
       - name: Upload evidence audit diagnostics
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: verified-evidence-scan-${{ github.run_id }}

@@ -62,8 +62,31 @@ export class ExportVersionService {
           )
           .all(projectId),
       );
+      // Include chapters without a single saved version. Never send draft text to the picker.
+      const chapters = database
+        .prepare(
+          `SELECT c.id AS chapterId, vo.title AS volumeTitle, c.title AS chapterTitle,
+                  CASE
+                    WHEN f.id IS NOT NULL THEN
+                      CASE WHEN f.source_draft_id = d.id AND f.source_revision = d.revision
+                           THEN 'final' ELSE 'revised' END
+                    WHEN EXISTS (
+                      SELECT 1 FROM draft_blocks b WHERE b.draft_id = d.id
+                        AND trim(b.text, char(9, 10, 13, 32, 12288)) <> ''
+                    ) THEN 'draft'
+                    ELSE 'empty'
+                  END AS state
+             FROM volumes vo
+             JOIN chapters c ON c.volume_id = vo.id
+             LEFT JOIN drafts d ON d.id = c.active_draft_id AND d.chapter_id = c.id
+             LEFT JOIN versions f ON f.id = c.final_version_id AND f.chapter_id = c.id
+            WHERE vo.project_id = ? AND vo.deleted_at IS NULL AND c.deleted_at IS NULL
+            ORDER BY vo.order_key, c.order_key`,
+        )
+        .all(projectId);
       return ExportVersionCatalogSchema.parse({
         projectId,
+        chapters,
         versions: rows.map((row) => ({
           versionId: row.versionId,
           volumeId: row.volumeId,
@@ -115,7 +138,8 @@ export class ExportVersionService {
              FROM versions v
              JOIN chapters c ON c.id = v.chapter_id
              JOIN volumes vo ON vo.id = c.volume_id
-            WHERE vo.project_id = ? AND v.id IN (${input.versionIds.map(() => '?').join(',')})
+            WHERE vo.project_id = ? AND vo.deleted_at IS NULL AND c.deleted_at IS NULL
+              AND v.id IN (${input.versionIds.map(() => '?').join(',')})
             ORDER BY vo.order_key, c.order_key, v.created_at, v.id`,
           )
           .all(input.projectId, ...input.versionIds),
@@ -138,7 +162,7 @@ export class ExportVersionService {
         ),
       }));
     });
-    const content = renderExportContent(input.format, versions);
+    const content = renderExportContent(input.format, versions, fileName.replace(/\.epub$/iu, ''));
     const temporaryPath = path.join(directory, `.${fileName}.tmp-${this.#idFactory()}`);
     try {
       await this.#writeTarget(temporaryPath, content);

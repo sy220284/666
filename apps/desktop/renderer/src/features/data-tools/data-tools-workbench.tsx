@@ -4,18 +4,22 @@ import type {
   BackupCleanupPreview,
   ImportPlan,
   ImportPlanChapter,
-  TextDocumentFormat,
+  ExportVersionsInput,
   TextImportEncoding,
 } from '@worldforge/contracts';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { useBridgeCommand, useBridgeQuery } from '../../bridge/use-bridge-resource.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
+import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
+import { PublicationPreview } from './publication-preview.js';
+import { ExportScope } from './export-scope.js';
 import { finalizedVersionIds, wholeBookExportLabel } from './text-export-selection.js';
 
 export type DataToolsSection = 'recovery' | 'import-export';
 
 interface DataToolsWorkbenchProps {
+  readonly onNavigate?: (target: AuthorNavigationTarget) => void;
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
@@ -30,6 +34,7 @@ export function DataToolsWorkbench({
   projectId,
   readOnly,
   section,
+  onNavigate,
   onSectionChange,
   onClose,
   onProjectRestored,
@@ -62,7 +67,7 @@ export function DataToolsWorkbench({
           type="button"
           onClick={() => onSectionChange('import-export')}
         >
-          TXT / Markdown / DOCX
+          TXT / Markdown / DOCX / EPUB
         </button>
       </nav>
       {section === 'recovery' ? (
@@ -73,7 +78,13 @@ export function DataToolsWorkbench({
           onProjectRestored={onProjectRestored}
         />
       ) : (
-        <TextIoPanel bridge={bridge} projectId={projectId} readOnly={readOnly} />
+        <TextIoPanel
+          onNavigate={onNavigate}
+          key={projectId}
+          bridge={bridge}
+          projectId={projectId}
+          readOnly={readOnly}
+        />
       )}
     </section>
   );
@@ -400,6 +411,7 @@ function RecoveryPanel({
 }
 
 function TextIoPanel({
+  onNavigate,
   bridge,
   projectId,
   readOnly,
@@ -407,6 +419,7 @@ function TextIoPanel({
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly onNavigate: DataToolsWorkbenchProps['onNavigate'];
 }) {
   const loadExports = useCallback(
     () => bridge.textIo.listExportVersions(projectId, { mode: 'replace' }),
@@ -418,7 +431,7 @@ function TextIoPanel({
   const [chapters, setChapters] = useState<ImportPlanChapter[]>([]);
   const [volumeTitle, setVolumeTitle] = useState('导入卷');
   const [selectedVersions, setSelectedVersions] = useState<Set<string>>(new Set());
-  const [format, setFormat] = useState<TextDocumentFormat>('txt');
+  const [format, setFormat] = useState<ExportVersionsInput['format']>('txt');
   const [fileName, setFileName] = useState('WorldForge导出');
   const [status, setStatus] = useState('预览不会写入作品；提交时本地服务会先创建恢复点。');
   const [operationLabel, setOperationLabel] = useState('操作');
@@ -456,7 +469,19 @@ function TextIoPanel({
     setChapters([]);
     await exports.refresh();
   };
+  const mixedFinals =
+    finalizedIds.length > 0 &&
+    selectedVersions.size > finalizedIds.length &&
+    finalizedIds.every((id) => selectedVersions.has(id));
+  const exportReady =
+    !mixedFinals &&
+    exports.state === 'success' &&
+    selectedVersions.size > 0 &&
+    selectedVersions.size <= 1_000 &&
+    exports.data?.versions.filter((item) => selectedVersions.has(item.versionId)).length ===
+      selectedVersions.size;
   const exportSelected = async (): Promise<void> => {
+    if (!exportReady || command.pending) return;
     setOperationLabel('导出');
     const result = await command.run(() =>
       bridge.textIo.exportVersions({
@@ -605,7 +630,19 @@ function TextIoPanel({
       </div>
       <div className="feature-card">
         <h2>历史版本与整书导出</h2>
-        <p>只导出明确选择的历史版本；整书导出会一次选择全部定稿，不读取未定稿当前稿。</p>
+        <p>只导出勾选的历史版本。未定稿的章节和定稿后的修改不会自动加入。</p>
+        {exports.state === 'loading' ? <p>正在核对章节和定稿…</p> : null}
+        {exports.state === 'failure' || exports.state === 'cancelled' ? (
+          <p role="alert">
+            未能读取导出范围。
+            <button type="button" onClick={() => void exports.refresh()}>
+              重新读取
+            </button>
+          </p>
+        ) : null}
+        {exports.data ? (
+          <ExportScope onNavigate={onNavigate} catalog={exports.data} selected={selectedVersions} />
+        ) : null}
         <div className="inline-actions export-selection-actions">
           <button
             data-select-finalized-versions
@@ -661,11 +698,12 @@ function TextIoPanel({
           <select
             data-export-format
             value={format}
-            onChange={(event) => setFormat(event.target.value as TextDocumentFormat)}
+            onChange={(event) => setFormat(event.target.value as ExportVersionsInput['format'])}
           >
             <option value="txt">TXT</option>
             <option value="markdown">Markdown</option>
             <option value="docx">DOCX</option>
+            <option value="epub">EPUB 3 电子书</option>
           </select>
         </label>
         <label>
@@ -676,10 +714,24 @@ function TextIoPanel({
             onChange={(event) => setFileName(event.target.value)}
           />
         </label>
+        {exportReady && exports.data ? (
+          <PublicationPreview
+            key={JSON.stringify([...selectedVersions])}
+            bridge={bridge}
+            catalog={exports.data}
+            selected={selectedVersions}
+          />
+        ) : null}
+        {mixedFinals ? (
+          <p role="alert">已选全部定稿，请取消勾选其他版本，或将其他版本单独导出。</p>
+        ) : null}
+        {selectedVersions.size > 1_000 ? (
+          <p role="alert">每次最多导出 1000 个版本，请分批选择。</p>
+        ) : null}
         <button
           className="primary-button"
           data-export-versions
-          disabled={command.pending || selectedVersions.size === 0}
+          disabled={command.pending || !exportReady}
           type="button"
           onClick={() => void exportSelected()}
         >

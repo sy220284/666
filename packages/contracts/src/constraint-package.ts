@@ -25,6 +25,7 @@ export const ConstraintSourceTypeSchema = z.enum([
   'entity',
   'canon_fact',
   'character_arc',
+  'timeline_event',
   'current_draft',
   'supplemental_search',
   'chapter_digest',

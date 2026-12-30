@@ -65,7 +65,7 @@ function createServices(activeProject: unknown = { marker: 'projectWorkspace.act
             calls.push({ key, args });
             if (key === 'recovery.createOperationCheckpoint') return { backupId: 'backup-id' };
             if (key === 'textIo.listExportVersions') {
-              return { projectId, versions: [] };
+              return { projectId, chapters: [], versions: [] };
             }
             return { marker: key };
           };
@@ -318,7 +318,9 @@ const destructiveStructureCases: ReadonlyArray<readonly [string, string, string,
 function expectedData(name: string, expectedCalls: readonly RecordedCall[]): unknown {
   const finalCall = expectedCalls.at(-1);
   if (!finalCall) throw new Error('EXPECTED_ROUTER_CALL_MISSING');
-  if (name === TEXT_IO_COMMANDS.listExportVersions) return { projectId, versions: [] };
+  if (name === TEXT_IO_COMMANDS.listExportVersions) {
+    return { projectId, chapters: [], versions: [] };
+  }
   return finalCall.key === 'recovery.createOperationCheckpoint'
     ? { backupId: 'backup-id' }
     : { marker: finalCall.key };

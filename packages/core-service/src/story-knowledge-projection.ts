@@ -1,3 +1,4 @@
+import { characterKnowledge } from './story-knowledge-chapter-assist.js';
 import type { DatabaseSync } from 'node:sqlite';
 
 import {
@@ -568,6 +569,17 @@ export class StoryKnowledgeProjectionService {
             projectId: input.projectId,
             bounded: true,
             character: center,
+            ...(input.chapterId
+              ? {
+                  knowledge: characterKnowledge(
+                    connection,
+                    input.projectId,
+                    input.chapterId,
+                    input.characterId,
+                    input.limit,
+                  ),
+                }
+              : {}),
             facts: characterFacts(connection, input.projectId, input.characterId, input.limit),
             states: characterStates(
               connection,

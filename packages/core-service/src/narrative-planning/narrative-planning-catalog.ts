@@ -108,8 +108,9 @@ function foreshadowingAttention(
     return { attention: 'none', warnings: [] };
   }
   const warnings = unresolvedForeshadowingRelations(connection, row.projectId, row.id);
-  if (warnings.length > 0) return { attention: 'blocked', warnings };
-  if (!reference) return { attention: 'none', warnings: [] };
+  const blocked = warnings.length > 0;
+  if (!reference)
+    return { attention: blocked ? 'blocked' : 'none', warnings: warnings.slice(0, 100) };
   const end = row.revealByChapterId
     ? chapterPosition(connection, row.projectId, row.revealByChapterId)
     : null;
@@ -117,12 +118,21 @@ function foreshadowingAttention(
     ? chapterPosition(connection, row.projectId, row.revealFromChapterId)
     : null;
   if (end && compareChapterPosition(end, reference) < 0) {
-    return { attention: 'overdue', warnings: ['Reveal window has passed.'] };
+    return {
+      attention: blocked ? 'blocked' : 'overdue',
+      warnings: ['Reveal window has passed.', ...warnings].slice(0, 100),
+    };
   }
   if (start && compareChapterPosition(start, reference) <= 0) {
-    return { attention: 'due', warnings: ['Reveal window is active.'] };
+    return {
+      attention: blocked ? 'blocked' : 'due',
+      warnings: ['Reveal window is active.', ...warnings].slice(0, 100),
+    };
   }
-  return { attention: 'none', warnings: [] };
+  if (start) {
+    warnings.unshift('Reveal window has not started.');
+  }
+  return { attention: blocked ? 'blocked' : 'none', warnings: warnings.slice(0, 100) };
 }
 
 function parseForeshadowing(
@@ -213,47 +223,65 @@ export function unresolvedMilestoneTimelineDependencies(
   return warnings;
 }
 
+export function unresolvedMilestoneDependencies(
+  connection: DatabaseSync,
+  projectId: string,
+  milestoneId: string,
+  reference: ChapterPosition | null,
+): string[] {
+  const rows = sqliteResult<
+    { readonly title: string; readonly status: string; readonly actualChapterId: string | null }[]
+  >(
+    connection
+      .prepare(
+        `SELECT dep.title, dep.status, dep.actual_chapter_id AS actualChapterId
+         FROM arc_milestone_dependencies d
+         JOIN arc_milestones dep
+           ON dep.id = d.dependency_milestone_id AND dep.project_id = d.project_id
+        WHERE d.project_id = ? AND d.milestone_id = ?
+        ORDER BY dep.title, dep.id`,
+      )
+      .all(projectId, milestoneId),
+  );
+  const warnings: string[] = [];
+  for (const row of rows) {
+    if (row.status !== 'hit' || row.actualChapterId === null) {
+      warnings.push(`Waiting for milestone: ${narrativeText(row.title)}`);
+    } else if (
+      reference &&
+      compareChapterPosition(
+        chapterPosition(connection, projectId, row.actualChapterId),
+        reference,
+      ) > 0
+    ) {
+      warnings.push(`Milestone occurs in a later chapter: ${narrativeText(row.title)}`);
+    }
+  }
+  return warnings;
+}
+
 function milestoneAttention(
   connection: DatabaseSync,
   row: MilestoneRow,
   reference: ChapterPosition | null,
 ): { readonly attention: Attention; readonly warnings: string[] } {
   if (row.status !== 'planned') return { attention: 'none', warnings: [] };
-  const unresolved = sqliteResult<{ readonly title: string }[]>(
-    connection
-      .prepare(
-        `SELECT dep.title
-         FROM arc_milestone_dependencies d
-         JOIN arc_milestones dep
-           ON dep.id = d.dependency_milestone_id AND dep.project_id = d.project_id
-        WHERE d.project_id = ? AND d.milestone_id = ? AND dep.status <> 'hit'
-        ORDER BY dep.title, dep.id`,
-      )
-      .all(row.projectId, row.id),
-  );
-  if (unresolved.length > 0) {
-    return {
-      attention: 'blocked',
-      warnings: unresolved.map(
-        (dependency) => `Waiting for milestone: ${narrativeText(dependency.title)}`,
-      ),
-    };
+  const warnings = [
+    ...unresolvedMilestoneDependencies(connection, row.projectId, row.id, reference),
+    ...unresolvedMilestoneTimelineDependencies(connection, row.projectId, row.id, reference),
+  ];
+  let attention: Attention = warnings.length > 0 ? 'blocked' : 'none';
+  if (reference && row.plannedChapterId) {
+    const planned = chapterPosition(connection, row.projectId, row.plannedChapterId);
+    const ordering = compareChapterPosition(planned, reference);
+    if (ordering <= 0) {
+      warnings.unshift(
+        ordering < 0 ? 'Planned chapter has passed.' : 'Milestone is due in this chapter.',
+      );
+      if (attention !== 'blocked') attention = ordering < 0 ? 'overdue' : 'due';
+    }
   }
-  const timelineWarnings = unresolvedMilestoneTimelineDependencies(
-    connection,
-    row.projectId,
-    row.id,
-    reference,
-  );
-  if (timelineWarnings.length > 0) {
-    return { attention: 'blocked', warnings: timelineWarnings };
-  }
-  if (!reference || !row.plannedChapterId) return { attention: 'none', warnings: [] };
-  const planned = chapterPosition(connection, row.projectId, row.plannedChapterId);
-  const ordering = compareChapterPosition(planned, reference);
-  if (ordering < 0) return { attention: 'overdue', warnings: ['Planned chapter has passed.'] };
-  if (ordering === 0) return { attention: 'due', warnings: ['Milestone is due in this chapter.'] };
-  return { attention: 'none', warnings: [] };
+  return { attention, warnings: warnings.slice(0, 100) };
 }
 
 function parseMilestone(

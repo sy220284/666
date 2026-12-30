@@ -6,15 +6,25 @@ import type {
   SceneBeat,
 } from '@worldforge/contracts';
 
+import { ChapterContextPreview, type PreviewScope } from './chapter-context-preview.js';
+import { buildChapterIntent } from './generation-start.js';
 import type { AppDisclosureMode } from '../../shell/app-shell-model.js';
 import { candidateTypeLabel } from './review-diff.js';
+import { appendRewritePreset, rewritePresets } from './rewrite-presets.js';
 
-export type GenerationMode = 'skeleton' | 'chapter' | 'rewrite' | 'merge';
-export type ChapterGenerationSource =
-  'direct_chapter_goal' | 'skeleton_candidate' | 'canonical_scene_beats';
-export type MergeMappingMode = 'beat' | 'segment';
+import type {
+  GenerationMode,
+  ChapterGenerationSource,
+  MergeMappingMode,
+} from './generation-modes.js';
+export type {
+  GenerationMode,
+  ChapterGenerationSource,
+  MergeMappingMode,
+} from './generation-modes.js';
 
 interface GenerationStudioProps {
+  readonly previewScope?: PreviewScope;
   readonly activeRun: GenerationRun | null;
   readonly disclosureMode?: AppDisclosureMode;
   readonly acknowledgeStaleSkeleton: boolean;
@@ -83,6 +93,8 @@ export function GenerationStudio(props: GenerationStudioProps) {
     tendency,
   } = props;
 
+  const skeleton = skeletonCandidates.find((item) => item.candidateId === selectedSkeletonId);
+
   return (
     <section className="generation-studio" data-generation-studio>
       <header>
@@ -121,6 +133,49 @@ export function GenerationStudio(props: GenerationStudioProps) {
           改写选中内容
         </button>
       </div>
+      {generationMode === 'chapter' ? (
+        <details data-chapter-source-preview>
+          <summary>核对本章创作来源</summary>
+          {chapterSource === 'direct_chapter_goal' ? (
+            <p>本章目标 · {chapterGoal.trim() || '尚未填写'}</p>
+          ) : null}
+          {chapterSource === 'skeleton_candidate' ? (
+            <p>
+              章节骨架 ·{' '}
+              {skeleton
+                ? `${skeleton.title} · 第 ${skeleton.skeletonRevision} 版`
+                : '请在高级设置中选择骨架'}
+              {skeleton?.sourceState === 'stale' ? ' · 来源已变化，请先核对' : ''}
+            </p>
+          ) : null}
+          {chapterSource === 'canonical_scene_beats' ? (
+            <>
+              <p>已确认场景 · {sceneBeats.length} 个</p>
+              <ol>
+                {sceneBeats.map((beat) => (
+                  <li key={beat.id}>
+                    {beat.title} · {beat.goal || '未填写目标'}
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : null}
+          <p>前文摘要只使用本章之前的定稿。请核对目标、骨架和设定中是否提前透露了后续情节。</p>
+          {props.previewScope ? (
+            <ChapterContextPreview
+              {...props.previewScope}
+              providers={providers}
+              providerId={providerId}
+              intent={buildChapterIntent(props)}
+              onAddNote={(text) =>
+                props.onGenerationInstructionChange(
+                  [generationInstruction.trim(), text].filter(Boolean).join('\n'),
+                )
+              }
+            />
+          ) : null}
+        </details>
+      ) : null}
       <details className="generation-advanced-settings" data-generation-advanced-settings>
         <summary>高级设置与来源</summary>
         <div className="generation-grid">
@@ -250,6 +305,35 @@ export function GenerationStudio(props: GenerationStudioProps) {
           />
         </label>
       )}
+      {generationMode === 'rewrite' && (
+        <label className="generation-wide-field">
+          选择改写目标
+          <select
+            data-rewrite-preset
+            value=""
+            disabled={pending || readOnly}
+            onChange={(event) => {
+              if (event.target.value === '') return;
+              props.onGenerationInstructionChange(
+                appendRewritePreset(generationInstruction, Number(event.target.value)),
+              );
+            }}
+          >
+            <option value="">切换目标会替换旧目标，保留自定义指令</option>
+            {rewritePresets.map((preset, index) => (
+              <option
+                key={preset.label}
+                value={index}
+                disabled={
+                  appendRewritePreset(generationInstruction, index) === generationInstruction
+                }
+              >
+                {preset.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {generationMode === 'rewrite' ||
       generationMode === 'merge' ||
       generationMode === 'chapter' ? (
@@ -274,10 +358,7 @@ export function GenerationStudio(props: GenerationStudioProps) {
       ) : null}
       {generationMode === 'chapter' &&
       chapterSource === 'skeleton_candidate' &&
-      skeletonCandidates.some(
-        (candidate) =>
-          candidate.candidateId === selectedSkeletonId && candidate.sourceState === 'stale',
-      ) ? (
+      skeleton?.sourceState === 'stale' ? (
         <label className="safety-inline generation-acknowledgement">
           <input
             type="checkbox"
@@ -393,6 +474,7 @@ export function GenerationStudio(props: GenerationStudioProps) {
           </>
         ) : null}
         {lastGenerationIntent?.runType === 'rewrite' &&
+        lastGenerationIntent.scope.scopeType !== 'candidate_selection' &&
         activeRun?.runType === 'rewrite' &&
         activeRun.status !== 'queued' &&
         activeRun.status !== 'running' ? (

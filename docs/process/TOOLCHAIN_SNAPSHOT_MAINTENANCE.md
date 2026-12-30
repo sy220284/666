@@ -85,3 +85,27 @@ host probe = ubuntu-24.04 + windows-latest + macos-latest
 机器人维护的是 GitHub Actions 可下载快照，不直接覆盖当前 ChatGPT 工作空间中的 `/mnt/data/666-toolchain` 或 `/mnt/data/666-workspace-dependencies`。
 
 本地恢复时必须选择与目标仓库提交/锁文件匹配的最新 Artifact，校验 Hash 后再解包，并继续执行仓库既有完整验证流程。旧快照不允许强制覆盖新锁文件。
+
+## 8. 受控候选依赖锁刷新（手工、只读）
+
+普通 Agent 不直接联网解析新锁。依赖修复需在已授权的同仓 `work → main` PR 提交精确依赖版本或 overrides/catalog 声明，暂保留当前 main 的 lock。由永久维护工作流手工模式 `lock-refresh` 解析候选锁；自动快照期限、触发和权限不变。
+
+输入：当前真实 main SHA、work PR Head SHA、开放 PR 编号、按已提交工作区所有 package.json 与 pnpm-workspace.yaml 计算的 fingerprint：
+
+```bash
+node scripts/controlled-lock-refresh.mjs manifest-hash <full-source-sha>
+```
+
+手工派发只能选择已合规的可信 main；不得通过 work ref 手工执行候选维护代码。首次治理合并死锁仅允许下述 owner 明确指纹授权的受限 Draft PR 自举入口。仅允许创建 artifact，不授予分支、提交、状态或审批写权限；候选生产代码、项目脚本、依赖生命周期脚本均不执行。运行开始、结束均复查同仓开放 PR 的 head/base 与实际远端 ref、SHA/工作流提交、main 祖先关系及 source manifest fingerprint；任一失配拒绝输出。
+
+在首次修复合并死锁或维护者无法使用手动派发时，永久工作流也提供受限的 owner 授权 Draft PR 自举入口。仅接受同仓 work→main、owner本人创建且同一owner触发 opened/synchronize/edited、仍处于Draft 的真实PR；正文必须包含唯一完整标记（精确绑定已提交的 source Git SHA 与上述 manifest SHA256）：
+
+```text
+<!-- worldforge-lock-refresh: <40-character-head-sha> <64-character-manifest-sha256> -->
+```
+
+普通 pull_request 的 workflow SHA 是 GitHub 合成 merge 提交；不得把它当 work Head。初次 checkout 必须是该合成提交且 Git 两父分别对应精确base/head、base是head祖先、合成树与候选head树一致，验证后才本地 detach 到候选head。开始及结束都再次由 GitHub API 核对当前 owner/PR Draft/marker/head/base 与真实远端 ref；换Head后旧marker失效。只读权限、无用户secret、禁止候选生产脚本或依赖生命周期执行，与手工入口相同。此路径执行的是owner明确授权、精确指纹受审的候选维护代码，不声称是已合并main的发布权威；主线已可正常派发时优先可信main路径。候选锁仍需正常提交并重新过四项门禁，不改变任何发布或同步规则。普通快照续期不会在PR自举事件执行。
+
+在 runner.temp 中仅复制提交的根/各 workspace package.json、pnpm-workspace.yaml 以及可信 main 原 lock；拒绝非正规文件、非精确依赖、工作区布局或工具链版本变化；源 checkout 必须保持干净。严格版本、minimumReleaseAge、engineStrict、strictPeerDependencies 与 preferFrozenLockfile 保持原策略。解析阶段只允许 lockfile-only，随后执行冻结安装预热；使用隔离目录内已实际安装、且与可信基线精确版本一致的 Prettier/YAML 按已核对的静态格式配置规范化 lock，严格比较变更前后 YAML 解析语义完全一致及格式幂等；再用规范化后的 lock 全新临时目录离线冻结重建，核对输入和 lock 字节不变；最终真实 high audit 的退出码必须为0且 high/critical 计数均为0。另以 low 阈值获取完整审计 JSON 作为诊断（保留实际退出码、stdout/stderr、Hash；中低危导致非零不替代正式 high 审计）。此阶段不运行生命周期脚本、不声称产品测试已经通过。
+
+生成产物仅在全部通过时上传：`pnpm-lock.yaml`、`manifest.json`、`audit.json`、`audit-full.json`、`audit-full.stderr.txt`、`SHA256SUMS.txt`；失败仅输出可用诊断。清单记录来源 work/main、PR、工具链权威清单、源依赖 manifest 与旧/新 lock SHA256、版本、audit 及离线复验。读取产物须复核 SHA256、当前PR Head及声明完全一致；将唯一 lock 文件通过原 work PR 提交，继续正常 CI 四项门禁和受控合并。此候选制品不是可直接恢复的正式工具链，合并验证完成后仍由现有正式快照流程生成可恢复资产。

@@ -11,9 +11,60 @@ describe('work全量验证与依赖安全覆盖', () => {
       overrides: Record<string, string>;
     };
     expect(workspace.overrides).toMatchObject({
-      'brace-expansion': '5.0.9',
-      undici: '7.29.0',
+      '@electron/asar': '4.3.2',
+      '@xmldom/xmldom': '0.9.12',
+      'brace-expansion': '5.1.6',
+      'cross-spawn': '7.1.1',
+      'glob@14': '14.0.6',
+      'minimatch@11': '11.0.25',
+      'semver@6': '6.3.2',
+      'semver@7': '7.8.6',
+      nanoid: '3.3.18',
+      'prosemirror-view': '1.42.3',
+      'source-map-js': '1.2.2',
+      undici: '7.30.1',
+      vite: '8.1.7',
+      zod: '4.6.6',
     });
+  });
+
+  it('同步直接安全依赖和对应同版本运行时', async () => {
+    for (const manifest of [
+      'package.json',
+      'apps/desktop/main/package.json',
+      'apps/desktop/preload/package.json',
+    ]) {
+      const data = JSON.parse(await readFile(repositoryFile(manifest), 'utf8')) as {
+        devDependencies: Record<string, string>;
+      };
+      expect(data.devDependencies.electron).toBe('43.8.1');
+    }
+    const editor = JSON.parse(
+      await readFile(repositoryFile('packages/editor-core/package.json'), 'utf8'),
+    ) as { dependencies: Record<string, string> };
+    expect(editor.dependencies).toMatchObject({
+      '@tiptap/core': '3.30.5',
+      '@tiptap/pm': '3.30.5',
+    });
+    const contracts = JSON.parse(
+      await readFile(repositoryFile('packages/contracts/package.json'), 'utf8'),
+    ) as { dependencies: Record<string, string> };
+    expect(contracts.dependencies.zod).toBe('4.6.6');
+    const root = JSON.parse(await readFile(repositoryFile('package.json'), 'utf8')) as {
+      devDependencies: Record<string, string>;
+    };
+    expect(root.devDependencies).toMatchObject({
+      '@electron/asar': '4.3.2',
+      '@vitest/coverage-v8': '4.1.12',
+      eslint: '10.15.0',
+      fflate: '0.8.3',
+      'typescript-eslint': '8.73.0',
+      vitest: '4.1.12',
+    });
+    const core = JSON.parse(
+      await readFile(repositoryFile('packages/core-service/package.json'), 'utf8'),
+    ) as { dependencies: Record<string, string> };
+    expect(core.dependencies.fflate).toBe('0.8.3');
   });
 
   it('提供指定ref的完整手动验证入口', async () => {
@@ -51,8 +102,8 @@ describe('work全量验证与依赖安全覆盖', () => {
       .join('\n');
     expect(governanceCommands).toContain('automation-layout-policy.mjs');
     expect(governanceCommands).toContain('pnpm ci:policy');
-    expect(governanceCommands).toContain('scripts/evidence-policy.mjs');
-    expect(governanceCommands).toContain('scripts/verified-evidence-scan.mjs');
+    expect(governanceCommands).toContain('scripts/evidence-policy-entry.mjs verify-pr');
+    expect(governanceCommands).not.toContain('scripts/verified-evidence-scan.mjs');
     expect(governanceCommands).toContain('pnpm ci:ruleset');
     expect(governanceCommands).toContain('ruleset-report.json');
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { DraftDocumentSchema, type DraftDocument } from '@worldforge/contracts';
@@ -11,6 +12,7 @@ import {
   parseAttributes,
   parseBlockType,
   parseSource,
+  stable,
   text,
   type DraftRow,
   type WorkingBlock,
@@ -52,6 +54,32 @@ export function activeDraft(connection: DatabaseSync, chapterId: string): DraftR
   return row ? draftRow(row) : null;
 }
 
+// v1.1.0 imports stored the original metadata envelope. Verify that exact representation
+// before exposing the canonical hash. Reads never rewrite the draft or immutable versions.
+function matchesLegacyImport(
+  row: Record<string, unknown>,
+  blockType: WorkingBlock['blockType'],
+  storedText: string,
+  storedHash: string,
+): boolean {
+  if (
+    row.source !== 'imported' ||
+    row.attributes_json !== '{}' ||
+    (row.locked !== 0 && row.locked !== 0n) ||
+    (row.revision !== 1 && row.revision !== 1n)
+  ) {
+    return false;
+  }
+  const legacy = stable({
+    blockType,
+    text: storedText.replaceAll('\r\n', '\n').replaceAll('\r', '\n'),
+    attributes: {},
+    source: 'imported',
+    locked: false,
+  });
+  return createHash('sha256').update(legacy).digest('hex') === storedHash;
+}
+
 export function readWorkingBlocks(connection: DatabaseSync, draftId: string): WorkingBlock[] {
   return connection
     .prepare(
@@ -70,7 +98,11 @@ export function readWorkingBlocks(connection: DatabaseSync, draftId: string): Wo
       const normalized = normalizeBlock({ blockType, content: storedText, attributes });
       const storedHash =
         row.content_hash === null || row.content_hash === undefined ? null : text(row.content_hash);
-      if (storedHash !== null && storedHash !== normalized.contentHash) {
+      if (
+        storedHash !== null &&
+        storedHash !== normalized.contentHash &&
+        !matchesLegacyImport(row, blockType, storedText, storedHash)
+      ) {
         throw new DraftServiceError(
           'DRAFT_INVARIANT_FAILED',
           'A stored DraftBlock content hash does not match its semantic content.',
@@ -84,7 +116,7 @@ export function readWorkingBlocks(connection: DatabaseSync, draftId: string): Wo
         attributes: normalized.attributes,
         source: parseSource(row.source),
         locked: row.locked === 1n || row.locked === 1,
-        contentHash: storedHash ?? normalized.contentHash,
+        contentHash: normalized.contentHash,
         revision: nonnegativeInteger(row.revision),
       };
     });

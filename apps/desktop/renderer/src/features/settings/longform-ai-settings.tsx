@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import type {
   LongformAiSettings,
@@ -6,6 +6,7 @@ import type {
   ProjectWorkspaceSummary,
   ProviderSummary,
   StoryDigest,
+  StyleDeviation,
 } from '@worldforge/contracts';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
@@ -45,6 +46,13 @@ export function LongformAiSettingsPanel({
   const [message, setMessage] = useState('正在读取这部作品的长篇创作设置…');
   const [profileName, setProfileName] = useState('');
   const [profileInstructions, setProfileInstructions] = useState('');
+  const [sampleSelection, setSampleSelection] = useState<readonly string[] | null>(null);
+  const [sceneName, setSceneName] = useState('');
+  const [sceneInstructions, setSceneInstructions] = useState('');
+  const [evaluationVersion, setEvaluationVersion] = useState('');
+  const [evaluationScene, setEvaluationScene] = useState('');
+  const [styleResult, setStyleResult] = useState<StyleDeviation | null>(null);
+  const styleEvaluationRequest = useRef<AbortController | null>(null);
   const { dirty, markDirty, clearDirty } = useUnsavedChangesGuard('长篇创作设置');
 
   useEffect(() => {
@@ -53,6 +61,12 @@ export function LongformAiSettingsPanel({
     setSettings(null);
     setDigests([]);
     setStructure(null);
+    setSampleSelection(null);
+    setSceneName('');
+    setSceneInstructions('');
+    setEvaluationVersion('');
+    setEvaluationScene('');
+    setStyleResult(null);
     setPending('load');
     setMessage('正在读取这部作品的长篇创作设置…');
     void Promise.all([
@@ -89,18 +103,33 @@ export function LongformAiSettingsPanel({
           : '长篇记忆、文风和任务分配已读取。',
       );
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      styleEvaluationRequest.current?.abort();
+    };
   }, [bridge, clearDirty, project.projectId]);
 
-  const finalVersionIds = useMemo(
+  const finalSamples = useMemo(
     () =>
-      (structure?.volumes ?? [])
-        .flatMap((volume) => volume.chapters)
-        .map((chapter) => chapter.finalVersionId)
-        .filter((versionId): versionId is string => versionId !== null)
-        .slice(-12),
+      (structure?.volumes ?? []).flatMap((volume) =>
+        volume.chapters.flatMap((chapter) =>
+          chapter.finalVersionId
+            ? [{ id: chapter.finalVersionId, label: `${volume.title} / ${chapter.title}` }]
+            : [],
+        ),
+      ),
     [structure],
   );
+  const finalVersionIds = finalSamples.map((sample) => sample.id);
+  const selectedSampleIds = sampleSelection ?? finalVersionIds.slice(-12);
+  const activeProfileId = settings?.activeStyleProfileId;
+  const activeProfile = settings?.styleProfiles.find((profile) => profile.id === activeProfileId);
+  const evaluationScenes = [
+    ...new Set(activeProfile?.sceneMappings.map((scene) => scene.sceneType)),
+  ];
+  const effectiveEvaluationScene = evaluationScenes.includes(evaluationScene)
+    ? evaluationScene
+    : '';
   const credentialProviders = providers.filter((provider) => provider.credentialConfigured);
 
   const saveSettings = async (): Promise<void> => {
@@ -124,7 +153,13 @@ export function LongformAiSettingsPanel({
     setPending(null);
     if (outcome.state === 'success') {
       setSettings(outcome.data);
-      if (!profileName.trim() && !profileInstructions.trim()) clearDirty();
+      if (
+        !profileName.trim() &&
+        !profileInstructions.trim() &&
+        !sceneName.trim() &&
+        !sceneInstructions.trim()
+      )
+        clearDirty();
       setMessage('长篇记忆、文风和智能任务分配已保存。');
     } else if (outcome.state === 'failure') {
       setMessage(`保存失败 · ${authorErrorSummary(outcome.error)}`);
@@ -209,15 +244,15 @@ export function LongformAiSettingsPanel({
 
   const addLearnedProfile = (): void => {
     if (!settings) return;
-    if (finalVersionIds.length < 2) {
+    if (selectedSampleIds.length < 2) {
       setMessage('至少需要两份定稿，才能从正文学习稳定文风。');
       return;
     }
     const profile = createProfile({
       name: `正文学习 · ${new Date().toLocaleDateString('zh-CN')}`,
       origin: 'learned',
-      instructions: ['延续已定稿正文的句段长度、对白密度与叙述节奏。'],
-      sampleVersionIds: finalVersionIds,
+      instructions: ['参考所选定稿的用词、句法、对白与叙述习惯，并按当前场景灵活变化。'],
+      sampleVersionIds: selectedSampleIds,
     });
     markDirty();
     setSettings({
@@ -225,27 +260,78 @@ export function LongformAiSettingsPanel({
       activeStyleProfileId: profile.id,
       styleProfiles: [...settings.styleProfiles, profile],
     });
-    setMessage(`已选取最近 ${finalVersionIds.length} 份定稿作为学习样本，请保存设置。`);
+    setMessage(`已选取 ${selectedSampleIds.length} 份定稿作为学习样本，请保存设置。`);
+  };
+
+  const saveSceneSample = (): void => {
+    if (!settings || !activeProfile || readOnly || pending !== null) return;
+    const sceneType = sceneName.trim();
+    const instructions = instructionLines(sceneInstructions).slice(0, 16);
+    if (!sceneType || !instructions.length || selectedSampleIds.length < 2) {
+      setMessage('请填写场景名称、至少一条写作说明，并选择至少两份相应定稿。');
+      return;
+    }
+    const existing = activeProfile.sceneMappings.find((scene) => scene.sceneType === sceneType);
+    if (existing) {
+      setMessage('已有同名场景参考。请使用不同名称，原有样本与写作说明会保持不变。');
+      return;
+    }
+    if (activeProfile.sceneMappings.length >= 32) {
+      setMessage('当前档案已包含最多场景参考。');
+      return;
+    }
+    const sceneMappings = [
+      ...activeProfile.sceneMappings,
+      {
+        sceneType,
+        instructions: [...instructions],
+        sampleVersionIds: [...selectedSampleIds],
+        targetMetrics: null,
+      },
+    ];
+    markDirty();
+    setStyleResult(null);
+    setSettings({
+      ...settings,
+      styleProfiles: settings.styleProfiles.map((profile) =>
+        profile.id === activeProfile.id ? { ...profile, sceneMappings } : profile,
+      ),
+    });
+    setSceneName('');
+    setSceneInstructions('');
+    setMessage('场景参考已加入当前文风档案，请保存设置。');
   };
 
   const evaluateRecentStyle = async (): Promise<void> => {
-    if (!settings?.activeStyleProfileId || !finalVersionIds.length) return;
+    if (!settings?.activeStyleProfileId || !finalVersionIds.length || dirty) return;
+    styleEvaluationRequest.current?.abort();
+    const controller = new AbortController();
+    styleEvaluationRequest.current = controller;
     setPending('evaluate');
+    setStyleResult(null);
     const outcome = await bridge.longformAi.evaluateStyle(
       {
         projectId: project.projectId,
         profileId: settings.activeStyleProfileId,
-        versionId: finalVersionIds.at(-1)!,
+        versionId: evaluationVersion || finalVersionIds.at(-1)!,
+        ...(effectiveEvaluationScene ? { sceneType: effectiveEvaluationScene } : {}),
       },
-      { mode: 'replace', laneKey: `longform-style-check:${project.projectId}` },
+      {
+        mode: 'replace',
+        laneKey: `longform-style-check:${project.projectId}`,
+        signal: controller.signal,
+      },
     );
+    if (controller.signal.aborted) return;
+    if (styleEvaluationRequest.current === controller) styleEvaluationRequest.current = null;
     setPending(null);
     if (outcome.state === 'success') {
+      setStyleResult(outcome.data);
       setMessage(
         outcome.data.status === 'within_profile'
-          ? '最近定稿与当前文风档案保持一致。'
+          ? '本次正文的可测文风特征处于参考范围内。'
           : outcome.data.status === 'deviated'
-            ? `最近定稿有 ${outcome.data.deviations.length} 项明显偏离；这是提醒，不会阻止保存或定稿。`
+            ? `本次正文有 ${outcome.data.deviations.length} 项明显偏离；这是提醒，不会阻止保存或定稿。`
             : '当前档案没有足够正文样本，暂时无法判断偏离。',
       );
     } else if (outcome.state === 'failure') {
@@ -343,12 +429,15 @@ export function LongformAiSettingsPanel({
         <div className="longform-ai-card__heading">
           <div>
             <h3 id="longform-style-title">文风档案</h3>
-            <p>文风检查只做提醒，不复制节奏设置，也不会阻止作者保存或定稿。</p>
+            <p>文风统计只做参考，不评价小说质量；不同场景应选用相应样本，不会阻止保存或定稿。</p>
           </div>
           <button
             className="quiet-button"
             disabled={
-              !settings?.activeStyleProfileId || !finalVersionIds.length || pending !== null
+              !settings?.activeStyleProfileId ||
+              !finalVersionIds.length ||
+              pending !== null ||
+              dirty
             }
             type="button"
             onClick={() => void evaluateRecentStyle()}
@@ -365,6 +454,8 @@ export function LongformAiSettingsPanel({
             onChange={(event) => {
               if (!settings) return;
               markDirty();
+              setEvaluationScene('');
+              setStyleResult(null);
               setSettings({ ...settings, activeStyleProfileId: event.target.value || null });
             }}
           >
@@ -394,6 +485,130 @@ export function LongformAiSettingsPanel({
             从已定稿正文学习
           </button>
         </div>
+        <details>
+          <summary>选择正文样本与场景参考</summary>
+          <p>默认选取最近十二份定稿，可重新选择。检查版本不能同时作为自己的独立参考。</p>
+          <label>
+            <span>学习样本（最多二百份）</span>
+            <select
+              multiple
+              size={Math.min(8, Math.max(2, finalSamples.length))}
+              value={selectedSampleIds}
+              disabled={readOnly || pending !== null}
+              onChange={(event) => {
+                setSampleSelection(
+                  Array.from(event.target.selectedOptions, (option) => option.value).slice(0, 200),
+                );
+              }}
+            >
+              {finalSamples.map((sample) => (
+                <option key={sample.id} value={sample.id}>
+                  {sample.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p>
+            已选择 {selectedSampleIds.length}{' '}
+            份。点击“从已定稿正文学习”建立通用档案，或加入当前档案的指定场景。
+          </p>
+          <label>
+            <span>场景名称</span>
+            <input
+              maxLength={120}
+              value={sceneName}
+              placeholder="例如：日常、战斗、悬疑"
+              onChange={(event) => {
+                markDirty();
+                setSceneName(event.target.value);
+              }}
+              disabled={readOnly || pending !== null}
+            />
+          </label>
+          <label>
+            <span>场景写作说明（每行一条）</span>
+            <textarea
+              maxLength={4000}
+              value={sceneInstructions}
+              onChange={(event) => {
+                markDirty();
+                setSceneInstructions(event.target.value);
+              }}
+              disabled={readOnly || pending !== null}
+            />
+          </label>
+          <button
+            className="quiet-button"
+            type="button"
+            onClick={saveSceneSample}
+            disabled={!activeProfile || readOnly || pending !== null}
+          >
+            加入当前档案的场景参考
+          </button>
+          {activeProfile?.sceneMappings.map((scene, index) => (
+            <p key={`${scene.sceneType}:${index}`}>
+              {scene.sceneType} · {scene.sampleVersionIds?.length ?? 0} 份样本 ·{' '}
+              {scene.instructions.join('；')}
+            </p>
+          ))}
+          <label>
+            <span>检查哪份定稿</span>
+            <select
+              value={evaluationVersion}
+              onChange={(event) => {
+                setEvaluationVersion(event.target.value);
+                setStyleResult(null);
+              }}
+              disabled={pending !== null}
+            >
+              <option value="">最近定稿</option>
+              {finalSamples.map((sample) => (
+                <option key={sample.id} value={sample.id}>
+                  {sample.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>比较场景</span>
+            <select
+              value={effectiveEvaluationScene}
+              onChange={(event) => {
+                setEvaluationScene(event.target.value);
+                setStyleResult(null);
+              }}
+              disabled={pending !== null}
+            >
+              <option value="">通用参考</option>
+              {evaluationScenes.map((scene) => (
+                <option key={scene} value={scene}>
+                  {scene}
+                </option>
+              ))}
+            </select>
+          </label>
+          {dirty ? <p>保存档案后即可检查正文。</p> : null}
+        </details>
+        {styleResult ? (
+          <div aria-label="文风统计结果">
+            {styleResult.referenceSampleCount !== undefined ? (
+              <p>独立参考样本：{styleResult.referenceSampleCount} 份</p>
+            ) : null}
+            {styleResult.insufficientReason ? (
+              <p>{styleInsufficientReason(styleResult.insufficientReason)}</p>
+            ) : null}
+            {styleResult.deviations.length ? (
+              <ul>
+                {styleResult.deviations.map((entry) => (
+                  <li key={entry.metric}>{styleMetricLabel(entry.metric)} · 超出参考范围</li>
+                ))}
+              </ul>
+            ) : null}
+            <p>
+              词语、代词、重复片段等仅是统计线索；人物口吻、视角是否合理及文学表现仍由作者判断。
+            </p>
+          </div>
+        ) : null}
         {settings?.styleProfiles.length ? (
           <ul className="longform-style-list">
             {settings.styleProfiles.map((profile) => (
@@ -620,4 +835,33 @@ function taskTypeLabel(taskType: TaskType): string {
 
 function friendlyDate(value: string): string {
   return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' }).format(new Date(value));
+}
+
+function styleMetricLabel(metric: StyleDeviation['deviations'][number]['metric']): string {
+  return {
+    averageSentenceCharacters: '平均句长',
+    averageParagraphCharacters: '平均段长',
+    dialogueRatio: '对白占比',
+    shortSentenceRatio: '短句比例',
+    sentenceLengthVariation: '句长变化',
+    pausePunctuationRatio: '停顿标点密度',
+    questionExclamationRatio: '疑问感叹标点',
+    firstPersonMarkerRatio: '叙述中第一人称标记',
+    thirdPersonMarkerRatio: '叙述中第三人称标记',
+    connectiveMarkerRatio: '连接词密度',
+    modalParticleRatio: '语气词密度',
+    dialogueAttributionRatio: '对白引述词比例',
+    repeatedPhraseRatio: '重复短语比例',
+  }[metric];
+}
+
+function styleInsufficientReason(
+  reason: NonNullable<StyleDeviation['insufficientReason']>,
+): string {
+  return {
+    short_text: '检查文本过短，暂不判断差异。',
+    independent_samples: '至少需要两份其他章节的足量样本。相同正文或本章历史版本不充当独立样本。',
+    scene_samples: '所选场景缺少独立的足量样本。不会以其他场景替代。',
+    no_target: '当前档案只有写作说明，没有可比较的统计参考。',
+  }[reason];
 }

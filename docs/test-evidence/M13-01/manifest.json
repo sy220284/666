@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 2,
+  "taskId": "M13-01",
+  "implementationCommit": "771cb7460756c8bf5208ae07d9f45c77f8084ced",
+  "generatedAt": "2026-12-30T04:56:20Z",
+  "files": [
+    {
+      "path": "commands.txt",
+      "bytes": 4741,
+      "sha256": "7bb404de9683cbfaac0c3dc75dded8fb57c5aaea842a14f9e33df913df579077"
+    },
+    {
+      "path": "known-risks.md",
+      "bytes": 1604,
+      "sha256": "d678c7d2e74045238b20d1908fdc4309f823035cf00d8a1caae13db521ebae09"
+    },
+    {
+      "path": "summary.md",
+      "bytes": 4676,
+      "sha256": "bd8ac1d832d426603988bf143706da4dcbf9f97142db12eee0579643105728ee"
+    }
+  ]
+}

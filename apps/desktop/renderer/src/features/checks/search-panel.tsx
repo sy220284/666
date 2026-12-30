@@ -31,6 +31,7 @@ export function SearchPanel({
   readonly readOnly: boolean;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
 }) {
+  const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [sourceTypes, setSourceTypes] = useState<Set<SearchSourceType>>(
     new Set(['draft', 'version', 'entity', 'research']),
@@ -129,15 +130,14 @@ export function SearchPanel({
     };
   }, [beginRequest, bridge, completeRequest, projectId, reloadToken, requestGroup]);
 
-  const search = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    if (!query.trim() || sourceTypes.size === 0) return;
+  const search = async (term: string, sources: Set<SearchSourceType>): Promise<void> => {
+    if (!term.trim() || sources.size === 0) return;
     const generation = beginRequest('search');
     try {
       const outcome = await bridge.searchTools.search({
         projectId,
-        query,
-        sourceTypes: [...sourceTypes],
+        query: term,
+        sourceTypes: [...sources],
         includeArchived: false,
         limit: 100,
       });
@@ -153,10 +153,20 @@ export function SearchPanel({
     }
   };
 
+  const reviewOldTerm = (term: string, source: SearchSourceType): void => {
+    const sources = new Set([source]);
+    setQuery(term);
+    setSourceTypes(sources);
+    setResult(null);
+    searchInput.current?.focus();
+    void search(term, sources);
+  };
+
   const previewReplace = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (readOnly) return;
     const generation = beginRequest('replace');
+    setPlan(null);
     const values = new FormData(event.currentTarget);
     try {
       const outcome = await bridge.searchTools.previewReplace({
@@ -188,8 +198,13 @@ export function SearchPanel({
       });
       if (!isCurrentRequest('replace', generation)) return;
       if (outcome.state === 'success') {
+        const { changedDrafts, skippedLockedCount } = outcome.data;
+        const count = changedDrafts.reduce((sum, item) => sum + item.replacementCount, 0);
         setPlan(outcome.data.plan);
-        setNotice(`替换完成 · ${outcome.data.changedDrafts.length} 个当前稿 · 已创建恢复点。`);
+        setResult(null);
+        setNotice(
+          `替换完成 · ${changedDrafts.length} 个当前稿 · 已替换 ${count} 处 · 锁定保留 ${skippedLockedCount} 处 · 已创建恢复点。`,
+        );
       } else if (outcome.state === 'failure') {
         setNotice(authorErrorSummary(outcome.error));
       }
@@ -300,8 +315,15 @@ export function SearchPanel({
       <p className="feature-status" role="status">
         {notice} · 等待更新 {indexState?.pendingCount ?? 0} · 失败 {indexState?.failedCount ?? 0}
       </p>
-      <form className="filter-bar" onSubmit={(event) => void search(event)}>
+      <form
+        className="filter-bar"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void search(query, sourceTypes);
+        }}
+      >
         <input
+          ref={searchInput}
           aria-label="全文搜索词"
           placeholder="搜索正文、历史版本、设定和研究资料"
           value={query}
@@ -360,14 +382,20 @@ export function SearchPanel({
         <form className="form-grid" onSubmit={(event) => void previewReplace(event)}>
           <label>
             查找
-            <input name="query" required onChange={() => setPlan(null)} />
+            <input name="query" disabled={replacePending} required onChange={() => setPlan(null)} />
           </label>
           <label>
             替换为
-            <input name="replacement" onChange={() => setPlan(null)} />
+            <input name="replacement" disabled={replacePending} onChange={() => setPlan(null)} />
           </label>
           <label>
-            <input defaultChecked name="matchCase" type="checkbox" onChange={() => setPlan(null)} />
+            <input
+              defaultChecked
+              disabled={replacePending}
+              name="matchCase"
+              type="checkbox"
+              onChange={() => setPlan(null)}
+            />
             区分大小写
           </label>
           <button disabled={searchToolsPending || readOnly} type="submit">
@@ -377,13 +405,39 @@ export function SearchPanel({
         {plan ? (
           <div data-replace-plan={plan.planId}>
             <p>
-              {replacePlanStatusLabel(plan.status)} · 命中 {plan.itemCount} · 可以替换{' '}
-              {plan.eligibleCount} · 已锁定跳过 {plan.lockedCount}
+              {replacePlanStatusLabel(plan.status)} · 命中 {plan.itemCount} ·{' '}
+              {replaceItemLabel(plan.status)} {plan.eligibleCount} · 已锁定跳过 {plan.lockedCount}
             </p>
+            {plan.status === 'applied' && plan.query.trim() ? (
+              <div className="inline-actions">
+                <span>人物设定和历史版本保持原样。核对“{plan.query}”</span>
+                <button
+                  disabled={searchToolsPending}
+                  type="button"
+                  onClick={() => reviewOldTerm(plan.query, 'entity')}
+                >
+                  查找相关设定
+                </button>
+                <button
+                  disabled={searchToolsPending}
+                  type="button"
+                  onClick={() => reviewOldTerm(plan.query, 'version')}
+                >
+                  查找历史版本
+                </button>
+                <button
+                  disabled={searchToolsPending}
+                  type="button"
+                  onClick={() => reviewOldTerm(plan.query, 'draft')}
+                >
+                  复查当前稿
+                </button>
+              </div>
+            ) : null}
             {plan.items.map((item) => (
               <p key={item.planItemId}>
-                {item.locked ? '已锁定，跳过' : '可以替换'} · {item.matchedText} →{' '}
-                {item.replacement} · 基于当前保存状态
+                {item.locked ? '已锁定，跳过' : replaceItemLabel(plan.status)} · {item.matchedText}
+                {item.locked ? null : ` → ${item.replacement}`}
               </p>
             ))}
             <button
@@ -448,6 +502,11 @@ function searchIndexStatusLabel(status: SearchProjectResult['indexStatus']): str
   if (status === 'ready') return '全文搜索已就绪';
   if (status === 'rebuilding') return '正在重建全文搜索';
   return '全文搜索需要更新';
+}
+
+function replaceItemLabel(status: ReplacePlan['status']): string {
+  if (status === 'applied') return '已替换';
+  return status === 'preview' ? '可以替换' : '已过期';
 }
 
 function replacePlanStatusLabel(status: ReplacePlan['status']): string {

@@ -311,6 +311,19 @@ describe('VersionPanel remaining edge coverage', () => {
     expect(textContent(view.renderer.root)).toContain('预览失败');
   });
 
+  it('keeps a saved final distinct from a failed memory update', async () => {
+    const harness = bridgeHarness();
+    harness.versionSetFinal.mockResolvedValueOnce({
+      state: 'success',
+      data: { ...document(firstVersionId, '版本一'), finalized: true, digestUpdateFailed: true },
+    });
+    const view = await render(harness);
+    await invoke(action(view.renderer.root, 'final'), 'onClick');
+    expect(textContent(view.renderer.root)).toContain('定稿已保存，长篇记忆更新失败');
+    expect(textContent(view.renderer.root)).toContain('根据定稿重建');
+    expect(harness.versionSetFinal).toHaveBeenCalledOnce();
+  });
+
   it('covers finalize failure and command-coordinator failed outcome', async () => {
     const harness = bridgeHarness();
     harness.versionSetFinal

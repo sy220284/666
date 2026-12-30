@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import process from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
 
@@ -83,7 +84,10 @@ function run() {
     cwd: repositoryRoot,
     env: {
       ...process.env,
-      WORLDFORGE_E2E_OUTPUT_DIR: process.env.WORLDFORGE_E2E_OUTPUT_DIR ?? 'test-results/electron',
+      WORLDFORGE_E2E_OUTPUT_DIR: path.resolve(
+        repositoryRoot,
+        process.env.WORLDFORGE_E2E_OUTPUT_DIR ?? 'test-results/electron',
+      ),
     },
     stdio: 'inherit',
     ...resolveElectronE2ESpawnOptions(process.platform),

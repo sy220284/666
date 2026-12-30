@@ -226,5 +226,36 @@ describe('Writing候选操作', () => {
     expect(editSkeleton).toHaveBeenCalledTimes(1);
     expect(context.selected.get()).toEqual(revised);
     expect(context.statuses.at(-1)).toBe('骨架修订 3 已保存。');
+    const complete = {
+      titleSuggestion: '修订标题',
+      tendency: '强化冲突',
+      endingHook: '门后是谁',
+      beats: [
+        {
+          beatId: 'scene-1',
+          event: '故意落败',
+          order: 1,
+          cause: '隐藏实力',
+          consequence: '引出敌人',
+          informationReleased: ['只公开比赛结果'],
+          characterIntentions: [{ characterId: 'hero', intention: '识别敌人' }],
+          transitionToNext: '转至看台',
+        },
+      ],
+      risks: ['不得提前揭示真实实力'],
+    };
+    await saveSkeletonCandidate(
+      context.context,
+      skeleton,
+      complete.tendency,
+      complete.endingHook,
+      complete,
+    );
+    expect(editSkeleton).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        expectedSkeletonRevisionId: 'revision-a',
+        structuredPayload: complete,
+      }),
+    );
   });
 });

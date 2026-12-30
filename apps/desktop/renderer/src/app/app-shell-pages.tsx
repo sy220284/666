@@ -215,6 +215,7 @@ export function AppShellPages(props: AppShellPagesProps) {
           {(recoveryBridge) => (
             <DataToolsWorkbench
               bridge={recoveryBridge}
+              onNavigate={props.onNavigateToAuthorTarget}
               projectId={props.activeProject!.projectId}
               readOnly={readOnly}
               section={props.dataToolsSection}

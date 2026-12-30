@@ -69,15 +69,32 @@ export const StoryDigestRebuildResultSchema = z.strictObject({
   skippedUnfinalizedChapters: z.number().int().nonnegative(),
 });
 
+const styleRatio = z.number().finite().min(0).max(1);
+
 export const StyleMetricSchema = z.strictObject({
   averageSentenceCharacters: z.number().finite().min(0).max(100_000),
   averageParagraphCharacters: z.number().finite().min(0).max(1_000_000),
-  dialogueRatio: z.number().finite().min(0).max(1),
+  dialogueRatio: styleRatio,
+  // Optional descriptive signals preserve existing saved profiles and bridge callers.
+  shortSentenceRatio: styleRatio.optional(),
+  sentenceLengthVariation: styleRatio.optional(),
+  pausePunctuationRatio: styleRatio.optional(),
+  questionExclamationRatio: styleRatio.optional(),
+  firstPersonMarkerRatio: styleRatio.optional(),
+  thirdPersonMarkerRatio: styleRatio.optional(),
+  connectiveMarkerRatio: styleRatio.optional(),
+  modalParticleRatio: styleRatio.optional(),
+  dialogueAttributionRatio: styleRatio.optional(),
+  repeatedPhraseRatio: styleRatio.optional(),
+  sampleCharacters: z.number().int().nonnegative().optional(),
+  sampleSentences: z.number().int().nonnegative().optional(),
 });
 
 export const StyleProfileSceneMappingSchema = z.strictObject({
   sceneType: z.string().trim().min(1).max(120),
   instructions: z.array(z.string().trim().min(1).max(2_000)).min(1).max(16),
+  sampleVersionIds: z.array(z.uuid()).max(200).optional(),
+  targetMetrics: StyleMetricSchema.nullable().optional(),
 });
 
 export const StyleProfileSchema = z.strictObject({
@@ -192,18 +209,38 @@ export const StyleDeviationInputSchema = z.strictObject({
   projectId: ProjectIdSchema,
   profileId: z.uuid(),
   versionId: z.uuid(),
+  sceneType: z.string().trim().min(1).max(120).optional(),
 });
 
 export const StyleDeviationSchema = z.strictObject({
   projectId: ProjectIdSchema,
   profileId: z.uuid(),
   versionId: z.uuid(),
+  sceneType: z.string().trim().min(1).max(120).optional(),
   status: z.enum(['insufficient_samples', 'within_profile', 'deviated']),
+  referenceSampleCount: z.number().int().nonnegative().optional(),
+  insufficientReason: z
+    .enum(['short_text', 'independent_samples', 'scene_samples', 'no_target'])
+    .optional(),
   measured: StyleMetricSchema,
   target: StyleMetricSchema.nullable(),
   deviations: z.array(
     z.strictObject({
-      metric: z.enum(['averageSentenceCharacters', 'averageParagraphCharacters', 'dialogueRatio']),
+      metric: z.enum([
+        'averageSentenceCharacters',
+        'averageParagraphCharacters',
+        'dialogueRatio',
+        'shortSentenceRatio',
+        'sentenceLengthVariation',
+        'pausePunctuationRatio',
+        'questionExclamationRatio',
+        'firstPersonMarkerRatio',
+        'thirdPersonMarkerRatio',
+        'connectiveMarkerRatio',
+        'modalParticleRatio',
+        'dialogueAttributionRatio',
+        'repeatedPhraseRatio',
+      ]),
       relativeDifference: z.number().finite().nonnegative(),
     }),
   ),

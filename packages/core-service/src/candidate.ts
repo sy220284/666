@@ -34,6 +34,8 @@ import {
   candidateSkeletonPayloadHash,
 } from './candidate-integrity.js';
 import { draftContentHash } from './draft.js';
+import { reviewCandidateStructure } from './candidate-structure-review.js';
+import { readCandidateSemanticReview } from './candidate-semantic-review-read.js';
 import type { ProjectWorkspaceService } from './project-workspace.js';
 import { sqliteResult } from './database/sqlite-result.js';
 
@@ -228,7 +230,7 @@ function summaryQuery(where: string): string {
          WHERE ${where}`;
 }
 
-function readSummary(
+export function readCandidateSummary(
   database: DatabaseSync,
   input: { readonly projectId: string; readonly chapterId: string; readonly candidateId: string },
 ): CandidateSummary {
@@ -239,7 +241,7 @@ function readSummary(
   return mapSummary(row);
 }
 
-function readBlocks(database: DatabaseSync, candidateId: string): CandidateBlock[] {
+export function readBlocks(database: DatabaseSync, candidateId: string): CandidateBlock[] {
   const sourceRows = sqliteResult<CandidateSourceRow[]>(
     database
       .prepare(
@@ -516,7 +518,7 @@ export class CandidateService {
   get(raw: CandidateGetInput): CandidateDocument {
     const input = CandidateGetInputSchema.parse(raw);
     return this.#workspace.readProject(input.projectId, (database) => {
-      const summary = readSummary(database, input);
+      const summary = readCandidateSummary(database, input);
       if (summary.candidateType === 'skeleton') {
         const row = database
           .prepare(
@@ -568,7 +570,14 @@ export class CandidateService {
         );
       }
       try {
-        return ProseCandidateDocumentSchema.parse({ ...summary, blocks });
+        const structureReview = reviewCandidateStructure(database, summary, blocks);
+        const semanticReview = readCandidateSemanticReview(database, summary);
+        return ProseCandidateDocumentSchema.parse({
+          ...summary,
+          blocks,
+          ...(structureReview ? { structureReview } : {}),
+          ...(semanticReview ? { semanticReview } : {}),
+        });
       } catch (error) {
         throw new CandidateServiceError(
           'CANDIDATE_INVALID',
@@ -587,7 +596,7 @@ export class CandidateService {
   ): Promise<SkeletonCandidateDocument> {
     const input = CandidateEditSkeletonInputSchema.parse(raw);
     return this.#workspace.writeProject(requestId, input.projectId, (database) => {
-      const current = readSummary(database, input);
+      const current = readCandidateSummary(database, input);
       if (current.candidateType !== 'skeleton') {
         throw new CandidateServiceError(
           'CANDIDATE_INVALID',
@@ -608,20 +617,41 @@ export class CandidateService {
       }
       const source = database
         .prepare(
-          `SELECT source_fingerprint AS sourceFingerprint
+          `SELECT source_fingerprint AS sourceFingerprint, structured_payload_json AS payloadJson
              FROM candidate_skeleton_revisions
             WHERE id = ? AND candidate_id = ?`,
         )
         .get(current.skeletonRevisionId, current.candidateId) as
-        { readonly sourceFingerprint: string } | undefined;
+        { readonly sourceFingerprint: string; readonly payloadJson: string } | undefined;
       if (!source) {
         throw new CandidateServiceError(
           'CANDIDATE_INVALID',
           'The current Skeleton revision source is missing.',
         );
       }
-      const structuredPayload = SkeletonCandidateOutputSchema.parse(input.structuredPayload);
-      const payloadSchemaVersion = 1;
+      const currentPayload = SkeletonCandidateOutputSchema.parse(JSON.parse(source.payloadJson));
+      if (
+        candidateSkeletonPayloadHash(currentPayload) !== current.payloadHash ||
+        candidateSkeletonContentHash(current.payloadSchemaVersion, current.payloadHash) !==
+          current.contentHash
+      ) {
+        throw new CandidateServiceError(
+          'CANDIDATE_INVALID',
+          'The current Skeleton revision hash does not match its content.',
+        );
+      }
+      const { branchAnalysis: _requestedAnalysis, ...editedPlan } =
+        SkeletonCandidateOutputSchema.parse(input.structuredPayload);
+      const { branchAnalysis: previousAnalysis, ...previousPlan } = currentPayload;
+      const changedPlan =
+        candidateSkeletonPayloadHash(editedPlan) !== candidateSkeletonPayloadHash(previousPlan);
+      // The branch comparison is tied to the exact model-generated plan; an author
+      // edit remains usable but must not carry stale reasoning from a different plan.
+      const structuredPayload = SkeletonCandidateOutputSchema.parse({
+        ...editedPlan,
+        ...(!changedPlan && previousAnalysis ? { branchAnalysis: previousAnalysis } : {}),
+      });
+      const payloadSchemaVersion = structuredPayload.branchAnalysis ? 2 : 1;
       const payloadHash = candidateSkeletonPayloadHash(structuredPayload);
       const contentHash = candidateSkeletonContentHash(payloadSchemaVersion, payloadHash);
       const revisionId = this.#idFactory();
@@ -657,7 +687,7 @@ export class CandidateService {
         );
       }
       return SkeletonCandidateDocumentSchema.parse({
-        ...readSummary(database, input),
+        ...readCandidateSummary(database, input),
         structuredPayload,
       });
     });
@@ -666,7 +696,7 @@ export class CandidateService {
   discard(requestId: string, raw: CandidateDiscardInput): Promise<CandidateSummary> {
     const input = CandidateDiscardInputSchema.parse(raw);
     return this.#workspace.writeProject(requestId, input.projectId, (database) => {
-      const current = readSummary(database, input);
+      const current = readCandidateSummary(database, input);
       if (current.status !== 'pending') {
         throw new CandidateServiceError(
           'CANDIDATE_STATUS_CONFLICT',
@@ -687,7 +717,7 @@ export class CandidateService {
           'The Candidate status changed before discard.',
         );
       }
-      return readSummary(database, input);
+      return readCandidateSummary(database, input);
     });
   }
 }

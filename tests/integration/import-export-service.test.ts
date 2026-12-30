@@ -125,7 +125,12 @@ describe('M1-09 TXT and Markdown import/export', () => {
         ],
       });
       expect(catalog().chapters[0]?.state).toBe('revised');
-      const input = { projectId, versionIds: [versionId], format: 'txt' as const, fileName: '定稿' };
+      const input = {
+        projectId,
+        versionIds: [versionId],
+        format: 'txt' as const,
+        fileName: '定稿',
+      };
       const exported = await value.service.exportVersions(input, value.exportDirectory);
       expect(await readFile(exported.filePath, 'utf8')).toContain('沈砚走进南城。');
       await value.structure.deleteChapter(randomUUID(), { projectId, chapterId });

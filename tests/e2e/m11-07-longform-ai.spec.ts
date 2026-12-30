@@ -65,7 +65,9 @@ test('长篇作者可用命令面板进入生成，并管理记忆、文风和�
     await expect(palette.getByRole('option', { name: /规划这一章/u })).toBeVisible();
     await expect(palette.getByRole('option', { name: /生成这一章/u })).toBeVisible();
     await expect(palette.getByRole('option', { name: /改写选中内容/u })).toBeVisible();
-    await expect(palette.getByRole('searchbox')).toBeFocused();
+    await expect(
+      palette.getByRole('combobox', { name: '搜索章节、人物、设定、伏笔、版本或命令' }),
+    ).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(palette).toHaveCount(0);
     await expect(page.locator('[data-open-command-palette]')).toBeFocused();

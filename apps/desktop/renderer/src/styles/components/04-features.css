@@ -208,8 +208,22 @@
       min-height: 54px;
     }
 
-    .react-top-bar > .quiet-button,
     .react-project-context > span:not([data-active-project-readonly]) {
+      display: none;
+    }
+
+    body[data-layout-mode='compact'] .react-top-bar > .quiet-button {
+      display: inline-flex;
+      justify-content: center;
+      min-width: var(--control-height);
+      padding: 0;
+    }
+
+    body[data-layout-mode='compact'] .react-top-bar > .quiet-button > .workbench-icon {
+      display: inline-block;
+    }
+
+    body[data-layout-mode='compact'] .react-top-bar > .quiet-button > :is(span, kbd) {
       display: none;
     }
 

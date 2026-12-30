@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -59,6 +59,27 @@ describe('packaged renderer protocol', () => {
     );
     expect(script.status).toBe(200);
     expect(script.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+  });
+
+  it('serves the bundled study illustration as a local WebP without expanding the asset allowlist', async () => {
+    const asset = 'assets/worldforge-autumn-study.webp';
+    const illustration = await readFile(
+      new URL(
+        '../../apps/desktop/renderer/src/assets/worldforge-autumn-study.webp',
+        import.meta.url,
+      ),
+    );
+    await mkdir(path.join(rendererRoot, 'assets'));
+    await writeFile(path.join(rendererRoot, asset), illustration);
+    await writeFile(path.join(rendererRoot, 'other.webp'), illustration);
+    const url = 'worldforge-app://renderer/' + asset;
+    expect(resolveRendererAsset(url, rendererRoot)).toBe(path.join(rendererRoot, asset));
+    const response = await createRendererAssetResponse(url, rendererRoot);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/webp');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(illustration);
+    expect(resolveRendererAsset('worldforge-app://renderer/other.webp', rendererRoot)).toBeNull();
   });
 
   it('rejects foreign hosts, unsupported files, traversal and missing assets', async () => {

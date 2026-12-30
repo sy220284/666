@@ -969,8 +969,8 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
       });
       expect(layout.mode).toBe(scenario.mode);
       expect(layout.horizontalOverflow).toBeLessThanOrEqual(1);
-      expect(layout.homeWidth).toBeGreaterThanOrEqual(1_400);
-      expect(layout.homeWidth).toBeLessThanOrEqual(1_481);
+      expect(layout.homeWidth).toBeGreaterThanOrEqual(scenario.width >= 3_440 ? 2_250 : 1_800);
+      expect(layout.homeWidth).toBeLessThanOrEqual(2_361);
       expect(layout.homeLeft).toBeGreaterThanOrEqual(layout.mainLeft - 1);
       expect(layout.homeRight).toBeLessThanOrEqual(layout.mainRight + 1);
       expect(layout.topRight).toBeLessThanOrEqual(layout.innerWidth + 1);
@@ -1085,7 +1085,10 @@ test('uses real Chromium device scaling for the 2560×1440 DPI matrix', async ()
       expect(displayScaleFactor).toBeCloseTo(scenario.scaleFactor, 2);
       expect(rendererMetrics.horizontalOverflow).toBeLessThanOrEqual(1);
       expect(rendererMetrics.homeRight).toBeLessThanOrEqual(rendererMetrics.innerWidth + 1);
-      expect(rendererMetrics.homeWidth).toBeLessThanOrEqual(1_481);
+      expect(rendererMetrics.homeWidth).toBeGreaterThanOrEqual(
+        Math.min(1_400, effectiveWidth - 330),
+      );
+      expect(rendererMetrics.homeWidth).toBeLessThanOrEqual(Math.min(2_361, effectiveWidth));
       expect(rendererMetrics.navWidth).toBeGreaterThanOrEqual(220);
       await captureMatrixScreenshot(page, screenshotDirectory, scenario.name, 2_560, 1_440);
     } finally {

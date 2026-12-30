@@ -25,7 +25,7 @@ export function focusAuthorReturnTarget(focusKey: string | null): boolean {
     document.querySelectorAll<HTMLElement>('[data-author-return-key]'),
   ).find((element) => element.dataset.authorReturnKey === focusKey);
   if (!target) return false;
-  target.focus();
+  target.focus({ preventScroll: true });
   return document.activeElement === target;
 }
 

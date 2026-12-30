@@ -24,6 +24,7 @@ const contentTypes = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
+  ['.webp', 'image/webp'],
 ]);
 
 export function resolveRendererAsset(requestUrl: string, rendererRoot: string): string | null {
@@ -43,7 +44,9 @@ export function resolveRendererAsset(requestUrl: string, rendererRoot: string): 
   }
   if (decodedPath.includes('\0')) return null;
   const relativeAsset = decodedPath.replace(/^\/+/u, '');
-  if (!relativeAsset || !contentTypes.has(path.extname(relativeAsset).toLowerCase())) return null;
+  const extension = path.extname(relativeAsset).toLowerCase();
+  if (!relativeAsset || !contentTypes.has(extension)) return null;
+  if (extension === '.webp' && relativeAsset !== 'assets/worldforge-autumn-study.webp') return null;
 
   const canonicalRoot = path.resolve(rendererRoot);
   const assetPath = path.resolve(canonicalRoot, relativeAsset);

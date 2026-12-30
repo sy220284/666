@@ -110,6 +110,7 @@ export function AppShellLayout(props: AppShellLayoutProps) {
         </div>
         <button
           aria-expanded={props.commandPaletteOpen}
+          aria-label="搜索与命令"
           data-command-id="system.commandPalette"
           className="quiet-button react-command-palette-trigger"
           data-open-command-palette
@@ -118,7 +119,7 @@ export function AppShellLayout(props: AppShellLayoutProps) {
           onClick={() => props.onCommandPaletteOpenChange(true)}
         >
           <WorkbenchIcon name="search" />
-          搜索与命令{' '}
+          <span>搜索与命令</span>
           <kbd>
             {commandPaletteShortcutLabel(
               globalThis.navigator?.platform ?? '',
@@ -128,6 +129,7 @@ export function AppShellLayout(props: AppShellLayoutProps) {
         </button>
         <button
           aria-expanded={props.helpOpen}
+          aria-label="帮助"
           className="quiet-button"
           data-open-context-help
           ref={props.helpTrigger}
@@ -138,6 +140,7 @@ export function AppShellLayout(props: AppShellLayoutProps) {
           <span>帮助</span>
         </button>
         <button
+          aria-label="设置"
           className="quiet-button"
           data-command-id="navigation.settings"
           data-open-settings

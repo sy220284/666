@@ -365,7 +365,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, calc(270px * var(--ui-scale)));
     align-items: center;
     gap: 28px;
-    min-height: 290px;
+    min-height: clamp(290px, 15vw, 420px);
     overflow: hidden;
     padding: 32px 34px;
     border: 1px solid #8c6d43;
@@ -1342,7 +1342,7 @@
 
 @layer components {
   .react-home-page {
-    width: min(1480px, 100%);
+    width: min(100%, clamp(1480px, 82cqi, 2360px));
     min-width: 0;
     margin-inline: auto;
   }

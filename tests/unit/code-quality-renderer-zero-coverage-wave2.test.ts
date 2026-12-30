@@ -45,7 +45,8 @@ describe('代码质量治理：Renderer 0% 岛第二批直接渲染', () => {
     expect(html).toContain('卷章目录');
     expect(html).toContain('正在读取作品核心');
     expect(html).toContain('故事大纲');
-    expect(html).toContain('从左侧选择章节后编辑场景');
+    expect(html).toContain('id="planning-scenes"');
+    expect(html).toContain('先在卷章目录选择一章，再安排这章的目标、冲突与结果。');
   });
 
   it('覆盖简明规划的加载态，确保同一 ProjectBrief 入口可渲染', () => {

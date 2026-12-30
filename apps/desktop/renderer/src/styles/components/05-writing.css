@@ -35,6 +35,7 @@
   }
 
   .writing-editor-card {
+    container: writing-content / inline-size;
     min-width: 0;
     min-height: 38rem;
     border: 1px solid var(--color-border-subtle);
@@ -94,6 +95,7 @@
 
   .worldforge-editor {
     min-height: 31rem;
+    background-color: var(--color-bg-paper);
     color: var(--color-text-primary);
     outline: none;
     font-family: var(--font-reading, 'Noto Serif SC', 'Songti SC', serif);
@@ -103,6 +105,16 @@
     white-space: pre-wrap;
     caret-color: var(--color-accent-primary);
     overflow-wrap: anywhere;
+  }
+
+  @media (min-height: 1100px) {
+    .draft-editor-host {
+      min-height: max(35rem, calc(100dvh - 26rem));
+    }
+
+    .worldforge-editor {
+      min-height: max(31rem, calc(100dvh - 32rem));
+    }
   }
 
   .worldforge-editor:focus-visible {
@@ -497,6 +509,37 @@
     gap: var(--space-3, 12px);
     margin: 0;
     padding-inline-start: 1.6rem;
+  }
+
+  /* Measure the actual content pane, not the surrounding three-column workspace. */
+  @container writing-content (max-width: 56rem) {
+    .version-history-layout,
+    .version-compare-grid,
+    .candidate-compare-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .version-row {
+      align-items: flex-start;
+      flex-direction: column;
+      overflow-wrap: anywhere;
+    }
+
+    .version-row__actions {
+      justify-content: flex-start;
+    }
+
+    .version-create-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container writing-content (max-width: 34rem) {
+    .version-create-grid,
+    .generation-grid,
+    .generation-provenance {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   @container writing-workbench (max-width: 70rem) {

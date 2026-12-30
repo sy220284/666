@@ -117,10 +117,15 @@ test('写作辅助精准跳转场景节拍并恢复来源位置与焦点', async
       `[data-author-return-key="writing-assistance:scene-beat:${beatId}"]`,
     );
     await expect(sourceButton).toBeVisible();
-    const sourceScrollTop = await page.locator('.react-main').evaluate((element) => {
+    await page.locator('.react-main').evaluate((element) => {
       element.scrollTop = 320;
-      return element.scrollTop;
     });
+    // At a medium-width window the context panel may sit below the manuscript.
+    // Record the actual position from which the author can activate the scene link.
+    await sourceButton.scrollIntoViewIfNeeded();
+    const sourceScrollTop = await page
+      .locator('.react-main')
+      .evaluate((element) => element.scrollTop);
     await sourceButton.click();
 
     await expect(page.locator(`[data-scene-beat-navigation="${beatId}"]`)).toContainText(

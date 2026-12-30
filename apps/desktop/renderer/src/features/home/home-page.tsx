@@ -95,8 +95,8 @@ export function HomePage(props: HomePageProps) {
           className="home-hero__art"
           src="./assets/worldforge-autumn-study.webp"
           alt=""
-          width="1800"
-          height="600"
+          width="2171"
+          height="724"
         />
         <div className="home-hero__content">
           <p className="home-hero__eyebrow">

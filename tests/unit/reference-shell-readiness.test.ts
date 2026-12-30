@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ReactElement } from 'react';
+import { PlanningWorkbench } from '../../apps/desktop/renderer/src/features/planning/planning-workbench.js';
+import type { ComponentProps, ReactElement } from 'react';
 
 import {
   ReferenceProjectReadGate,
@@ -74,6 +75,26 @@ describe('reference shell readiness and safe destinations', () => {
     });
   }
 
+  it('persists beginner mode only after an accepted transition from structure', async () => {
+    for (const accepted of [false, true]) {
+      const input = createAppShellPagesFixture({
+        route: 'structure',
+        activeProject: createShellProjectFixture(),
+        onTransitionToRoute: vi.fn(async () => accepted),
+      });
+      const page = elements(renderAppShellPagesFixture(input)).find(
+        (node) => node.type === PlanningWorkbench,
+      );
+      const props = contractInput<ComponentProps<typeof PlanningWorkbench>>(page!.props);
+      expect(props.disclosureMode).toBe('professional');
+      props.onDisclosureModeChange('beginner');
+      expect(input.onSaveSettings).not.toHaveBeenCalled();
+      await flush();
+      expect(input.onTransitionToRoute).toHaveBeenCalledWith('planning');
+      if (accepted) expect(input.onSaveSettings).toHaveBeenCalledWith({ defaultMode: 'beginner' });
+      else expect(input.onSaveSettings).not.toHaveBeenCalled();
+    }
+  });
   it('opens the real state-review section without changing sections after cancelled navigation', async () => {
     for (const accepted of [false, true]) {
       const input = createAppShellPagesFixture({

@@ -57,7 +57,7 @@ export function PublicationPresets({
   const [pending, setPending] = useState(false);
   const all = selectedAllFinalized(selected, catalog.versions);
   const exists = presets.some((p) => p.name === name.trim());
-  const persist = async (next: Presets) => {
+  const savePresets = async (next: Presets) => {
     if (pending || disabled) return;
     setPending(true);
     try {
@@ -94,7 +94,7 @@ export function PublicationPresets({
             type="button"
             disabled={pending || disabled}
             aria-label={'移除模板' + p.name}
-            onClick={() => void persist(presets.filter((item) => item.name !== p.name))}
+            onClick={() => void savePresets(presets.filter((item) => item.name !== p.name))}
           >
             移除模板
           </button>
@@ -130,7 +130,7 @@ export function PublicationPresets({
           presets.length >= 8
         }
         onClick={() =>
-          void persist([
+          void savePresets([
             ...presets,
             {
               name: name.trim(),

@@ -62,8 +62,10 @@ function Preview({
   onMemoryRecallSelectionChange,
   readOnly,
 }: Props) {
-  const references = useSyncExternalStore(subscribeResearchSelection, () =>
-    researchSelectionSnapshot(projectId),
+  const references = useSyncExternalStore(
+    subscribeResearchSelection,
+    () => researchSelectionSnapshot(projectId),
+    () => researchSelectionSnapshot(projectId),
   );
   const [loaded, setData] = useState<{
     projection: Assist;

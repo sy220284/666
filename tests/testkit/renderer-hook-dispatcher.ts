@@ -10,6 +10,8 @@ export interface RendererHookController {
 }
 
 interface HookDispatcher {
+  useSyncExternalStore<T>(subscribe: unknown, getSnapshot: () => T): T;
+  useDebugValue(value: unknown): void;
   useCallback<T>(callback: T): T;
   useEffect(effect: HookEffect): void;
   useMemo<T>(factory: () => T): T;
@@ -33,6 +35,10 @@ const clientInternals = rendererReact[clientInternalsKey] as ReactClientInternal
 export function installRendererHookDispatcher(controller: RendererHookController): () => void {
   const previous = clientInternals.H;
   clientInternals.H = {
+    useSyncExternalStore<T>(_subscribe: unknown, getSnapshot: () => T): T {
+      return getSnapshot();
+    },
+    useDebugValue: () => undefined,
     useCallback<T>(callback: T): T {
       return callback;
     },

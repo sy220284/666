@@ -78,8 +78,10 @@ export function researchChoices(
 
 export function ChapterResearch(props: Scope) {
   const [open, setOpen] = useState(false);
-  const selected = useSyncExternalStore(subscribeResearchSelection, () =>
-    researchSelectionSnapshot(props.projectId),
+  const selected = useSyncExternalStore(
+    subscribeResearchSelection,
+    () => researchSelectionSnapshot(props.projectId),
+    () => researchSelectionSnapshot(props.projectId),
   );
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>

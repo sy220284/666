@@ -168,3 +168,25 @@ describe('workflow structure policy', () => {
     expect(errors).toContain('unsafe.yml: every checkout must set persist-credentials: false');
   });
 });
+
+describe('PR policy trust boundary', () => {
+  it('accepts only the Quality trigger', async () => {
+    const file = 'pr-policy.yml';
+    const source = await readFile('.github/workflows/pr-policy.yml', 'utf8');
+    expect(validateWorkflowStructure(file, source)).toEqual([]);
+    for (const changed of [
+      source.replace(
+        'on:\n',
+        'on:\n  pull_request_target:\n    branches: [main]\n    types: [reopened]\n',
+      ),
+      source.replace('workflows: [Quality]', 'workflows: [Security]'),
+      source.replace('types: [in_progress]', 'types: [completed]'),
+      source.replace('contents: read', 'contents: write'),
+      source.replace('needs: validate', 'needs: unrelated'),
+      source.replace('await verifyPublication();', ''),
+      source.replaceAll('ref: ${{ github.sha }}', 'ref: work'),
+    ]) {
+      expect(validateWorkflowStructure(file, changed).length).toBeGreaterThan(0);
+    }
+  });
+});

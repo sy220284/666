@@ -118,8 +118,16 @@ Integration Branch Synchronization负责Ref同步；Branch Inventory/Hygiene负�
 ## 8. 永久自动化约束
 
 - 工作流必须通用，不得硬编码任务ID、固定PR编号或临时任务分支。
-- 除受控PR Policy外，不引入额外高权限`pull_request_target`；禁止`repository_dispatch`作为隐藏写入通道。
+- 禁止使用高权限`pull_request_target`；禁止`repository_dispatch`作为隐藏写入通道。
 - Checkout必须关闭凭据持久化。
 - CI验证已提交的PR Head，正式源码、任务状态与Evidence不得由CI临时写回分支。
 - 只有Controlled Merge可以正常写main；Integration Branch Synchronization只能更新`work/governance`集成Ref。
 - 新增永久能力必须同步自动化库存、CI策略、当前权威文档和测试。
+
+## PR Policy 触发迁移
+
+Quality 的 PR 运行进入 `in_progress` 时，主线上的 PR Policy 通过 `workflow_run` 独立启动。仅接受本仓库的 `work` 和 `governance`，校验 Quality 路径、事件、唯一开放 PR、主线与候选提交。运行过程中任一提交变化均需重新验证。
+
+校验作业使用只读权限，从触发时的主线提交加载脚本和锁定依赖。发布作业在独立运行器中仅检出可信主线，重新查询 PR 并核对编号和提交，再向确切的候选提交发布 `pr-policy`。发布作业不接收候选代码或构建产物。四项门禁和受控合并流程保持不变。
+
+PR Policy 只接受 Quality 关联的唯一 PR。重新打开 PR 由 Quality 触发验证。若主线或候选提交发生变化，须在新基线上重新运行检查。

@@ -177,10 +177,13 @@ async function main() {
   ]);
 
   const prPolicy = workflows.get('pr-policy.yml');
+  if (!/types: \[(?:in_progress|requested)\]/u.test(prPolicy)) {
+    errors.push('pr-policy.yml: require a Quality start event');
+  }
   requireText(errors, 'pr-policy.yml', prPolicy, [
     'workflow_run:',
     'workflows: [Quality]',
-    'types: [in_progress]',
+
     'single-work-policy.mjs bind',
     'await verifyPublication();',
     'path: trusted',
@@ -228,7 +231,15 @@ async function main() {
     'INTEGRATION_SYNCHRONIZATION_OUTPUT:',
     'work-synchronization.mjs',
   ]);
-  forbidText(errors, 'work-synchronization.yml', integrationSynchronization, ['workflow_run:']);
+  const splitSync = integrationSynchronization.includes('workflow_run:');
+  if (splitSync) {
+    requireText(errors, 'work-synchronization.yml', integrationSynchronization, [
+      'workflows: [Main Verification]',
+      'types: [completed]',
+      "github.event.workflow_run.conclusion == 'success'",
+      "github.event.workflow_run.head_branch == 'main'",
+    ]);
+  }
 
   const mainVerification = workflows.get('main-verification.yml');
   requireText(errors, 'main-verification.yml', mainVerification, [
@@ -236,10 +247,14 @@ async function main() {
     'source_head_sha:',
     'statuses: write',
     'scripts/main-verification.mjs',
-    'synchronize-work:',
-    'name: synchronize-integrations',
-    'INTEGRATION_SYNCHRONIZATION_OUTPUT:',
-    'work-synchronization.mjs',
+    ...(splitSync
+      ? []
+      : [
+          'synchronize-work:',
+          'name: synchronize-integrations',
+          'INTEGRATION_SYNCHRONIZATION_OUTPUT:',
+          'work-synchronization.mjs',
+        ]),
     'tree identity',
   ]);
   forbidText(errors, 'main-verification.yml', mainVerification, ['Main static verification']);

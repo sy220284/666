@@ -82,7 +82,23 @@ function runDelegate(delegate) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
+export function requiresHistoricalScan({ headRef, pullBody, files }) {
+  if (headRef !== 'governance' || taskIdFromPullBody(pullBody) || !files.length) return true;
+  return files.some(
+    (file) => !isMaintenancePath(file) || /^docs\/(?:tasks|test-evidence)\//u.test(file),
+  );
+}
+
 function main() {
+  if (process.argv[2] === 'history-route') {
+    const required = requiresHistoricalScan({
+      headRef: process.env.GITHUB_HEAD_REF,
+      pullBody: process.env.EVIDENCE_PR_BODY,
+      files: changedFiles(process.env.EVIDENCE_BASE_SHA),
+    });
+    console.log('history_required=' + required);
+    return;
+  }
   const delegate = process.argv[2];
   const decision = evidenceEntryDecision({
     final: booleanEnvironment(process.env.EVIDENCE_FINAL),

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { baseGateAction } from '../../.github/governance/automerge-base-gate.mjs';
 import { waitForSynchronizedIntegrationRef } from '../../.github/governance/work-synchronization.mjs';
-import { evidenceEntryDecision } from '../../scripts/evidence-policy-entry.mjs';
+import {
+  evidenceEntryDecision,
+  requiresHistoricalScan,
+} from '../../scripts/evidence-policy-entry.mjs';
 import { riskPlan, securityPerformanceRoute } from '../../scripts/ci-risk-policy.mjs';
 import { fullQualityRunPassed, taskIdFromPullBody } from '../../scripts/ready-closure-route.mjs';
 
@@ -218,4 +221,22 @@ describe('Evidence收口复用完整Quality', () => {
     expect(taskIdFromPullBody('<!-- worldforge-task: M10-23 -->')).toBe('M10-23');
     expect(taskIdFromPullBody('worldforge-task: M10-23')).toBeNull();
   });
+});
+
+it('纯治理维护独立审计历史，任务、证据和未知范围继续严格核验', () => {
+  const maintenance = {
+    headRef: 'governance',
+    pullBody: '',
+    files: ['.github/workflows/quality.yml'],
+  };
+  expect(requiresHistoricalScan(maintenance)).toBe(false);
+  for (const change of [
+    { headRef: 'work' },
+    { pullBody: '<!-- worldforge-task: M10-03 -->' },
+    { files: [] },
+    { files: ['docs/tasks/TASK_INDEX.md'] },
+    { files: ['docs/test-evidence/M10-03/README.md'] },
+    { files: ['apps/desktop/main.ts'] },
+  ])
+    expect(requiresHistoricalScan({ ...maintenance, ...change })).toBe(true);
 });

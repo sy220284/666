@@ -250,6 +250,9 @@ jobs:
         run: >-
           pnpm exec vitest run
           tests/unit/ci-efficiency.test.ts
+          tests/unit/work-synchronization.test.ts
+          tests/unit/workflow-structure-policy.test.ts
+          tests/unit/governance-main-verification.test.ts
           tests/unit/ci-draft-routing.test.ts
           tests/unit/automated-verification-authority.test.ts
           tests/unit/evidence-policy.test.ts
@@ -261,7 +264,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: pnpm release:check
+      - name: Route historical audit independently of changed evidence
+        id: history
+        env:
+          EVIDENCE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVIDENCE_PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/evidence-policy-entry.mjs history-route >> "$GITHUB_OUTPUT"
       - name: Scan effective Verified Evidence
+        if: steps.history.outputs.history_required != 'false'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TASK_BASE_REF: ${{ github.event.pull_request.base.sha }}

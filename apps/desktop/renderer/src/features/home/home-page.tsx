@@ -771,10 +771,10 @@ const onboardingEntries: readonly {
   readonly title: string;
   readonly description: string;
 }[] = [
-  { id: 'quick', title: '快速开始', description: '只填写作品名称，立即进入第一章。' },
+  { id: 'quick', title: '快速开始', description: '自动创建第一卷和第一章，直接开始写。' },
   { id: 'complete', title: '完整流程', description: '按五步准备故事、人物与第一章。' },
   { id: 'import', title: '导入已有作品', description: '先建安全工作区，再进入受控导入预览。' },
-  { id: 'blank', title: '空白作品', description: '只填名称并选择位置，自由搭建。' },
+  { id: 'blank', title: '空白作品', description: '不预建卷章，自己搭建目录。' },
 ];
 
 function entryTitle(entry: OnboardingEntry): string {

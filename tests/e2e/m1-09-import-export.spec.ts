@@ -141,6 +141,8 @@ test('previews, restructures, imports and atomically exports selected Versions',
     const choices = page.locator('[data-export-version-choice]');
     await expect(choices).toHaveCount(2);
     for (let index = 0; index < 2; index += 1) await choices.nth(index).check();
+    await expect(page.locator('[data-export-scope]')).toContainText('全书 2 章 · 已选 2 章');
+    await expect(page.locator('[data-export-scope]')).toContainText('有正文未定稿 2 章');
     await page.locator('[data-export-format]').selectOption('markdown');
     await page.locator('[data-export-file-name]').fill('M1稳定稿');
     await page.locator('[data-export-versions]').click();

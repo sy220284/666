@@ -967,6 +967,9 @@ describe('M11-07 Ctrl+K command palette', () => {
         skeletonCandidates: [skeletonCandidate],
       }),
     );
+    expect(staleMarkup).toContain('核对本章创作来源');
+    expect(staleMarkup).toContain('铜铃建议稿 · 第 2 版');
+    expect(staleMarkup).toContain('前文摘要只使用本章之前的定稿');
     expect(staleMarkup).toContain('来源已变化');
     expect(staleMarkup).toContain('我已知晓');
 

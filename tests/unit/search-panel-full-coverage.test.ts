@@ -285,7 +285,8 @@ function createBridge(overrides: Record<string, unknown> = {}) {
     applyReplace: vi.fn().mockResolvedValue(
       success({
         plan: replacePlan('applied'),
-        changedDrafts: [{ draftId, chapterId }],
+        changedDrafts: [{ draftId, chapterId, replacementCount: 1 }],
+        skippedLockedCount: 1,
       }),
     ),
     upsertDictionary: vi.fn().mockResolvedValue(success({ projectId, entries: dictionary })),
@@ -439,7 +440,8 @@ describe('SearchPanel coverage', () => {
       .mockResolvedValueOnce(
         success({
           plan: replacePlan('applied'),
-          changedDrafts: [{ draftId, chapterId }],
+          changedDrafts: [{ draftId, chapterId, replacementCount: 1 }],
+          skippedLockedCount: 1,
         }),
       )
       .mockResolvedValueOnce(failure());
@@ -477,7 +479,7 @@ describe('SearchPanel coverage', () => {
           status: 'stale',
         }),
       );
-    const { bridge } = createBridge({
+    const { bridge, methods } = createBridge({
       previewReplace,
       applyReplace,
       upsertDictionary,
@@ -498,7 +500,7 @@ describe('SearchPanel coverage', () => {
     });
     expect(previewReplace).toHaveBeenCalledWith(expect.objectContaining({ matchCase: true }));
     expect(textContent(renderer.root)).toContain('等待确认 · 命中 2');
-    expect(textContent(renderer.root)).toContain('已锁定，跳过 · 旧词 → 新词');
+    expect(textContent(renderer.root)).toContain('已锁定，跳过 · 旧词');
 
     await act(async () => {
       invoke(button(renderer.root, '创建恢复点并替换'), 'onClick');
@@ -506,6 +508,21 @@ describe('SearchPanel coverage', () => {
     });
     expect(textContent(renderer.root)).toContain('替换完成 · 1 个当前稿');
     expect(textContent(renderer.root)).toContain('已经替换');
+    expect(textContent(renderer.root)).toContain('已替换 1 处 · 锁定保留 1 处');
+    for (const [label, source] of [
+      ['查找相关设定', 'entity'],
+      ['查找历史版本', 'version'],
+      ['复查当前稿', 'draft'],
+    ] as const) {
+      await act(async () => {
+        invoke(button(renderer.root, label), 'onClick');
+        await flush();
+      });
+      expect(methods.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ projectId, query: '旧词', sourceTypes: [source] }),
+      );
+    }
+    expect(applyReplace).toHaveBeenCalledOnce();
 
     await act(async () => {
       invoke(

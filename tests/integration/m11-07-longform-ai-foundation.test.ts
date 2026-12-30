@@ -484,6 +484,62 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
     }
   });
 
+  it('drops former prior chapters from memory after reordering even with a matching query', async () => {
+    const harness = await createHarness();
+    try {
+      const { projectId } = await harness.workspace.create(
+        randomUUID(),
+        { name: '倒叙回写', channel: '悬疑' },
+        harness.parent,
+      );
+      const volume = harness.structure.list(projectId).volumes[0]!;
+      const reveal = volume.chapters[0]!;
+      const updated = await harness.structure.createChapter(randomUUID(), {
+        projectId,
+        volumeId: volume.id,
+        title: '雨夜',
+        placement: { kind: 'end' },
+      });
+      const chapterId = updated.volumes[0]!.chapters[1]!.id;
+      const { versionId } = await createVersion(
+        harness,
+        projectId,
+        reveal.id,
+        '谜底定稿',
+        '铜铃中藏着密钥，守灯人才是幕后主使。',
+      );
+      await harness.versions.setFinal(randomUUID(), { projectId, chapterId: reveal.id, versionId });
+      const sources = () => {
+        const context = harness.constraints.build({
+          projectId,
+          chapterId,
+          taskType: 'chapter',
+          query: '铜铃',
+          maxSupplementalResults: 12,
+        });
+        return Object.values(context.sections).flat();
+      };
+      expect(sources().some((item) => item.sourceType === 'chapter_digest')).toBe(true);
+      await harness.structure.moveChapter(randomUUID(), {
+        projectId,
+        chapterId,
+        targetVolumeId: volume.id,
+        placement: { kind: 'start' },
+      });
+      await harness.longform.rebuild(randomUUID(), {
+        projectId,
+        scopeType: 'project',
+        scopeId: projectId,
+      });
+      const after = sources();
+      expect(after.some((item) => item.sourceVersionId === versionId)).toBe(false);
+      expect(after.some((item) => item.content.includes('幕后主使'))).toBe(false);
+      expect(after.some((item) => item.sourceType.endsWith('_digest'))).toBe(false);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
   it('learns author-selected independent chapter and scene samples, not supplied cached statistics', async () => {
     const harness = await createHarness();
     try {

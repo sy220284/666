@@ -84,6 +84,14 @@ export const ExportVersionChoiceSchema = z.strictObject({
 });
 export const ExportVersionCatalogSchema = z.strictObject({
   projectId: ProjectIdSchema,
+  chapters: z.array(
+    z.strictObject({
+      chapterId: z.uuid(),
+      volumeTitle: z.string().min(1).max(240),
+      chapterTitle: z.string().min(1).max(240),
+      state: z.enum(['empty', 'draft', 'final', 'revised']),
+    }),
+  ),
   versions: z.array(ExportVersionChoiceSchema),
 });
 export const ExportVersionListInputSchema = z.strictObject({ projectId: ProjectIdSchema });

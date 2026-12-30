@@ -154,9 +154,16 @@ function overview(checkpoints = true) {
 }
 
 const exportVersions = {
+  chapters: [
+    { chapterId: chapterA, volumeTitle: '第一卷', chapterTitle: '第一章', state: 'revised' },
+    { chapterId: chapterB, volumeTitle: '第一卷', chapterTitle: '第二章', state: 'draft' },
+    { chapterId: 'third', volumeTitle: '第二卷', chapterTitle: '第三章', state: 'empty' },
+    { chapterId: 'fourth', volumeTitle: '第二卷', chapterTitle: '第四章', state: 'empty' },
+  ],
   versions: [
     {
       versionId: versionA,
+      chapterId: chapterA,
       volumeTitle: '第一卷',
       chapterTitle: '第一章',
       versionTitle: '定稿一',
@@ -165,6 +172,7 @@ const exportVersions = {
     },
     {
       versionId: versionB,
+      chapterId: chapterB,
       volumeTitle: '第一卷',
       chapterTitle: '第二章',
       versionTitle: '草稿二',
@@ -360,6 +368,12 @@ describe('DataToolsWorkbench coverage', () => {
     expect(text(renderer.root)).toContain('草稿二');
     await click(dataNode(renderer.root, 'data-select-finalized-versions'));
     expect(text(renderer.root)).toContain('已选择 1 个版本');
+    expect(text(renderer.root)).toContain('全书 4 章 · 已选 1 章 · 未选 3 章');
+    expect(text(renderer.root)).toContain('有正文未定稿 1 章 · 空白未定稿 2 章');
+    expect(text(renderer.root)).toContain('第一卷 / 第一章 · 已选 · 当前稿与定稿');
+    expect(text(renderer.root)).toContain('第一卷 / 第二章 · 未选 · 已有正文');
+    expect(text(dataNode(renderer.root, 'data-export-versions'))).toContain('导出 1 章定稿');
+    expect(text(renderer.root)).not.toContain('导出整部作品');
     await click(button(renderer.root, '清空选择'));
     expect(text(renderer.root)).toContain('已选择 0 个版本');
 
@@ -367,6 +381,8 @@ describe('DataToolsWorkbench coverage', () => {
     await change(choices[0]!, '', true);
     await change(choices[1]!, '', true);
     expect(text(renderer.root)).toContain('已选择 2 个版本');
+    expect(text(renderer.root)).toContain('将其他版本单独导出');
+    expect(dataNode(renderer.root, 'data-export-versions').props.disabled).toBe(true);
     await change(choices[1]!, '', false);
     expect(text(renderer.root)).toContain('已选择 1 个版本');
 
@@ -435,7 +451,9 @@ describe('DataToolsWorkbench coverage', () => {
   it('covers empty export versions state', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const adapter = bridge({
-      textIo: { listExportVersions: vi.fn().mockResolvedValue(success({ versions: [] })) },
+      textIo: {
+        listExportVersions: vi.fn().mockResolvedValue(success({ chapters: [], versions: [] })),
+      },
     });
     const { renderer } = await render(adapter, 'import-export');
     expect(text(renderer.root)).toContain('暂无可导出的历史版本');

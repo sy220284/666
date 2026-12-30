@@ -11,6 +11,7 @@ import type {
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { useBridgeCommand, useBridgeQuery } from '../../bridge/use-bridge-resource.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
+import { ExportScope } from './export-scope.js';
 import { finalizedVersionIds, wholeBookExportLabel } from './text-export-selection.js';
 
 export type DataToolsSection = 'recovery' | 'import-export';
@@ -73,7 +74,7 @@ export function DataToolsWorkbench({
           onProjectRestored={onProjectRestored}
         />
       ) : (
-        <TextIoPanel bridge={bridge} projectId={projectId} readOnly={readOnly} />
+        <TextIoPanel key={projectId} bridge={bridge} projectId={projectId} readOnly={readOnly} />
       )}
     </section>
   );
@@ -456,7 +457,19 @@ function TextIoPanel({
     setChapters([]);
     await exports.refresh();
   };
+  const mixedFinals =
+    finalizedIds.length > 0 &&
+    selectedVersions.size > finalizedIds.length &&
+    finalizedIds.every((id) => selectedVersions.has(id));
+  const exportReady =
+    !mixedFinals &&
+    exports.state === 'success' &&
+    selectedVersions.size > 0 &&
+    selectedVersions.size <= 1_000 &&
+    exports.data?.versions.filter((item) => selectedVersions.has(item.versionId)).length ===
+      selectedVersions.size;
   const exportSelected = async (): Promise<void> => {
+    if (!exportReady || command.pending) return;
     setOperationLabel('导出');
     const result = await command.run(() =>
       bridge.textIo.exportVersions({
@@ -605,7 +618,17 @@ function TextIoPanel({
       </div>
       <div className="feature-card">
         <h2>历史版本与整书导出</h2>
-        <p>只导出明确选择的历史版本；整书导出会一次选择全部定稿，不读取未定稿当前稿。</p>
+        <p>只导出勾选的历史版本。未定稿的章节和定稿后的修改不会自动加入。</p>
+        {exports.state === 'loading' ? <p>正在核对章节和定稿…</p> : null}
+        {exports.state === 'failure' || exports.state === 'cancelled' ? (
+          <p role="alert">
+            未能读取导出范围。
+            <button type="button" onClick={() => void exports.refresh()}>
+              重新读取
+            </button>
+          </p>
+        ) : null}
+        {exports.data ? <ExportScope catalog={exports.data} selected={selectedVersions} /> : null}
         <div className="inline-actions export-selection-actions">
           <button
             data-select-finalized-versions
@@ -676,10 +699,16 @@ function TextIoPanel({
             onChange={(event) => setFileName(event.target.value)}
           />
         </label>
+        {mixedFinals ? (
+          <p role="alert">已选全部定稿，请取消勾选其他版本，或将其他版本单独导出。</p>
+        ) : null}
+        {selectedVersions.size > 1_000 ? (
+          <p role="alert">每次最多导出 1000 个版本，请分批选择。</p>
+        ) : null}
         <button
           className="primary-button"
           data-export-versions
-          disabled={command.pending || selectedVersions.size === 0}
+          disabled={command.pending || !exportReady}
           type="button"
           onClick={() => void exportSelected()}
         >

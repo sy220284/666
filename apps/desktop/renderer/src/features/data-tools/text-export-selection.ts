@@ -24,6 +24,6 @@ export function wholeBookExportLabel(
   versions: readonly ExportVersionChoice[],
 ): string {
   return selectedAllFinalized(selected, versions)
-    ? '选择目录并导出整部作品'
+    ? `选择目录并导出 ${selected.size} 章定稿`
     : '选择目录并导出所选版本';
 }

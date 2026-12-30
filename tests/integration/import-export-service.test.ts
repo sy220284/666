@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openAppRuntime } from '../../packages/core-service/src/app-runtime.js';
+import { DraftService } from '../../packages/core-service/src/draft.js';
 import { ImportExportService } from '../../packages/core-service/src/import-export.js';
 import { ProjectStructureService } from '../../packages/core-service/src/project-structure.js';
 import { ProjectWorkspaceService } from '../../packages/core-service/src/project-workspace.js';
@@ -75,6 +76,69 @@ afterEach(async () => {
 });
 
 describe('M1-09 TXT and Markdown import/export', () => {
+  it('counts chapters without versions, flags later edits and rejects trashed selections', async () => {
+    const value = await harness();
+    const { projectId } = value.project;
+    try {
+      const file = path.join(value.importDirectory, '雾港来信.md');
+      await writeFile(file, '# 第一章\n\n沈砚走进南城。\n\n# 第二章\n\n顾舟拆开了信。\n');
+      const plan = await value.service.previewImport({ projectId }, file);
+      const imported = await value.service.commitImport(randomUUID(), {
+        projectId,
+        planId: plan.planId,
+        volumeTitle: '第一卷',
+        chapters: plan.chapters,
+      });
+      for (const title of ['第三章', '第四章']) {
+        await value.structure.createChapter(randomUUID(), {
+          projectId,
+          volumeId: imported.volumeId,
+          title,
+          placement: { kind: 'end' },
+        });
+      }
+      const chapterId = imported.chapterIds[0]!;
+      const versionId = imported.versionIds[0]!;
+      await value.versions.setFinal(randomUUID(), { projectId, chapterId, versionId });
+      const catalog = () => value.service.listExportVersions(projectId);
+      expect(catalog().chapters.map((item) => item.state)).toEqual([
+        'final',
+        'draft',
+        'empty',
+        'empty',
+      ]);
+      const drafts = new DraftService(value.workspace, { clock });
+      const draft = await drafts.open(randomUUID(), { projectId, chapterId });
+      const block = draft.blocks[0]!;
+      await drafts.applyPatch(randomUUID(), {
+        projectId,
+        chapterId,
+        draftId: draft.draftId,
+        baseRevision: draft.revision,
+        operations: [
+          {
+            type: 'update',
+            logicalBlockId: block.logicalBlockId,
+            expectedHash: block.contentHash!,
+            content: '顾舟走进南城。',
+          },
+        ],
+      });
+      expect(catalog().chapters[0]?.state).toBe('revised');
+      const input = { projectId, versionIds: [versionId], format: 'txt' as const, fileName: '定稿' };
+      const exported = await value.service.exportVersions(input, value.exportDirectory);
+      expect(await readFile(exported.filePath, 'utf8')).toContain('沈砚走进南城。');
+      await value.structure.deleteChapter(randomUUID(), { projectId, chapterId });
+      expect(catalog().chapters).toHaveLength(3);
+      await expect(
+        value.service.exportVersions({ ...input, fileName: '失效选择' }, value.exportDirectory),
+      ).rejects.toMatchObject({ code: 'EXPORT_VERSION_REQUIRED' });
+    } finally {
+      await value.workspace.shutdown();
+      await value.appRuntime.close();
+    }
+  });
+
   it('previews without database writes, commits one atomic volume and exports selected immutable Versions', async () => {
     const value = await harness();
     try {

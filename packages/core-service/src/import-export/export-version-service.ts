@@ -162,7 +162,7 @@ export class ExportVersionService {
         ),
       }));
     });
-    const content = renderExportContent(input.format, versions);
+    const content = renderExportContent(input.format, versions, fileName.replace(/\.epub$/iu, ''));
     const temporaryPath = path.join(directory, `.${fileName}.tmp-${this.#idFactory()}`);
     try {
       await this.#writeTarget(temporaryPath, content);

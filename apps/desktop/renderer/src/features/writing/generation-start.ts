@@ -16,7 +16,7 @@ import type {
   ChapterGenerationSource,
   GenerationMode,
   MergeMappingMode,
-} from './generation-studio.js';
+} from './generation-modes.js';
 
 interface GenerationStartInput {
   readonly bridge: RendererBridgeAdapter;

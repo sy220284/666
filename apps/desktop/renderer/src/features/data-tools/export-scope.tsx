@@ -1,5 +1,6 @@
 import type { ExportVersionCatalog } from '@worldforge/contracts';
 
+import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 const chapterStatus = {
   empty: '当前稿为空，未定稿',
   draft: '已有正文，未定稿',
@@ -8,15 +9,20 @@ const chapterStatus = {
 };
 
 export function ExportScope({
+  onNavigate,
   catalog,
   selected,
 }: {
+  readonly onNavigate?: ((target: AuthorNavigationTarget) => void) | undefined;
   readonly catalog: ExportVersionCatalog;
   readonly selected: ReadonlySet<string>;
 }) {
   const { chapters, versions } = catalog;
   const included = new Set(
     versions.filter((item) => selected.has(item.versionId)).map((item) => item.chapterId),
+  );
+  const finals = new Map(
+    versions.filter((item) => item.finalized).map((item) => [item.chapterId, item.versionId]),
   );
   const total = chapters.length;
   const missing = total - included.size;
@@ -42,6 +48,22 @@ export function ExportScope({
                 <strong>{`${item.volumeTitle} / ${item.chapterTitle}`}</strong>
                 {included.has(item.chapterId) ? ' · 已选 · ' : ' · 未选 · '}
                 {chapterStatus[item.state]}
+                {item.state === 'revised' && onNavigate && finals.has(item.chapterId) ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigate({
+                        type: 'version',
+                        projectId: catalog.projectId,
+                        chapterId: item.chapterId,
+                        versionId: finals.get(item.chapterId)!,
+                        query: null,
+                      })
+                    }
+                  >
+                    比较定稿与当前稿
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>

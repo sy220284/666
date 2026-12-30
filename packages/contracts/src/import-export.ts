@@ -95,10 +95,11 @@ export const ExportVersionCatalogSchema = z.strictObject({
   versions: z.array(ExportVersionChoiceSchema),
 });
 export const ExportVersionListInputSchema = z.strictObject({ projectId: ProjectIdSchema });
+const exportFormat = TextDocumentFormatSchema.or(z.literal('epub'));
 export const ExportVersionsInputSchema = z.strictObject({
   projectId: ProjectIdSchema,
   versionIds: z.array(z.uuid()).min(1).max(1_000),
-  format: TextDocumentFormatSchema,
+  format: exportFormat,
   fileName: z
     .string()
     .trim()
@@ -116,7 +117,7 @@ export const ExportVersionsInputSchema = z.strictObject({
 export const ExportVersionsResultSchema = z.strictObject({
   projectId: ProjectIdSchema,
   versionIds: z.array(z.uuid()).min(1),
-  format: TextDocumentFormatSchema,
+  format: exportFormat,
   fileName: z.string().min(1).max(512),
   filePath: z.string().min(1).max(32_768),
   sizeBytes: z.number().int().nonnegative(),

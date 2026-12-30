@@ -12,10 +12,16 @@ import type { AppDisclosureMode } from '../../shell/app-shell-model.js';
 import { candidateTypeLabel } from './review-diff.js';
 import { appendRewritePreset, rewritePresets } from './rewrite-presets.js';
 
-export type GenerationMode = 'skeleton' | 'chapter' | 'rewrite' | 'merge';
-export type ChapterGenerationSource =
-  'direct_chapter_goal' | 'skeleton_candidate' | 'canonical_scene_beats';
-export type MergeMappingMode = 'beat' | 'segment';
+import type {
+  GenerationMode,
+  ChapterGenerationSource,
+  MergeMappingMode,
+} from './generation-modes.js';
+export type {
+  GenerationMode,
+  ChapterGenerationSource,
+  MergeMappingMode,
+} from './generation-modes.js';
 
 interface GenerationStudioProps {
   readonly previewScope?: PreviewScope;

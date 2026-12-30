@@ -143,6 +143,13 @@ test('previews, restructures, imports and atomically exports selected Versions',
     for (let index = 0; index < 2; index += 1) await choices.nth(index).check();
     await expect(page.locator('[data-export-scope]')).toContainText('全书 2 章 · 已选 2 章');
     await expect(page.locator('[data-export-scope]')).toContainText('有正文未定稿 2 章');
+    await page.locator('[data-preview-publication]').click();
+    await expect(page.locator('[data-publication-content]')).toContainText('雨落旧站。');
+    await expect(page.locator('[data-publication-content]')).toContainText('天将破晓。');
+    await page.locator('[data-export-format]').selectOption('epub');
+    await page.locator('[data-export-file-name]').fill('M1电子书');
+    await page.locator('[data-export-versions]').click();
+    await expect(page.locator('[data-text-io-status]')).toContainText('已原子导出 M1电子书.epub');
     await page.locator('[data-export-format]').selectOption('markdown');
     await page.locator('[data-export-file-name]').fill('M1稳定稿');
     await page.locator('[data-export-versions]').click();

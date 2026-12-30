@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { unzipSync, strFromU8 } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openAppRuntime } from '../../packages/core-service/src/app-runtime.js';
@@ -272,6 +273,25 @@ describe('M1-09 TXT and Markdown import/export', () => {
       expect(text).toContain('# 第二章');
       expect(exported.sha256).toMatch(/^[a-f0-9]{64}$/u);
 
+      const epub = await value.service.exportVersions(
+        {
+          projectId: value.project.projectId,
+          versionIds: catalog.versions.map((v) => v.versionId).reverse(),
+          format: 'epub',
+          fileName: '夜谈 & 纸灯',
+        },
+        value.exportDirectory,
+      );
+      expect(epub.fileName).toBe('夜谈 & 纸灯.epub');
+      const bytes = await readFile(epub.filePath);
+      expect(bytes.readUInt16LE(8)).toBe(0);
+      expect(bytes.subarray(30, 38).toString()).toBe('mimetype');
+      const book = unzipSync(bytes);
+      expect(strFromU8(book.mimetype!)).toBe('application/epub+zip');
+      expect(strFromU8(book['book.opf']!)).toContain('夜谈 &amp; 纸灯');
+      expect(strFromU8(book['nav.xhtml']!)).toMatch(/第一章.*第二章/su);
+      expect(strFromU8(book['chapter-1.xhtml']!)).toContain('雨落旧站。');
+      expect(strFromU8(book['chapter-2.xhtml']!)).toContain('天将破晓。');
       const txtExport = await value.service.exportVersions(
         {
           projectId: value.project.projectId,

@@ -112,6 +112,12 @@ describe('参考首页真实信息模型', () => {
 });
 
 describe('项目封面稳定性', () => {
+  it('小说、世界观和设定集采用不同装饰封面，避免参考首页出现三张相同图', () => {
+    expect(homeProjectCoverSource('a', 'novel')).toBe('./assets/reference-cover-1.webp');
+    expect(homeProjectCoverSource('a', 'world')).toBe('./assets/reference-cover-2.webp');
+    expect(homeProjectCoverSource('a', 'setting')).toBe('./assets/reference-cover-3.webp');
+    expect(homeProjectCoverSource('b', 'novel')).toBe(homeProjectCoverSource('a', 'novel'));
+  });
   it('作品排序和筛选变化不会更换其装饰图', () => {
     const original = projects.map((project) => [
       project.projectId,

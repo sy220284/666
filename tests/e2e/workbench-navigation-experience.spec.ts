@@ -310,7 +310,23 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     await expect(page.locator('[data-reference-tasks-page]')).toBeVisible();
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'tasks.png');
     await page.locator('[data-primary-navigation="skills"]').click();
-    await expect(page.locator('[data-shell-route="skills"]')).toBeVisible();
+    try {
+      await expect(page.locator('[data-shell-route="skills"]')).toBeVisible();
+      await expect(page.locator('.reference-skills-page')).toBeVisible();
+    } catch (error) {
+      const diagnostic = await page.evaluate(() => ({
+        route: document.querySelector('[data-react-shell]')?.getAttribute('data-shell-route'),
+        error: document.querySelector('[data-react-error-boundary]')?.textContent,
+        dialog: document.querySelector('[role="alertdialog"]')?.textContent,
+        visibleText: document.body.innerText.slice(0, 900),
+      }));
+      await test.info().attach('skills-route-diagnostic', {
+        body: JSON.stringify({ ...diagnostic, pageErrors }),
+        contentType: 'application/json',
+      });
+      await captureAcceptanceScreenshot(page, 'ui-workbench', 'skills-route-failure.png');
+      throw new Error(`技能中心入口失败：${JSON.stringify(diagnostic)}`, { cause: error });
+    }
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'skills.png');
     await page.locator('[data-primary-navigation="projects"]').click();
     await expect(page.locator('[data-reference-projects]')).toBeVisible();
@@ -345,8 +361,11 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     await page.locator('[data-open-recent]').first().click();
     await expect(editor).toHaveText(draftText);
     expect(pageErrors).toEqual([]);
-  } finally {
     await closeGracefully(application);
+  } catch (error) {
+    // Preserve the actual assertion/renderer failure. A broken renderer may not acknowledge close.
+    if (application.process().exitCode === null) application.process().kill();
+    throw error;
   }
 });
 

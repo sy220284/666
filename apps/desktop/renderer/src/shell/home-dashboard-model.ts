@@ -155,9 +155,27 @@ export function createHomeReferenceOverview(
   };
 }
 
-/** Decorative covers are stable per project and carry no claims about its contents or progress. */
-export function homeProjectCoverSource(projectId: string): string {
+const CATEGORY_COVER: Readonly<Record<HomeProjectCategory, number>> = {
+  novel: 1,
+  world: 2,
+  script: 3,
+  setting: 3,
+};
+
+/** Author-selected categories choose decorative art; uncategorized projects retain a stable fallback. */
+export function homeProjectCoverIndex(
+  projectId: string,
+  category?: HomeProjectCategory | null,
+): number {
+  if (category) return CATEGORY_COVER[category];
   let bucket = 0;
   for (const character of projectId) bucket = (bucket * 31 + character.charCodeAt(0)) % 3;
-  return `./assets/reference-cover-${bucket + 1}.webp`;
+  return bucket + 1;
+}
+
+export function homeProjectCoverSource(
+  projectId: string,
+  category?: HomeProjectCategory | null,
+): string {
+  return `./assets/reference-cover-${homeProjectCoverIndex(projectId, category)}.webp`;
 }

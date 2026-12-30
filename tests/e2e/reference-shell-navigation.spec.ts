@@ -34,6 +34,7 @@ async function launch(): Promise<ElectronApplication> {
       WORLDFORGE_E2E_CREATE_PARENT: createParent,
     },
   });
+  await application.firstWindow();
   await application.evaluate(({ BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows()[0];
     if (!window) throw new Error('REFERENCE_SHELL_WINDOW_MISSING');

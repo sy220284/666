@@ -109,6 +109,7 @@ test('browses and exports a Version from a verified checkpoint when project.sqli
   try {
     const page = await second.firstWindow();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+    await page.locator('.home-utilities > summary').click();
     await page.locator('[data-recover-unreadable-project]').click();
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'read-only');
     await expect(page.locator('[data-active-project-readonly]')).toContainText('integrity-failed');

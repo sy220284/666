@@ -1323,7 +1323,7 @@
   .reference-app-shell[data-dashboard='true'] .react-top-bar {
     justify-content: flex-end;
     backdrop-filter: none;
-    background: transparent;
+    background: linear-gradient(90deg, transparent 74%, #241b127a 86%, #201a14ed 100%);
     color: #fff7e6;
     box-shadow: none;
     pointer-events: none;

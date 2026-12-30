@@ -3,8 +3,12 @@ import { expect, type Locator, type Page } from '@playwright/test';
 /** Exercise the visible reference sidebar, including the compact-screen drawer. */
 export async function openPrimaryNavigation(page: Page, id: string): Promise<void> {
   const destination = page.locator(`[data-primary-navigation="${id}"]`);
+  const toggle = page.locator('.react-nav-toggle');
+  await expect
+    .poll(async () => (await destination.isVisible()) || (await toggle.isVisible()))
+    .toBe(true);
   if (!(await destination.isVisible())) {
-    await page.locator('.react-nav-toggle').click();
+    await toggle.click();
   }
   await expect(destination).toBeVisible();
   await destination.click();

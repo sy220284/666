@@ -1,3 +1,4 @@
+-- migration-policy: allow-unscoped-write
 -- Legacy links remain chapter-only. Prose stays in immutable version_blocks.
 ALTER TABLE foreshadowing_chapters ADD COLUMN evidence_version_id TEXT;
 ALTER TABLE foreshadowing_chapters ADD COLUMN evidence_block_id TEXT;

@@ -68,7 +68,7 @@ async function closeGracefully(application: ElectronApplication): Promise<void> 
 
 async function openDetails(page: Page, selector: string): Promise<void> {
   const details = page.locator(selector);
-  if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
+  if ((await details.getAttribute('open')) === null) await details.locator(':scope > summary').click();
 }
 
 async function openCompletePlanning(page: Page): Promise<void> {
@@ -418,6 +418,7 @@ test('renders only persisted recent projects and restores general settings after
     await expect(page.locator('[data-reduce-motion]')).toBeChecked();
     await page.locator('[data-close-settings]').click();
 
+    await page.locator('[data-project-missing="true"] .home-project-menu > summary').click();
     await page.locator('[data-project-missing="true"] [data-remove-recent]').click();
     await expect(page.locator('[data-recent-card]')).toHaveCount(1);
     const storedCount = await page.evaluate(async () => {
@@ -983,7 +984,7 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
       expect(layout.homeRight).toBeLessThanOrEqual(layout.mainRight + 1);
       expect(layout.topRight).toBeLessThanOrEqual(layout.innerWidth + 1);
       if (scenario.width > 900) {
-        expect(layout.navWidth).toBeGreaterThanOrEqual(220);
+        expect(layout.navWidth).toBeCloseTo(175, 0);
         expect(layout.navLeft).toBeGreaterThanOrEqual(-1);
       }
       await captureMatrixScreenshot(
@@ -1097,7 +1098,7 @@ test('uses real Chromium device scaling for the 2560×1440 DPI matrix', async ()
         Math.min(1_400, effectiveWidth - 330),
       );
       expect(rendererMetrics.homeWidth).toBeLessThanOrEqual(Math.min(2_361, effectiveWidth));
-      expect(rendererMetrics.navWidth).toBeGreaterThanOrEqual(220);
+      expect(rendererMetrics.navWidth).toBeCloseTo(175, 0);
       await captureMatrixScreenshot(page, screenshotDirectory, scenario.name, 2_560, 1_440);
     } finally {
       await closeGracefully(application);

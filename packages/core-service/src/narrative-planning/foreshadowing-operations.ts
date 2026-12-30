@@ -207,7 +207,7 @@ export function applyForeshadowingSaveInTransaction(
         expected?.blockId ?? null,
         expected?.contentHash ?? null,
       );
-    if (changed.changes !== 1)
+    if (Number(changed.changes) !== 1)
       throw new NarrativePlanningServiceError('NARRATIVE_CONFLICT', 'Evidence link has changed.');
     connection.prepare('UPDATE foreshadowings SET updated_at=? WHERE id=?').run(now, id);
     return id;

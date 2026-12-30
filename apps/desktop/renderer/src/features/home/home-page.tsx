@@ -244,7 +244,7 @@ export function HomePage(props: HomePageProps) {
                       >
                         <img
                           className="home-reference-project__cover"
-                          src={homeProjectCoverSource(project.projectId)}
+                          src={homeProjectCoverSource(project.projectId, category)}
                           alt=""
                           loading="lazy"
                         />

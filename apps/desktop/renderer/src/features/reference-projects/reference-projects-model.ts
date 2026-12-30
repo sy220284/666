@@ -5,6 +5,8 @@ import type {
   RecentProject,
 } from '@worldforge/contracts';
 
+import { homeProjectCoverIndex } from '../../shell/home-dashboard-model.js';
+
 export const REFERENCE_PROJECT_CATEGORIES = [
   { id: 'novel', label: '小说' },
   { id: 'script', label: '剧本' },
@@ -29,12 +31,6 @@ export interface ReferenceProjectCard {
   readonly cover: number;
 }
 
-function coverForProject(projectId: string): number {
-  let index = 0;
-  for (const character of projectId) index = (index + character.charCodeAt(0)) % 3;
-  return index + 1;
-}
-
 /** 分类来自作者保存的偏好，题材、名称与列表位置都不作为类别依据。 */
 export function buildReferenceProjects(
   activeProject: ProjectWorkspaceSummary | null,
@@ -56,7 +52,7 @@ export function buildReferenceProjects(
       readOnly,
       lastOpenedAt: project.lastOpenedAt,
       status: active ? (readOnly ? '只读' : '打开中') : missing ? '路径丢失' : '最近打开',
-      cover: coverForProject(project.projectId),
+      cover: homeProjectCoverIndex(project.projectId, categories.get(project.projectId)),
     };
   });
   if (activeProject && !rows.some((row) => row.projectId === activeProject.projectId)) {
@@ -70,7 +66,10 @@ export function buildReferenceProjects(
       readOnly: activeProject.databaseMode === 'read-only',
       lastOpenedAt: null,
       status: activeProject.databaseMode === 'read-only' ? '只读' : '打开中',
-      cover: coverForProject(activeProject.projectId),
+      cover: homeProjectCoverIndex(
+        activeProject.projectId,
+        categories.get(activeProject.projectId),
+      ),
     });
   }
   return rows.sort((left, right) => {

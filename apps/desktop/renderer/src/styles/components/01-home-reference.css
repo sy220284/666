@@ -103,7 +103,8 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0;
     border-top: 1px solid #b891601f;
-    padding-top: 17px;
+    padding: 17px 0 0;
+    border-bottom: 0;
     margin: 0;
   }
   .home-reference .home-hero__summary dl > div {
@@ -316,7 +317,7 @@
   }
   .home-reference-projects .home-section-heading {
     gap: 18px;
-    margin: 0 5px 14px;
+    margin: 0 5px 7px;
   }
   .home-reference .home-project-filters {
     display: flex;

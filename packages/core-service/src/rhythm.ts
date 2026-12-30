@@ -105,8 +105,10 @@ function dayKey(date: Date, timeZone: string): string {
 
 function dashboard(database: DatabaseSync, projectId: string, now: Date): RhythmDashboard {
   const activeProfile = profile(database, projectId);
-  const days = sqliteResult<
+  const rows = sqliteResult<
     Array<{
+      readonly totalCharacters: number | bigint;
+      readonly totalSeconds: number | bigint;
       readonly day: string;
       readonly manualNetCharacters: number | bigint;
       readonly effectiveSeconds: number | bigint;
@@ -116,12 +118,15 @@ function dashboard(database: DatabaseSync, projectId: string, now: Date): Rhythm
       .prepare(
         `SELECT day_key AS day,
                 SUM(net_characters) AS manualNetCharacters,
-                SUM(active_seconds) AS effectiveSeconds
+                SUM(active_seconds) AS effectiveSeconds,
+                SUM(SUM(net_characters)) OVER () AS totalCharacters,
+                SUM(SUM(active_seconds)) OVER () AS totalSeconds
            FROM writing_sessions WHERE project_id = ?
           GROUP BY day_key ORDER BY day_key DESC LIMIT 366`,
       )
       .all(projectId),
-  ).map((row) => ({
+  );
+  const days = rows.map((row) => ({
     day: row.day,
     manualNetCharacters: Number(row.manualNetCharacters),
     effectiveSeconds: Number(row.effectiveSeconds),
@@ -341,8 +346,8 @@ function dashboard(database: DatabaseSync, projectId: string, now: Date): Rhythm
     projectId,
     profile: activeProfile,
     today,
-    cumulativeManualNetCharacters: days.reduce((total, day) => total + day.manualNetCharacters, 0),
-    cumulativeEffectiveSeconds: days.reduce((total, day) => total + day.effectiveSeconds, 0),
+    cumulativeManualNetCharacters: Number(rows[0]?.totalCharacters ?? 0),
+    cumulativeEffectiveSeconds: Number(rows[0]?.totalSeconds ?? 0),
     days,
     chapters,
     suggestions,

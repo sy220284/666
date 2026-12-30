@@ -1533,3 +1533,44 @@
     break-after: avoid;
   }
 }
+
+@layer components {
+  .rhythm-overview .writing-calendar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .rhythm-overview .writing-calendar button {
+    padding: 6px 2px;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .rhythm-overview [data-level='gain'] {
+    background: color-mix(in srgb, var(--color-accent-primary) 12%, var(--color-bg-paper));
+  }
+
+  .rhythm-overview [data-level='goal'] {
+    background: color-mix(in srgb, var(--color-accent-primary) 28%, var(--color-bg-paper));
+  }
+
+  .rhythm-overview .rhythm-range {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1fr 2fr 1fr;
+    align-items: center;
+    margin-block: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rhythm-overview meter {
+    width: 100%;
+  }
+
+  .rhythm-overview button[aria-pressed='true'] {
+    outline: 2px solid var(--color-accent-primary);
+  }
+}

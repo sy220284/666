@@ -617,7 +617,13 @@ export function ChecksWorkbench({
         />
       </section>
       <section data-checks-section-panel="rhythm" hidden={activeSection !== 'rhythm'}>
-        <RhythmPanel bridge={bridge} projectId={projectId} readOnly={readOnly} />
+        <RhythmPanel
+          key={projectId}
+          onOpen={(id) => navigateToDraftLocation(id, null, '节奏')}
+          bridge={bridge}
+          projectId={projectId}
+          readOnly={readOnly}
+        />
       </section>
       <div data-checks-section-panel="checks" hidden={activeSection !== 'checks'}>
         <section className="feature-card checks-run-card">

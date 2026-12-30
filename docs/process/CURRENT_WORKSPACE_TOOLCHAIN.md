@@ -47,7 +47,7 @@
 | ESLint | 10.8.0 | 激活后执行`eslint` |
 | TypeScript | 6.0.3 | 激活后执行`tsc` |
 | typescript-eslint | 8.65.0 | workspace依赖 |
-| Electron | 43.2.0 | 激活后执行`electron` |
+| Electron | 43.8.1 | 激活后执行`electron` |
 | Vitest | 4.1.10 | 激活后执行`vitest` |
 | Playwright | 1.62.0 | 激活后执行`playwright` |
 | esbuild | 0.28.1 | 激活后执行`esbuild` |
@@ -56,7 +56,11 @@
 
 仓库当前要求Node `>=24.0.0 <25.0.0`、pnpm `>=11.21.0 <12.0.0`，并在`package.json`中锁定pnpm 11.21.0。当前工作空间版本满足该约束。
 
-## 3.1 2026-08-10 工具链治理升级
+## 3.1 2026-12-30 安全依赖维护
+
+完整的依赖安全审计发现旧锁定版本存在高危和严重问题。本轮将 Electron 更新至 43.8.1，Tiptap core/pm 同步至 3.30.5，Zod 至 4.6.6，并锁定受影响的传递依赖修复版本。保留既有引擎、严格依赖校验和 24 小时发布年龄约束；必须从永久权威维护工作流获取真实生成的锁文件及匹配快照，旧锁快照仅用于历史对照。
+
+## 3.2 2026-08-10 工具链治理升级
 
 仓库权威基线升级为 Node.js 24.18.1 LTS、pnpm 11.21.0、Electron 43.2.0、Playwright 1.62.0、ESLint 10.8.0、Prettier 3.9.6、typescript-eslint 8.65.0。`@types/node` 固定到 Node 24 类型线 24.13.3；TypeScript 保持 6.0.3，继续处于 typescript-eslint 当前支持范围内。
 

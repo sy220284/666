@@ -121,6 +121,49 @@ for (const file of authority.maintenancePushPaths) {
   }
 }
 
+const lockRefresh = authority.controlledLockRefresh;
+if (
+  lockRefresh?.workflow !== authority.maintenanceWorkflow ||
+  lockRefresh.mode !== 'lock-refresh' ||
+  lockRefresh.script !== 'scripts/controlled-lock-refresh.mjs' ||
+  lockRefresh.runner !== authority.maintenanceRunner ||
+  lockRefresh.sourceBranch !== 'work' ||
+  lockRefresh.baseBranch !== 'main' ||
+  lockRefresh.requiresAuditLevel !== 'high'
+)
+  fail('Controlled lock-refresh authority is incomplete');
+const lockSource = await readText(lockRefresh.script);
+for (const expected of [
+  "inputs.mode == 'lock-refresh'",
+  'refs/heads/work',
+  'LOCK_BASE_SHA:',
+  'LOCK_SOURCE_SHA:',
+  'LOCK_MANIFEST_SHA256:',
+  'LOCK_PR_NUMBER:',
+  'pull-requests: read',
+  'run_install: false',
+  'node scripts/controlled-lock-refresh.mjs verify-bootstrap',
+  'sha256sum -c SHA256SUMS.txt',
+  'node scripts/controlled-lock-refresh.mjs refresh',
+]) {
+  if (!maintenanceWorkflow.includes(expected)) fail(`Lock refresh workflow missing: ${expected}`);
+}
+for (const expected of [
+  'GITHUB_WORKFLOW_SHA',
+  'merge-base',
+  "'--lockfile-only'",
+  "'--no-frozen-lockfile'",
+  "'--ignore-scripts'",
+  "'--offline'",
+  "'--frozen-lockfile'",
+  "'--audit-level=high'",
+  'assertAuditResult',
+  'verifyRefs',
+]) {
+  if (!lockSource.includes(expected)) fail(`Lock refresh source missing: ${expected}`);
+}
+if (/\b(?:contents|statuses|pull-requests):\s*write/u.test(maintenanceWorkflow))
+  fail('Lock refresh must never receive repository write permissions');
 const expectedBootstrapName = authority.workspaceBootstrapArtifactName.replace(
   '{sourceSha}',
   '${{ env.SOURCE_SHA }}',

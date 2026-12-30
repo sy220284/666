@@ -85,3 +85,19 @@ host probe = ubuntu-24.04 + windows-latest + macos-latest
 机器人维护的是 GitHub Actions 可下载快照，不直接覆盖当前 ChatGPT 工作空间中的 `/mnt/data/666-toolchain` 或 `/mnt/data/666-workspace-dependencies`。
 
 本地恢复时必须选择与目标仓库提交/锁文件匹配的最新 Artifact，校验 Hash 后再解包，并继续执行仓库既有完整验证流程。旧快照不允许强制覆盖新锁文件。
+
+## 8. 受控候选依赖锁刷新（手工、只读）
+
+普通 Agent 不直接联网解析新锁。依赖修复需在已授权的同仓 `work → main` PR 提交精确依赖版本或 overrides/catalog 声明，暂保留当前 main 的 lock。由永久维护工作流手工模式 `lock-refresh` 解析候选锁；自动快照期限、触发和权限不变。
+
+输入：当前真实 main SHA、work PR Head SHA、开放 PR 编号、按已提交工作区所有 package.json 与 pnpm-workspace.yaml 计算的 fingerprint：
+
+```bash
+node scripts/controlled-lock-refresh.mjs manifest-hash <full-source-sha>
+```
+
+在已合规 main 中运行时选择 main；若旧锁存在高危缺陷导致治理合并死锁，经作者明确授权可选择同仓 work ref 的**精确候选维护工作流**执行。后者是受检但未合并的维护代码，并非主线已验证权威。仅允许创建 artifact，不授予分支、提交、状态或审批写权限；候选生产代码、项目脚本、依赖生命周期脚本均不执行。运行开始、结束均复查同仓开放 PR 的 head/base 与实际远端 ref、SHA/工作流提交、main 祖先关系及 source manifest fingerprint；任一失配拒绝输出。
+
+在 runner.temp 中仅复制提交的根/各 workspace package.json、pnpm-workspace.yaml 以及可信 main 原 lock；拒绝非正规文件、非精确依赖、工作区布局或工具链版本变化；源 checkout 必须保持干净。严格版本、minimumReleaseAge、engineStrict、strictPeerDependencies 与 preferFrozenLockfile 保持原策略。解析阶段只允许 lockfile-only，随后执行冻结安装预热、全新临时目录离线冻结重建，核对输入和 lock 字节不变；最后真实 audit 的 high/critical 计数和退出码必须全部通过。此阶段不运行生命周期脚本、不声称产品测试已经通过。
+
+生成产物仅在全部通过时上传：`pnpm-lock.yaml`、`manifest.json`、`audit.json`、`SHA256SUMS.txt`；失败仅输出可用诊断。清单记录来源 work/main、PR、工具链权威清单、源依赖 manifest 与旧/新 lock SHA256、版本、audit 及离线复验。读取产物须复核 SHA256、当前PR Head及声明完全一致；将唯一 lock 文件通过原 work PR 提交，继续正常 CI 四项门禁和受控合并。此候选制品不是可直接恢复的正式工具链，合并验证完成后仍由现有正式快照流程生成可恢复资产。

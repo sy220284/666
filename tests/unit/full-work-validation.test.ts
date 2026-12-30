@@ -11,9 +11,40 @@ describe('work全量验证与依赖安全覆盖', () => {
       overrides: Record<string, string>;
     };
     expect(workspace.overrides).toMatchObject({
-      'brace-expansion': '5.0.9',
-      undici: '7.29.0',
+      '@xmldom/xmldom': '0.9.12',
+      'brace-expansion': '5.0.11',
+      'cross-spawn': '7.1.1',
+      nanoid: '3.3.18',
+      'prosemirror-view': '1.42.3',
+      'source-map-js': '1.2.2',
+      undici: '7.30.1',
+      vite: '8.1.7',
+      zod: '4.6.6',
     });
+  });
+
+  it('同步直接安全依赖和对应同版本运行时', async () => {
+    for (const manifest of [
+      'package.json',
+      'apps/desktop/main/package.json',
+      'apps/desktop/preload/package.json',
+    ]) {
+      const data = JSON.parse(await readFile(repositoryFile(manifest), 'utf8')) as {
+        devDependencies: Record<string, string>;
+      };
+      expect(data.devDependencies.electron).toBe('43.8.1');
+    }
+    const editor = JSON.parse(
+      await readFile(repositoryFile('packages/editor-core/package.json'), 'utf8'),
+    ) as { dependencies: Record<string, string> };
+    expect(editor.dependencies).toMatchObject({
+      '@tiptap/core': '3.30.5',
+      '@tiptap/pm': '3.30.5',
+    });
+    const contracts = JSON.parse(
+      await readFile(repositoryFile('packages/contracts/package.json'), 'utf8'),
+    ) as { dependencies: Record<string, string> };
+    expect(contracts.dependencies.zod).toBe('4.6.6');
   });
 
   it('提供指定ref的完整手动验证入口', async () => {

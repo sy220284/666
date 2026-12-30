@@ -1,5 +1,7 @@
 # CI Efficiency Acceptance
 
+> 历史流程快照：其中任务卡、Runtime、marker及历史task-verification强制规则均已退役。当前执行以 [AGENTS.md](../../AGENTS.md) 与 [PROJECT_EXECUTION_ENTRY.md](../PROJECT_EXECUTION_ENTRY.md) 为准。四项质量门禁、受控合并、主线验证及分支同步不变。
+
 本轮只优化执行效率，不降低工程事实门槛。
 
 验收目标：

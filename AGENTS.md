@@ -14,27 +14,23 @@ WorldForge 是面向单一作者的本地优先桌面写作工作站，仓库实
 1. AGENTS.md
 2. docs/PROJECT_EXECUTION_ENTRY.md
 3. docs/tasks/TASK_AUTHORIZATION.json
-4. docs/tasks/TASK_INDEX.md
-5. 产品任务时读取当前任务Runtime
-6. 当前任务卡及其专项文档
-7. 现有代码、测试、Migration、契约和追踪状态
+4. 当前PR的需求、验收标准、验证证据及专项真源
+5. 现有代码、测试、Migration、契约和追踪状态
 ```
 
 固定规则：
 
 - `TASK_AUTHORIZATION.json` 是分支模型、PR模型和main写入规则的全局机器真源。
 - 当前授权模型固定为Schema 2：`main`稳定主线、`work`产品任务集成lane、`governance`仓库治理集成lane；配置中的`mode: single-work-pr`表示产品任务仍只使用唯一`work`，不否定永久`governance` lane。
-- `docs/tasks/runtime/<TASK-ID>.json` 是产品任务状态、允许路径、禁止路径和验证命令的机器真源。
-- 新建及活动产品Runtime必须使用Schema 2和`executionBranch: "work"`；治理维护不得伪造产品Runtime。已Verified历史Runtime保持冻结，只允许读取。
-- `ACTIVE_TASK.json`、`ACTIVE_TASK.md`与旧`taskctl`兼容入口已经退役，不得重新引入或作为状态真源。
-- 动态任务数量、阶段和授权以真实状态文件为准，不在本文固化。
+- 原任务卡、TASK_INDEX、Runtime及历史Evidence仅作只读追溯档案。不得伪造或改写历史验证结果；无需新建任务卡、Runtime、marker，也无需恢复历史任务Context才能推进。
+- 当前PR需求、范围、验收标准与验证记录是工作的实际约束；`ACTIVE_TASK.json/.md`等退役入口不得恢复。
 
 ## 3. 文档权威顺序
 
 ```text
 作者最新明确指令
-> TASK_AUTHORIZATION、任务Runtime与TASK_INDEX
-> 当前任务卡和批准范围
+> TASK_AUTHORIZATION（仅分支及合并授权）
+> 当前PR需求、验收标准和批准范围
 > docs/product/WORLDFORGE_V6.5_FULL_SPEC.md
 > 冻结专项规格、ADR、Schema、契约、UI、安全与P0验收
 > docs/decisions/IMPLEMENTATION_DECISIONS.md
@@ -85,7 +81,7 @@ governance：仓库治理、CI、测试治理、流程文档和构建治理集�
 - 同一时刻每条集成lane最多一个开放PR；`work`与`governance`可以各有一个PR并行准备，但main写入始终串行。
 - 禁止直接向`main`提交；`main`只允许四项永久门禁通过后的Controlled Merge写入。
 - 开始新的产品工作前，`work`必须与最新已验证`main`一致；开始新的治理维护前，`governance`必须建立在最新安全基线上。
-- 无任务marker的`governance` PR不得修改产品功能、数据库、IPC、Task Runtime或任务Evidence；若范围触及这些内容，必须转入`work`正式任务闭包。
+- `governance` PR不得修改产品功能、数据库、IPC、Task Runtime或任务Evidence；若范围触及这些内容，必须转入`work`正式任务闭包。
 - 禁止验证专用分支、临时治理分支、纯Evidence分支和纯关闭PR。
 
 产品流程：
@@ -98,7 +94,6 @@ governance：仓库治理、CI、测试治理、流程文档和构建治理集�
 → 四项永久门禁
 → Controlled Merge（Squash）
 → Main Verification
-→ task-verification/<TASK-ID>
 → Integration Branch Synchronization
 → Branch Inventory/Hygiene
 → 下一任务
@@ -129,31 +124,11 @@ performance
 
 `quality / quality`必须聚合Core Quality、Release Audit和Package Gate。Task Governance与Evidence不再作为第五、第六个永久Context。
 
-## 6. 任务状态与关闭
+## 6. PR需求、验收与关闭
 
-静态声明状态：
+每个Ready PR（产品和治理）必须在PR正文给出具体的需求、验收标准及验证证据，列出实际执行的命令和结果、失败或待验证限制。Quality按实际PR base/head与变更运行当轮风险路由，不能复用历史任务的成功作为当前证据。四项永久门禁及Controlled Merge不变；Main Verification核对来源PR、受检Head、最终main及文件树一致性，只发布本次main-verification。
 
-```text
-PLANNED → IN_PROGRESS → IMPLEMENTED
-```
-
-有效状态由任务Runtime、来源PR、来源work Head、最终main SHA和提交状态共同计算：
-
-```text
-IMPLEMENTED + Main Verification未成功
-→ VERIFICATION_PENDING
-
-IMPLEMENTED + 来源绑定一致 + task-verification/<TASK-ID>成功
-→ VERIFIED
-```
-
-规则：
-
-- `Implemented`只证明实现已进入受检PR Head，不能充当最终验收或发布资格。
-- Main Verification成功后发布 `main-verification`及任务验证状态，不再创建第二个关闭PR。
-- Release Gate和后续任务依赖必须读取有效状态，不能只相信Runtime中的静态文字。
-- 最终Evidence在合并前记录来源PR和受检Head；合并后的main SHA、验证运行和状态由GitHub提交状态完成闭环。
-- 已Verified历史任务、Migration和Evidence保持冻结。
+原有任务卡、Runtime、任务marker、历史Evidence可作为自愿的追溯附件；历史状态保持原样。历史缺失Context不作为任何新PR、发布或同步的阻断条件。不新建任务卡、Runtime、任务marker，不伪造旧状态。已打开的旧格式PR可保留原档案，但按相同的当次PR证据验收。
 
 ## 7. Integration Branch Synchronization安全条件
 
@@ -327,19 +302,9 @@ pnpm build
 pnpm release:check
 ```
 
-按任务风险执行任务卡要求的专项检查。未经真实运行，不得声明通过。
+按本PR风险与验收标准执行专项检查。未经真实运行，不得声明通过。
 
-新任务Evidence只强制：
-
-```text
-docs/test-evidence/<TASK-ID>/
-├─ summary.md
-├─ commands.txt
-├─ known-risks.md
-└─ manifest.json
-```
-
-Evidence必须绑定真实受检work Head；失败、跳过和环境限制必须如实记录。不得为满足模板生成无人查看的截图或Artifact。
+Ready PR正文必填标题：`## 需求`、`## 验收标准`、`## 验证证据`，具体描述变化、验收预期、实际命令和结果。真实CI运行仍是四门禁验证依据；空白、占位、只写“通过”不能作为证据。历史格式附件非强制，若当前PR修改则核查内容完整性与当前受检提交的关联。失败、跳过和环境限制必须如实记录。
 
 ## 13. 仓库写入与自动化边界
 
@@ -347,7 +312,7 @@ Evidence必须绑定真实受检work Head；失败、跳过和环境限制必须
 - 单文件可使用Contents API；多文件修改应使用原子Git Tree/Commit，避免可见中间态。
 - 禁止任务专属Workflow、一次性Runner、临时补丁目录和CI代写业务源码。
 - 正式门禁在验证前后执行clean-tree检查。
-- 写入前确认仓库、执行lane、基线SHA和允许路径；产品任务还必须确认任务ID与Runtime边界。写入后重新读取真实PR Head。
+- 写入前确认仓库、执行lane、基线SHA和允许路径；还必须确认当前PR需求与批准范围。写入后重新读取真实PR Head。
 
 ## 14. 提交与合并说明
 
@@ -382,38 +347,37 @@ docs/process/CURRENT_WORKSPACE_TOOLCHAIN.json
 
 ## 16. 新任务基线复核
 
-新任务启动前必须以最新已验证`main`为基线，核对已有功能、公共能力、数据结构、调用链、错误语义、恢复路径、测试和近期提交。发现任务卡与真实实现偏离时，先记录原假设、当前实现、偏离原因、影响范围和调整方案，再开始编码。
+新任务启动前必须以最新已验证`main`为基线，核对已有功能、公共能力、数据结构、调用链、错误语义、恢复路径、测试和近期提交。发现原计划与真实实现偏离时，先记录原假设、当前实现、偏离原因、影响范围和调整方案，再开始编码。
 
-禁止只阅读任务卡和局部文件后直接实施、重复建设已有能力、形成并行真源或只验证新功能局部成功。
-
+禁止只阅读任务描述和局部文件后直接实施、重复建设已有能力、形成并行真源或只验证新功能局部成功。
 
 ## 17. 长任务智能自动推进
 
-本节吸收 777 的完整目标执行、真实进度、自动接续和故障恢复原则，**不改变**本仓库作者批准的产品范围、任务卡与 Runtime、`main/work/governance` 三分支、唯一集成 PR、正式验证和授权边界。
+本节吸收 777 的完整目标执行、真实进度、自动接续和故障恢复原则，**不改变**本仓库作者批准的产品范围、`main/work/governance` 三分支、唯一集成 PR、正式验证和授权边界。
 
 **完整目标驱动 → 持续执行 → 实际证据判断进度 → 自动处理可解决的问题 → 全量复核 → 验证交付。**
 
 ### 17.1 保持完整目标，不把阶段当交付
 
-- 开始前确定作者要求的全部范围、对应任务卡、验收条件、依赖和当前受检 Head。内部步骤只用于安排先后，不得将完整任务自行缩成较容易的部分、演示实现或一轮回复。
+- 开始前确定作者要求的全部范围、对应PR需求、验收条件、依赖和当前受检 Head。内部步骤只用于安排先后，不得将完整任务自行缩成较容易的部分、演示实现或一轮回复。
 - 本次授权任务仍有未完成验收项时，在每个已验证工作单元之后直接检查剩余缺口，沿相邻调用链继续实现、测试、修复和回归；不得以单次提交、PR、CI、Evidence 或“完成一个阶段”为理由停止。
-- 遇到跨任务卡的下一个产品任务，必须先满足当前任务 `VERIFIED` 及已批准的依赖、Runtime 和 `work → main` 流程；自动推进不能绕过任务授权、关闭门禁或自行改动范围。
+- 推进下一产品工作前必须完成当前PR的受控合并、主线验证及分支同步，不得自行改动范围。
 
 ### 17.2 使用真实进度，优先复用可靠路径
 
-- 工作开始和恢复时，读取 `main/work/governance`、开放 PR、Runtime 的**有效状态**、真实生产代码、测试和最新 GitHub 结果。历史聊天、旧成功记录与任务索引中的静态文字均不能替代实时事实。
-- 从现有任务卡、Runtime、PR 和 Evidence 派生未开始、部分实现、待验收、已验证及受阻的工作清单；不得新建第二套正式任务账本，也不得让自动化修改 Runtime、产品文档或正式业务代码。
+- 工作开始和恢复时，读取 `main/work/governance`、开放 PR、当次验证状态、真实生产代码、测试和最新 GitHub 结果。历史聊天、旧成功记录与历史档案中的静态文字均不能替代实时事实。
+- 从当前PR需求、验收标准和验证结果 派生未开始、部分实现、待验收、已验证及受阻的工作清单；不得新建第二套正式任务账本，也不得让自动化修改 Runtime、产品文档或正式业务代码。
 - 复用经过真实验证的工具链、业务能力、测试和执行路径，只复查本次变化及其横向/纵向影响；旧路径失效或与新证据冲突时再重新调查。
 - 任务进度以真实行为、实际运行结果和当前提交证明，不以文件数量、计划勾选、日志数量或 Agent 自述计算完成度。
 
 ### 17.3 失败修复与安全接续
 
 - 遇到可修复的失败，沿完整调用链定位根因，修复公共状态所有权、事务、接口或具体缺陷，重跑关联测试并继续原目标；不通过静默吞错、固定延时、补丁叠加、放宽门禁或伪造成功绕开问题。
-- 自动续推必须先确认最新任务身份、授权边界、PR Head、已有文件/提交和副作用结果；对结果未知的写入、合并、外部调用不得盲目重放。新的作者指令、取消、审批和并行任务具有优先权。
+- 自动续推必须先确认最新PR身份、授权边界、PR Head、已有文件/提交和副作用结果；对结果未知的写入、合并、外部调用不得盲目重放。新的作者指令、取消、审批和并行任务具有优先权。
 - 可恢复异常自行修复；真实工具链缺失、必要授权或外部依赖未满足时，保持正确的未完成状态，报告已验证内容、阻塞与恢复条件。不自行安排定时任务、额外子代理或对话结束后的后台执行。
 
 ### 17.4 真实验收才允许结束
 
-- 产品任务仍需按 `work → Ready 四项门禁 → Controlled Merge → Main Verification → task-verification/<TASK-ID> → 分支同步 → Ref 复核` 完整闭环；治理维护遵守 `governance → main` 原流程。
+- 产品任务仍需按 `work → Ready 四项门禁 → Controlled Merge → Main Verification → 分支同步 → Ref 复核` 完整闭环；治理维护遵守 `governance → main` 原流程。
 - 结束前复核作者所有目标、实际代码、正常与异常/取消/恢复路径、必要回归、最新提交和正式验证结果。发现可解决的遗留问题继续处理，不以汇报替代修复。
 - 任一最终条件尚未满足，必须明确写出已完成、未完成、证据和阻塞；禁止把“正在推进”“已提交”“CI 运行中”描述为任务已经交付完成。

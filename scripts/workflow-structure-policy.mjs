@@ -268,6 +268,28 @@ export function validateWorkflowStructure(file, source) {
       );
     }
 
+    const currentEvidence = workflow.jobs.route?.steps?.find(
+      (step) => step?.name === 'Validate current pull request requirements and evidence',
+    );
+    if (
+      currentEvidence?.run !== 'node scripts/evidence-policy-entry.mjs verify-pr' ||
+      currentEvidence?.if ||
+      currentEvidence?.env?.EVIDENCE_BASE_SHA !== pullRequestBaseSha ||
+      currentEvidence?.env?.EVIDENCE_HEAD_SHA !== '${{ github.event.pull_request.head.sha }}' ||
+      currentEvidence?.env?.EVIDENCE_FINAL !== '${{ github.event.pull_request.draft == false }}'
+    ) {
+      errors.push(
+        'quality.yml: every PR must bind current requirements and evidence to base/head before risk routing',
+      );
+    }
+    if (
+      source.includes('scripts/verified-evidence-scan.mjs') ||
+      source.includes('scripts/ready-closure-route.mjs')
+    ) {
+      errors.push(
+        'quality.yml: historical task status and reused task Quality must not enter current PR acceptance',
+      );
+    }
     const packageGate = workflow.jobs['package-smoke-gate'];
     if (packageGate && !hasEveryNeed(packageGate, ['route', 'quality-core'])) {
       errors.push(

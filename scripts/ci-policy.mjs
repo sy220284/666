@@ -261,13 +261,25 @@ async function main() {
 
   const mainVerificationScript = await source('scripts/main-verification.mjs');
   requireText(errors, 'scripts/main-verification.mjs', mainVerificationScript, [
-    'task-verification/',
-    'validateTaskVerificationBinding',
+    'mainVerificationStatusPayload(success, targetUrl)',
     'modeAwareChecksState',
     'validateTreeIdentity',
     '/git/commits/',
   ]);
 
+  const publishSource = mainVerificationScript.slice(
+    mainVerificationScript.indexOf('async function publishStatus()'),
+  );
+  forbidText(errors, 'current main verification status publication', publishSource, [
+    'validateTaskVerificationBinding(',
+    'taskVerificationStatusPayload(',
+  ]);
+  requireText(
+    errors,
+    'trusted PR binding',
+    await source('.github/governance/single-work-policy.mjs'),
+    ['await verifyCurrentPrEvidence('],
+  );
   const qualityWorkflow = workflows.get('quality.yml');
   requireText(errors, 'quality.yml', qualityWorkflow, [
     'name: quality / release-audit',
@@ -276,6 +288,7 @@ async function main() {
     'name: windows-experience',
     'EVIDENCE_FINAL:',
     'scripts/evidence-policy.mjs',
+    'scripts/evidence-policy-entry.mjs verify-pr',
   ]);
 
   const qualityCore = workflows.get('quality-core.yml');
@@ -327,6 +340,8 @@ const governanceExactFiles = new Set([
   'package.json',
   'vitest.coverage.config.ts',
   'docs/PROJECT_EXECUTION_ENTRY.md',
+  'docs/tasks/TASK_INDEX.md',
+  'docs/tasks/TASK_AUTHORIZATION.json',
 ]);
 
 function isGovernanceMaintenancePath(file) {

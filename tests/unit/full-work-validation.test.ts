@@ -51,8 +51,8 @@ describe('work全量验证与依赖安全覆盖', () => {
       .join('\n');
     expect(governanceCommands).toContain('automation-layout-policy.mjs');
     expect(governanceCommands).toContain('pnpm ci:policy');
-    expect(governanceCommands).toContain('scripts/evidence-policy.mjs');
-    expect(governanceCommands).toContain('scripts/verified-evidence-scan.mjs');
+    expect(governanceCommands).toContain('scripts/evidence-policy-entry.mjs verify-pr');
+    expect(governanceCommands).not.toContain('scripts/verified-evidence-scan.mjs');
     expect(governanceCommands).toContain('pnpm ci:ruleset');
     expect(governanceCommands).toContain('ruleset-report.json');
 

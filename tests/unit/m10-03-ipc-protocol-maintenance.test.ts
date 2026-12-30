@@ -187,8 +187,8 @@ describe('M10-03 IPC and protocol maintenance', () => {
     expect(decisions).toContain('校验`expectedHash`');
     expect(executionEntry).toContain('M10-02全量审计矩阵');
     expect(executionEntry).toContain('ca83d48c7493bba21252a37f9aec024d6aa0ca79');
-    expect(executionEntry).toContain('本文件不固化活动PR、瞬时任务状态或“最新提交SHA”');
-    expect(executionEntry).toContain('task-verification/<TASK-ID>=success');
-    expect(executionEntry).toContain('work受控同步后与main完全一致');
+    expect(executionEntry).toContain('当前Head必须从Git Ref读取');
+    expect(executionEntry).toContain('main-verification=success');
+    expect(executionEntry).toContain('来源lane与main一致');
   });
 });

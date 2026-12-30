@@ -1,24 +1,26 @@
 # WorldForge CI与永久门禁架构
 
+> 历史流程快照：其中任务卡、Runtime、marker及历史task-verification强制规则均已退役。当前执行以 [AGENTS.md](../../AGENTS.md) 与 [PROJECT_EXECUTION_ENTRY.md](../PROJECT_EXECUTION_ENTRY.md) 为准。四项质量门禁、受控合并、主线验证及分支同步不变。
+
 > 状态：Active  
 > 分支模型：稳定`main` + 产品`work` + 治理`governance`
 
 ## 1. 工作流分层
 
-| 工作流 | 触发 | 职责 | 永久Context |
-|---|---|---|---|
-| PR Policy | `work/governance → main` | 验证集成lane、同仓库来源、每lane单PR、永久自动化布局 | `pr-policy` |
-| Quality | `work/governance → main` | 静态、Unit、Integration、Migration、Coverage、E2E、Build、Release Audit与Package Gate | `quality / quality` |
-| Security | `work/governance → main` | 凭据、依赖与应用安全 | `security` |
-| Performance | `work/governance → main`、手动 | 性能预算与AI Eval路由 | `performance` |
-| Task Governance | 定时、手动 | 任务Runtime/索引治理与审计，不参与PR永久Context | 否 |
-| Evidence | 定时、手动；Ready时由Quality Release Audit承接 | Evidence完整性与历史Verified扫描 | 否 |
-| Controlled Merge | 四项永久Context成功且Fresh Ready验证通过 | 串行校验当前Head并Squash写入main | 否 |
-| Main Verification | 合并后 | 核验最终main、来源PR/Head、Fresh来源门禁；产品任务发布任务Context | `main-verification` |
-| Integration Branch Synchronization | Main Verification成功 | 同步来源lane，并安全快进另一条空闲lane | 否 |
-| Branch Inventory / Hygiene | 主线验证后、定时、手动 | 保持远端恰好`main/work/governance` | 否 |
-| Repository Governance | main变化、定时、手动 | 审计永久自动化和原生Ruleset | 否 |
-| Release | 手动 | 发布门与三平台打包 | 否 |
+| 工作流                             | 触发                                           | 职责                                                                                  | 永久Context         |
+| ---------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------- |
+| PR Policy                          | `work/governance → main`                       | 验证集成lane、同仓库来源、每lane单PR、永久自动化布局                                  | `pr-policy`         |
+| Quality                            | `work/governance → main`                       | 静态、Unit、Integration、Migration、Coverage、E2E、Build、Release Audit与Package Gate | `quality / quality` |
+| Security                           | `work/governance → main`                       | 凭据、依赖与应用安全                                                                  | `security`          |
+| Performance                        | `work/governance → main`、手动                 | 性能预算与AI Eval路由                                                                 | `performance`       |
+| Task Governance                    | 定时、手动                                     | 任务Runtime/索引治理与审计，不参与PR永久Context                                       | 否                  |
+| Evidence                           | 定时、手动；Ready时由Quality Release Audit承接 | Evidence完整性与历史Verified扫描                                                      | 否                  |
+| Controlled Merge                   | 四项永久Context成功且Fresh Ready验证通过       | 串行校验当前Head并Squash写入main                                                      | 否                  |
+| Main Verification                  | 合并后                                         | 核验最终main、来源PR/Head、Fresh来源门禁；产品任务发布任务Context                     | `main-verification` |
+| Integration Branch Synchronization | Main Verification成功                          | 同步来源lane，并安全快进另一条空闲lane                                                | 否                  |
+| Branch Inventory / Hygiene         | 主线验证后、定时、手动                         | 保持远端恰好`main/work/governance`                                                    | 否                  |
+| Repository Governance              | main变化、定时、手动                           | 审计永久自动化和原生Ruleset                                                           | 否                  |
+| Release                            | 手动                                           | 发布门与三平台打包                                                                    | 否                  |
 
 ## 2. PR形态
 

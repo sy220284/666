@@ -25,5 +25,5 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24.18.1
-      - name: Audit task metadata without blocking pull requests
-        run: node .github/governance/single-work-taskctl.mjs validate
+      - name: Audit integration authorization; task cards are historical archives
+        run: node scripts/evidence-policy-entry.mjs validate-lanes

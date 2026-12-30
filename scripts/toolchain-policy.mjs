@@ -133,9 +133,11 @@ if (
 )
   fail('Controlled lock-refresh authority is incomplete');
 const lockSource = await readText(lockRefresh.script);
+if (maintenanceWorkflow.includes("github.ref == 'refs/heads/work'"))
+  fail('Manual lock refresh cannot execute a work workflow');
 for (const expected of [
   "inputs.mode == 'lock-refresh'",
-  'refs/heads/work',
+  "github.ref == 'refs/heads/main'",
   'types: [opened, synchronize, edited]',
   'github.event.pull_request.draft == true',
   'github.event.sender.id == github.event.repository.owner.id',

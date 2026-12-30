@@ -96,7 +96,7 @@ host probe = ubuntu-24.04 + windows-latest + macos-latest
 node scripts/controlled-lock-refresh.mjs manifest-hash <full-source-sha>
 ```
 
-在已合规 main 中运行时选择 main；若旧锁存在高危缺陷导致治理合并死锁，经作者明确授权可选择同仓 work ref 的**精确候选维护工作流**执行。后者是受检但未合并的维护代码，并非主线已验证权威。仅允许创建 artifact，不授予分支、提交、状态或审批写权限；候选生产代码、项目脚本、依赖生命周期脚本均不执行。运行开始、结束均复查同仓开放 PR 的 head/base 与实际远端 ref、SHA/工作流提交、main 祖先关系及 source manifest fingerprint；任一失配拒绝输出。
+手工派发只能选择已合规的可信 main；不得通过 work ref 手工执行候选维护代码。首次治理合并死锁仅允许下述 owner 明确指纹授权的受限 Draft PR 自举入口。仅允许创建 artifact，不授予分支、提交、状态或审批写权限；候选生产代码、项目脚本、依赖生命周期脚本均不执行。运行开始、结束均复查同仓开放 PR 的 head/base 与实际远端 ref、SHA/工作流提交、main 祖先关系及 source manifest fingerprint；任一失配拒绝输出。
 
 在首次修复合并死锁或维护者无法使用手动派发时，永久工作流也提供受限的 owner 授权 Draft PR 自举入口。仅接受同仓 work→main、owner本人创建且同一owner触发 opened/synchronize/edited、仍处于Draft 的真实PR；正文必须包含唯一完整标记（精确绑定已提交的 source Git SHA 与上述 manifest SHA256）：
 

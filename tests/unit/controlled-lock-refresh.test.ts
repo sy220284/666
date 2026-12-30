@@ -102,7 +102,7 @@ describe('受控候选锁解析', () => {
     );
     expect(() => validateManifestChanges(baseline(), source)).toThrow();
   });
-  it('main或work手工调度均需要当前真实同仓开放PR及完全一致的工作流SHA', () => {
+  it('手工调度只允许可信main，必须绑定真实同仓开放PR及工作流SHA', () => {
     const baseSha = 'a'.repeat(40),
       sourceSha = 'b'.repeat(40);
     const repository = 'owner/repo';
@@ -112,34 +112,35 @@ describe('受控候选锁解析', () => {
       head: { ref: 'work', repo: { full_name: repository }, sha: sourceSha },
       base: { ref: 'main', repo: { full_name: repository }, sha: baseSha },
     };
-    for (const [dispatchRef, sha] of [
-      ['refs/heads/main', baseSha],
-      ['refs/heads/work', sourceSha],
+    const identity = {
+      baseSha,
+      sourceSha,
+      expectedManifest: 'c'.repeat(64),
+      mainSha: baseSha,
+      workSha: sourceSha,
+      checkoutSha: baseSha,
+      dispatchRef: 'refs/heads/main',
+      workflowSha: baseSha,
+      eventSha: baseSha,
+      repository,
+      pr,
+      prNumber: 443,
+    };
+    expect(() => validateIdentity(identity)).not.toThrow();
+    for (const changed of [
+      {
+        dispatchRef: 'refs/heads/work',
+        checkoutSha: sourceSha,
+        workflowSha: sourceSha,
+        eventSha: sourceSha,
+      },
+      { workSha: 'd'.repeat(40) },
+      { workflowSha: 'e'.repeat(40) },
+      { pr: { ...pr, state: 'closed' } },
+      { pr: { ...pr, head: { ...pr.head, repo: { full_name: 'other/repo' } } } },
+      { pr: { ...pr, base: { ...pr.base, sha: 'e'.repeat(40) } } },
     ]) {
-      const identity = {
-        baseSha,
-        sourceSha,
-        expectedManifest: 'c'.repeat(64),
-        mainSha: baseSha,
-        workSha: sourceSha,
-        checkoutSha: sha,
-        dispatchRef,
-        workflowSha: sha,
-        eventSha: sha,
-        repository,
-        pr,
-        prNumber: 443,
-      };
-      expect(() => validateIdentity(identity)).not.toThrow();
-      for (const changed of [
-        { workSha: 'd'.repeat(40) },
-        { workflowSha: 'e'.repeat(40) },
-        { pr: { ...pr, state: 'closed' } },
-        { pr: { ...pr, head: { ...pr.head, repo: { full_name: 'other/repo' } } } },
-        { pr: { ...pr, base: { ...pr.base, sha: 'e'.repeat(40) } } },
-      ]) {
-        expect(() => validateIdentity({ ...identity, ...changed })).toThrow();
-      }
+      expect(() => validateIdentity({ ...identity, ...changed })).toThrow();
     }
   });
   it('仅接受精确、唯一、当前owner明确授权的PR标记', () => {

@@ -303,22 +303,17 @@ export function validateIdentity({
       );
     validateMergeProof(proof);
   } else {
-    const dispatchSha =
-      dispatchRef === 'refs/heads/main'
-        ? baseSha
-        : dispatchRef === 'refs/heads/work'
-          ? sourceSha
-          : null;
     if (
       eventMode !== 'workflow_dispatch' ||
+      dispatchRef !== 'refs/heads/main' ||
       baseSha !== mainSha ||
       sourceSha !== workSha ||
-      checkoutSha !== dispatchSha ||
-      workflowSha !== dispatchSha ||
-      eventSha !== dispatchSha
+      checkoutSha !== baseSha ||
+      workflowSha !== baseSha ||
+      eventSha !== baseSha
     )
       throw new Error(
-        'Current main/work or dispatched checkout/workflow no longer matches requested SHAs',
+        'Manual lock refresh requires exact current trusted main checkout/workflow and current work PR',
       );
   }
   if (
@@ -455,8 +450,12 @@ async function requestContext() {
       throw new Error('PR event/context mismatch');
     return { ...approved, eventMode, dispatchRef, repository, pullEvent };
   }
-  if (!['refs/heads/main', 'refs/heads/work'].includes(dispatchRef))
-    throw new Error('Invalid manual dispatch ref');
+  if (
+    dispatchRef !== 'refs/heads/main' ||
+    process.env.GITHUB_SHA !== process.env.LOCK_BASE_SHA ||
+    process.env.GITHUB_WORKFLOW_SHA !== process.env.LOCK_BASE_SHA
+  )
+    throw new Error('Manual lock refresh requires trusted main');
   return {
     eventMode,
     dispatchRef,
@@ -672,6 +671,8 @@ async function verifyBootstrap() {
     git(['checkout', '--detach', sourceSha], cwd);
     if (git(['rev-parse', 'HEAD'], cwd).trim() !== sourceSha)
       throw new Error('Detached candidate checkout mismatch');
+  } else if (git(['rev-parse', 'HEAD'], cwd).trim() !== baseSha) {
+    throw new Error('Manual bootstrap checkout must be current trusted main');
   }
   const baseAuthority = JSON.parse(fileAt(baseSha, authorityPath, cwd).toString());
   const committedPackage = JSON.parse(fileAt(baseSha, 'package.json', cwd).toString());

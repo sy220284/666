@@ -100,7 +100,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' &&
        inputs.mode == 'lock-refresh' &&
-       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work')) ||
+       github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.draft == true &&
        github.event.pull_request.head.repo.full_name == github.repository &&

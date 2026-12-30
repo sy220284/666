@@ -168,6 +168,10 @@ for (const expected of [
   "'--offline'",
   "'--frozen-lockfile'",
   "'--audit-level=high'",
+  "'--audit-level=low'",
+  'normalizeLockYaml',
+  'parsedYamlEquivalent',
+  'rawResolvedLockSha256',
   'assertAuditResult',
   'verifyRefs',
 ]) {

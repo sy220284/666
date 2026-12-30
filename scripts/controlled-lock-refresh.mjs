@@ -3,8 +3,11 @@
  * No ref writes, no candidate scripts, no dependency resolution in source checkout.
  */
 import { createHash } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, writeFile, copyFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, copyFile, realpath } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { isDeepStrictEqual } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -390,6 +393,7 @@ export function lockCommands(store, cache) {
     populate: ['install', '--frozen-lockfile', ...common],
     verify: ['install', '--offline', '--frozen-lockfile', ...common],
     audit: ['audit', '--audit-level=high', '--json'],
+    auditFull: ['audit', '--audit-level=low', '--json'],
   };
 }
 export function assertAuditResult(code, report) {
@@ -414,6 +418,70 @@ function runPnpm(args, cwd, env, capture = false) {
   if (result.error) throw result.error;
   if (!capture && result.status !== 0) throw new Error(`pnpm ${args[0]} failed: ${result.status}`);
   return result;
+}
+const trustedPrettierConfig =
+  "export default {\n  printWidth: 100,\n  singleQuote: true,\n  trailingComma: 'all',\n};\n";
+const trustedEditorConfig =
+  'root = true\n\n[*]\ncharset = utf-8\nend_of_line = lf\ninsert_final_newline = true\nindent_style = space\nindent_size = 2\ntrim_trailing_whitespace = true\n\n[*.md]\ntrim_trailing_whitespace = false\n\n[*.{bat,cmd}]\nend_of_line = crlf\n';
+const lockFormatOptions = Object.freeze({
+  parser: 'yaml',
+  printWidth: 100,
+  singleQuote: true,
+  trailingComma: 'all',
+  tabWidth: 2,
+  useTabs: false,
+  endOfLine: 'lf',
+});
+export function assertLockFormattingPolicy(
+  baseConfig,
+  candidateConfig,
+  baseEditor,
+  candidateEditor,
+) {
+  if (
+    baseConfig !== trustedPrettierConfig ||
+    candidateConfig !== baseConfig ||
+    baseEditor !== trustedEditorConfig ||
+    candidateEditor !== baseEditor
+  )
+    throw new Error(
+      'Lock formatter policy differs from the audited static baseline; a separate review is required',
+    );
+}
+export async function normalizeLockYaml(raw, prettier, yaml) {
+  const before = raw.toString();
+  const parse = (text) => yaml.parse(text, { strict: true, uniqueKeys: true });
+  const original = parse(before);
+  const formatted = await prettier.format(before, lockFormatOptions);
+  if (!isDeepStrictEqual(original, parse(formatted)))
+    throw new Error('Lock formatting changed parsed YAML semantics');
+  if ((await prettier.format(formatted, lockFormatOptions)) !== formatted)
+    throw new Error('Lock formatting was not idempotent');
+  return Buffer.from(formatted, 'utf8');
+}
+async function loadInstalledFormattingTools(staging, base, source) {
+  const baseline = JSON.parse(base.contents.get('package.json').toString());
+  const candidate = JSON.parse(source.contents.get('package.json').toString());
+  const localRequire = createRequire(path.join(staging, 'package.json'));
+  const installed = {};
+  const versions = {};
+  for (const name of ['prettier', 'yaml']) {
+    const expected = baseline.devDependencies?.[name];
+    if (!exactVersion.test(expected ?? '') || candidate.devDependencies?.[name] !== expected)
+      throw new Error(`Lock formatting tool declaration changed: ${name}`);
+    const metadata = await realpath(localRequire.resolve(`${name}/package.json`));
+    const entry = await realpath(localRequire.resolve(name));
+    const moduleRoot = path.join(await realpath(staging), 'node_modules') + path.sep;
+    if (
+      !metadata.startsWith(moduleRoot) ||
+      !entry.startsWith(moduleRoot) ||
+      JSON.parse(await readFile(metadata, 'utf8')).version !== expected
+    )
+      throw new Error(`Lock formatting tool is not exact verified staging dependency: ${name}`);
+    installed[name] = localRequire(name);
+    versions[name] = expected;
+  }
+  return { ...installed, versions };
 }
 async function assertInputsUnchanged(directory, manifests, lockDigest) {
   for (const entry of manifests.entries) {
@@ -544,6 +612,14 @@ async function refresh() {
   if (source.sha256 !== expectedManifest)
     throw new Error('Candidate manifest fingerprint mismatch');
   validateManifestChanges(base.contents, source.contents);
+  const formatterConfig = fileAt(baseSha, 'prettier.config.mjs', cwd);
+  const editorConfig = fileAt(baseSha, '.editorconfig', cwd);
+  assertLockFormattingPolicy(
+    formatterConfig.toString(),
+    fileAt(sourceSha, 'prettier.config.mjs', cwd).toString(),
+    editorConfig.toString(),
+    fileAt(sourceSha, '.editorconfig', cwd).toString(),
+  );
   const originalLock = fileAt(baseSha, lockPath, cwd);
   if (!originalLock.equals(fileAt(sourceSha, lockPath, cwd)))
     throw new Error(
@@ -585,20 +661,43 @@ async function refresh() {
     await copyManifestSet(source, staging, originalLock);
     const commands = lockCommands(store, cache);
     runPnpm(commands.resolve, staging, env);
-    const candidateLock = await readFile(path.join(staging, lockPath));
-    const candidateDigest = hash(candidateLock);
-    await assertInputsUnchanged(staging, source, candidateDigest);
+    const rawLock = await readFile(path.join(staging, lockPath));
+    const rawDigest = hash(rawLock);
+    await assertInputsUnchanged(staging, source, rawDigest);
     runPnpm(commands.populate, staging, env);
+    await assertInputsUnchanged(staging, source, rawDigest);
+    // Use the exact already-installed baseline tools, never a candidate JS config.
+    const formatTools = await loadInstalledFormattingTools(staging, base, source);
+    const candidateLock = await normalizeLockYaml(rawLock, formatTools.prettier, formatTools.yaml);
+    const candidateDigest = hash(candidateLock);
+    await writeFile(path.join(staging, lockPath), candidateLock);
     await assertInputsUnchanged(staging, source, candidateDigest);
-    // Independent empty workspace, exact same candidate inputs, no access to registry.
+    // Independent empty workspace verifies the *normalized* lock, no registry fetch.
     await copyManifestSet(source, restore, candidateLock);
     runPnpm(commands.verify, restore, env);
     await assertInputsUnchanged(restore, source, candidateDigest);
+    // Full advisory diagnostics are informational. Keep actual stdout/stderr/exit
+    // status even when moderate/low findings make the command exit nonzero.
+    const fullAudit = runPnpm(commands.auditFull, restore, env, true);
+    await writeFile(path.join(diagnostics, 'audit-full.json'), fullAudit.stdout ?? '');
+    await writeFile(path.join(diagnostics, 'audit-full.stderr.txt'), fullAudit.stderr ?? '');
+    let fullAuditSummary = null;
+    let fullAuditJsonParsed = false;
+    try {
+      const fullReport = JSON.parse(fullAudit.stdout);
+      fullAuditSummary = fullReport?.metadata?.vulnerabilities ?? null;
+      fullAuditJsonParsed = true;
+    } catch {
+      console.warn(
+        'Full audit diagnostic did not return JSON; high gate still runs independently.',
+      );
+    }
     const audit = runPnpm(commands.audit, restore, env, true);
     await writeFile(path.join(diagnostics, 'audit.json'), audit.stdout ?? '');
     await writeFile(path.join(diagnostics, 'audit.stderr.txt'), audit.stderr ?? '');
     const report = JSON.parse(audit.stdout);
     assertAuditResult(audit.status, report);
+    await assertInputsUnchanged(restore, source, candidateDigest);
     await verifyRefs();
     checkClean(cwd);
     const manifest = {
@@ -621,6 +720,22 @@ async function refresh() {
       manifestFiles: source.entries,
       baseLockSha256: hash(originalLock),
       candidateLockSha256: candidateDigest,
+      rawResolvedLockSha256: rawDigest,
+      lockFormatting: {
+        prettier: formatTools.versions.prettier,
+        yaml: formatTools.versions.yaml,
+        prettierConfigSha256: hash(formatterConfig),
+        editorConfigSha256: hash(editorConfig),
+        parsedYamlEquivalent: true,
+        idempotent: true,
+      },
+      fullAuditDiagnostic: {
+        exitCode: fullAudit.status,
+        jsonParsed: fullAuditJsonParsed,
+        vulnerableCounts: fullAuditSummary,
+        jsonSha256: hash(fullAudit.stdout ?? ''),
+        stderrSha256: hash(fullAudit.stderr ?? ''),
+      },
       auditSha256: hash(audit.stdout),
       node: process.versions.node,
       pnpm: authority.bundledPnpmVersion,
@@ -631,7 +746,15 @@ async function refresh() {
     await writeFile(path.join(output, lockPath), candidateLock);
     await writeFile(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
     await copyFile(path.join(diagnostics, 'audit.json'), path.join(output, 'audit.json'));
-    const files = [lockPath, 'manifest.json', 'audit.json'];
+    for (const name of ['audit-full.json', 'audit-full.stderr.txt'])
+      await copyFile(path.join(diagnostics, name), path.join(output, name));
+    const files = [
+      lockPath,
+      'manifest.json',
+      'audit.json',
+      'audit-full.json',
+      'audit-full.stderr.txt',
+    ];
     await writeFile(
       path.join(output, 'SHA256SUMS.txt'),
       (

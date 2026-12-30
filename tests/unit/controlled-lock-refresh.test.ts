@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertAuditResult,
+  normalizeLockYaml,
+  assertLockFormattingPolicy,
   lockCommands,
   readManifestSet,
   validateIdentity,
@@ -389,6 +391,40 @@ describe('受控候选锁解析', () => {
       expect.arrayContaining(['--offline', '--frozen-lockfile', '--ignore-scripts']),
     );
     expect(plan.audit).toEqual(['audit', '--audit-level=high', '--json']);
+    expect(plan.auditFull).toEqual(['audit', '--audit-level=low', '--json']);
+  });
+  it('实际Prettier规范化锁fixture，严格YAML等价且禁止变更依赖版本', async () => {
+    const prettier = await import('prettier');
+    const yaml = await import('yaml');
+    const raw = Buffer.from(
+      "lockfileVersion: '9.0'\nsettings:\n    autoInstallPeers: true\n    excludeLinksFromLockfile: false\nimporters:\n    .:\n        dependencies:\n            undici:\n                specifier: 7.30.1\n                version: 7.30.1\n",
+    );
+    const formatted = await normalizeLockYaml(raw, prettier, yaml);
+    expect(formatted.equals(raw)).toBe(false);
+    expect(yaml.parse(formatted.toString())).toEqual(yaml.parse(raw.toString()));
+    expect((await normalizeLockYaml(formatted, prettier, yaml)).equals(formatted)).toBe(true);
+    const dishonest = { format: async () => formatted.toString().replaceAll('7.30.1', '7.30.2') };
+    await expect(normalizeLockYaml(raw, dishonest, yaml)).rejects.toThrow(
+      'changed parsed YAML semantics',
+    );
+    await expect(normalizeLockYaml(Buffer.from('a: 1\na: 2\n'), prettier, yaml)).rejects.toThrow();
+  });
+  it('格式设置只接受可信静态基线，不执行候选JS配置', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const config = await readFile('prettier.config.mjs', 'utf8');
+    const editor = await readFile('.editorconfig', 'utf8');
+    expect(() => assertLockFormattingPolicy(config, config, editor, editor)).not.toThrow();
+    expect(() =>
+      assertLockFormattingPolicy(config, config + 'console.log("candidate");', editor, editor),
+    ).toThrow();
+    expect(() =>
+      assertLockFormattingPolicy(
+        config,
+        config,
+        editor,
+        editor.replace('indent_size = 2', 'indent_size = 4'),
+      ),
+    ).toThrow();
   });
   it('audit必须真实退出成功且明确high、critical为0，拒绝缺字段或伪成功', () => {
     expect(() =>

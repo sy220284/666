@@ -46,7 +46,7 @@ export function MemoryRecallReceipt({
           !answer.data.result
             ? '本次未保存查找结果。'
             : answer.data.result.status === 'stale'
-              ? '前文已改动，以下为当时引用，不能直接用于新写作。'
+              ? '此记录已过期，以下为当时引用，不能直接用于新写作。'
               : answer.data.result.evidence.length
                 ? ''
                 : '本批未找到相关线索。',

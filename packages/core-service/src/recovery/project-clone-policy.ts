@@ -54,13 +54,16 @@ const PROJECT_CLONE_POLICY = new Map<string, ProjectCloneAction>([
   ['project_dictionary', 'preserve'],
   ['project_settings', 'preserve'],
   ['story_digests', 'regenerate'],
-  ['semantic_memory_recalls', 'drop'],
   ['project_journal_preferences', 'clone-remap'],
   ['project_journal_entries', 'clone-remap'],
   ['generation_runs', 'clone-remap'],
   // Historical review evidence survives a restore; the old project-bound authority
   // digest is intentionally retained, so a restored Candidate must be re-reviewed.
   ['candidate_semantic_reviews', 'clone-remap'],
+  // Retain completed recall receipts and their usage for historical inspection. The
+  // consent snapshot hashes the original project ID, so a clone must start a new
+  // approved recall before reusing its references. Never re-sign these snapshots.
+  ['semantic_memory_recalls', 'clone-remap'],
   ['generation_constraint_packages', 'preserve'],
   ['generation_result_refs', 'preserve'],
   ['generation_partial_buffers', 'drop'],
@@ -149,8 +152,6 @@ export function prepareProjectClone(database: DatabaseSync, timestamp: string): 
   deleteAll(database, available, 'command_receipts');
   deleteAll(database, available, 'semantic_revision');
   deleteAll(database, available, 'story_digests');
-  // A recall receipt is tied to a specific project snapshot and model request.
-  deleteAll(database, available, 'semantic_memory_recalls');
 
   for (const table of [
     'fts_draft_blocks',

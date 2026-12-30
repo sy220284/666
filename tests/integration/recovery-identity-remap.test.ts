@@ -52,15 +52,17 @@ describe('M1-08 recovered project identity remap', () => {
     expect(projectCloneAction('candidate_semantic_reviews')).toBe('clone-remap');
   });
 
-  it('discards project-bound semantic recall receipts when preparing a clone', () => {
+  it('preserves historical semantic recall receipts for project identity remapping', () => {
     const db = new DatabaseSync(':memory:');
     try {
       db.exec(
         "CREATE TABLE semantic_memory_recalls(run_id TEXT PRIMARY KEY); INSERT INTO semantic_memory_recalls VALUES ('old-run')",
       );
-      expect(projectCloneAction('semantic_memory_recalls')).toBe('drop');
+      expect(projectCloneAction('semantic_memory_recalls')).toBe('clone-remap');
       prepareProjectClone(db, '2026-08-15T00:00:00.000Z');
-      expect(db.prepare('SELECT * FROM semantic_memory_recalls').all()).toEqual([]);
+      expect(db.prepare('SELECT * FROM semantic_memory_recalls').all()).toEqual([
+        { run_id: 'old-run' },
+      ]);
     } finally {
       db.close();
     }

@@ -13,9 +13,9 @@ import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { rendererCommandCoordinatorFor } from '../../runtime/command-coordinator.js';
 import { interactionLocked } from '../../runtime/interaction-locks.js';
 import { nullableFormText } from './candidate-selection.js';
-import { ReviewDiffPanel } from './review-diff-panel.js';
 import { FinalMemoryStatus } from './final-memory-status.js';
 import { StateProposalPanel } from '../canon/state-proposal-panel.js';
+import { VersionComparison } from './version-comparison.js';
 
 export function VersionPanel({
   bridge,
@@ -371,13 +371,19 @@ export function VersionPanel({
             ))
           )}
         </div>
-        <ReviewDiffPanel
-          comparisonText={selected?.blocks.map((block) => block.text).join('\n\n') ?? ''}
-          comparisonTitle={selected?.title ?? '选择历史版本比较'}
-          currentText={draft.blocks.map((block) => block.text).join('\n\n')}
-          currentTitle="当前已保存稿"
-          marker="version"
-        />
+        {selected &&
+        selected.chapterId === chapter.id &&
+        selected.projectId === project.projectId ? (
+          <VersionComparison
+            key={selected.versionId}
+            bridge={bridge}
+            versions={versions}
+            draft={draft}
+            selected={selected}
+          />
+        ) : (
+          <p className="feature-status">选择历史版本比较</p>
+        )}
       </div>
     </section>
   );

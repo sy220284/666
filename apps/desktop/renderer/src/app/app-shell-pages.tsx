@@ -463,6 +463,11 @@ export function AppShellPages(props: AppShellPagesProps) {
           {(recoveryBridge) => (
             <DataToolsWorkbench
               bridge={recoveryBridge}
+              publicationPresets={
+                projectPreferences.find((pref) => pref.projectId === projectId)
+                  ?.publicationPresets ?? []
+              }
+              onSaveSettings={props.onSaveSettings}
               originalPath={props.activeProject!.workspacePath}
               onNavigate={props.onNavigateToAuthorTarget}
               projectId={props.activeProject!.projectId}

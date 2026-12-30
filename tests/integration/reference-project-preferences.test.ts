@@ -118,3 +118,41 @@ describe('本地作品偏好持久化', () => {
     await runtime.close();
   });
 });
+
+it('keeps publication presets local to one project and rejects unsafe file names without overwriting', async () => {
+  const { config, runtime } = await setup();
+  const projectId = randomUUID();
+  const preset = {
+    name: '编辑审稿',
+    format: 'docx' as const,
+    versionIds: [randomUUID()],
+    fileName: '校对稿',
+    followFinals: false,
+  };
+  try {
+    await runtime.appSettings.update(randomUUID(), {
+      projectPreference: { projectId, publicationPresets: [preset] },
+    });
+    await runtime.appSettings.update(randomUUID(), {
+      projectPreference: { projectId, category: 'novel' },
+    });
+    await expect(
+      runtime.appSettings.update(randomUUID(), {
+        projectPreference: {
+          projectId,
+          publicationPresets: [{ ...preset, fileName: '../unsafe' }],
+        },
+      }),
+    ).rejects.toThrow();
+  } finally {
+    await runtime.close();
+  }
+  const reopened = await openAppRuntime(config);
+  try {
+    expect(reopened.appSettings.get().settings.projectPreferences).toEqual([
+      { projectId, category: 'novel', publicationPresets: [preset] },
+    ]);
+  } finally {
+    await reopened.close();
+  }
+});

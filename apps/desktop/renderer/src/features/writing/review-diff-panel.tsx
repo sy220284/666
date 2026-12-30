@@ -102,7 +102,7 @@ export function ReviewDiffPanel({
           </button>
         </div>
       </header>
-      {baseText ? (
+      {baseText !== undefined ? (
         <ThreeWayReview
           baseText={baseText}
           baseTitle={baseTitle ?? '基础版本'}

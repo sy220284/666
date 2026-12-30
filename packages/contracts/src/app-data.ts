@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ExportVersionsInputSchema } from './import-export.js';
 import { ErrorCodeSchema } from './error-codes.js';
 import { ProjectIdSchema, TASK_PROTOCOL_VERSION } from './task-protocol.js';
 
@@ -88,15 +89,31 @@ export const WorkflowStagesSchema = z
     }
   });
 
+const PublicationPresetSchema = ExportVersionsInputSchema.omit({ projectId: true }).extend({
+  name: z.string().trim().min(1).max(48),
+  followFinals: z.boolean(),
+});
 export const ProjectPreferenceSchema = z
   .strictObject({
     projectId: ProjectIdSchema,
     category: ProjectCategorySchema.nullable().optional(),
     workflowStages: WorkflowStagesSchema.optional(),
+    publicationPresets: z
+      .array(PublicationPresetSchema)
+      .max(8)
+      .refine((items) => new Set(items.map((i) => i.name)).size === items.length)
+      .optional(),
   })
-  .refine((value) => value.category !== undefined || value.workflowStages !== undefined, {
-    message: 'A project preference update must include a category or workflow stages.',
-  });
+  .refine(
+    (value) =>
+      value.category !== undefined ||
+      value.workflowStages !== undefined ||
+      value.publicationPresets !== undefined,
+    {
+      message:
+        'A project preference update must include a category, workflow stages or publication presets.',
+    },
+  );
 export const ProjectPreferencesSchema = z
   .array(ProjectPreferenceSchema)
   .max(1024)

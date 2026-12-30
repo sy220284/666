@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type {
+  AppSettingsUpdate,
+  ProjectPreference,
   BackupCleanupPreview,
   ImportPlan,
   ImportPlanChapter,
@@ -13,12 +15,15 @@ import { useBridgeCommand, useBridgeQuery } from '../../bridge/use-bridge-resour
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { PublicationPreview } from './publication-preview.js';
+import { PublicationPresets } from './publication-presets.js';
 import { ExportScope } from './export-scope.js';
 import { finalizedVersionIds, wholeBookExportLabel } from './text-export-selection.js';
 
 export type DataToolsSection = 'recovery' | 'import-export';
 
 interface DataToolsWorkbenchProps {
+  readonly publicationPresets?: ProjectPreference['publicationPresets'];
+  readonly onSaveSettings?: (update: AppSettingsUpdate) => Promise<boolean>;
   readonly originalPath?: string;
   readonly onNavigate?: (target: AuthorNavigationTarget) => void;
   readonly bridge: RendererBridgeAdapter;
@@ -35,6 +40,8 @@ export function DataToolsWorkbench({
   projectId,
   readOnly,
   section,
+  publicationPresets,
+  onSaveSettings,
   originalPath,
   onNavigate,
   onSectionChange,
@@ -98,6 +105,8 @@ export function DataToolsWorkbench({
         />
       ) : (
         <TextIoPanel
+          publicationPresets={publicationPresets}
+          onSaveSettings={onSaveSettings}
           onNavigate={onNavigate}
           key={projectId}
           bridge={bridge}
@@ -456,6 +465,8 @@ function RecoveryPanel({
 }
 
 function TextIoPanel({
+  publicationPresets,
+  onSaveSettings,
   onNavigate,
   bridge,
   projectId,
@@ -465,6 +476,8 @@ function TextIoPanel({
   readonly projectId: string;
   readonly readOnly: boolean;
   readonly onNavigate: DataToolsWorkbenchProps['onNavigate'];
+  readonly publicationPresets: DataToolsWorkbenchProps['publicationPresets'];
+  readonly onSaveSettings: DataToolsWorkbenchProps['onSaveSettings'];
 }) {
   const loadExports = useCallback(
     () => bridge.textIo.listExportVersions(projectId, { mode: 'replace' }),
@@ -688,6 +701,23 @@ function TextIoPanel({
         {exports.data ? (
           <ExportScope onNavigate={onNavigate} catalog={exports.data} selected={selectedVersions} />
         ) : null}
+        {exports.data && onSaveSettings && (
+          <PublicationPresets
+            presets={publicationPresets ?? []}
+            catalog={exports.data}
+            format={format}
+            fileName={fileName}
+            selected={selectedVersions}
+            ready={exportReady}
+            disabled={command.pending}
+            save={onSaveSettings}
+            apply={(preset, ids) => {
+              setFormat(preset.format);
+              setFileName(preset.fileName);
+              setSelectedVersions(new Set(ids));
+            }}
+          />
+        )}
         <div className="inline-actions export-selection-actions">
           <button
             data-select-finalized-versions

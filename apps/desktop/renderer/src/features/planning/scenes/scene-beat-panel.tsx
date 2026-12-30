@@ -10,6 +10,14 @@ import { interactionLocked } from '../../../runtime/interaction-locks.js';
 import { useDraftBlockPicker } from '../../writing/draft-block-picker.js';
 import { SceneBeatDialog } from './scene-beat-dialog.js';
 
+const dragType = 'application/x-worldforge-scene';
+export function scenePlacement(ids: readonly string[], source: string, target: string) {
+  const from = ids.indexOf(source);
+  const to = ids.indexOf(target);
+  if (from < 0 || to < 0 || from === to) return null;
+  return { kind: from < to ? ('after' as const) : ('before' as const), siblingId: target };
+}
+
 export function SceneBeatPanel({
   bridge,
   chapterId,
@@ -44,6 +52,7 @@ export function SceneBeatPanel({
   const command = useBridgeCommand(resource.refresh);
   const previewCommand = useBridgeCommand();
   const { pickMultipleBlocks, picker } = useDraftBlockPicker();
+  const names = new Map(entities.map((item) => [item.id, item.name]));
   const blocked = interactionLocked(readOnly, command.pending, previewCommand.pending);
 
   const remove = async (beat: SceneBeat): Promise<void> => {
@@ -97,20 +106,25 @@ export function SceneBeatPanel({
     if (result) onStatus('场景的正文段落引用已更新；正文内容和顺序未变化。');
   };
 
-  const moveWithinChapter = async (beat: SceneBeat, direction: -1 | 1): Promise<void> => {
+  const moveWithinChapter = async (beat: SceneBeat, direction: -1 | 1 | string): Promise<void> => {
+    if (blocked) return;
     const beats = resource.data?.beats ?? [];
     const index = beats.findIndex((candidate) => candidate.id === beat.id);
-    const sibling = beats[index + direction];
-    if (!sibling) return;
+    const target = typeof direction === 'string' ? direction : beats[index + direction]?.id;
+    const placement =
+      target &&
+      scenePlacement(
+        beats.map((item) => item.id),
+        beat.id,
+        target,
+      );
+    if (!placement) return;
     const result = await command.run(() =>
       bridge.planning.moveSceneBeat({
         projectId,
         sceneBeatId: beat.id,
         chapterId,
-        placement: {
-          kind: direction < 0 ? 'before' : 'after',
-          siblingId: sibling.id,
-        },
+        placement,
       }),
     );
     if (result) onStatus('场景顺序已更新；正文未变化。');
@@ -167,7 +181,7 @@ export function SceneBeatPanel({
       <div className="feature-card__heading">
         <div>
           <h2>章节与场景</h2>
-          <p>场景规划与正文段落保持显式分离。</p>
+          <p>场景规划与正文段落保持显式分离。可拖动卡片或使用上下移动按钮。</p>
         </div>
         <div className="inline-actions">
           <button
@@ -197,7 +211,25 @@ export function SceneBeatPanel({
       <div data-scene-beat-list>
         {resource.data?.beats.length === 0 ? <p>当前章节尚无场景。</p> : null}
         {resource.data?.beats.map((beat, index) => (
-          <article className="scene-beat-card" key={beat.id}>
+          <article
+            className="scene-beat-card"
+            key={beat.id}
+            draggable={!blocked}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData(dragType, beat.id);
+            }}
+            onDragOver={(event) => {
+              if (!blocked && event.dataTransfer.types.includes(dragType)) event.preventDefault();
+            }}
+            onDrop={(event) => {
+              if (blocked || !event.dataTransfer.types.includes(dragType)) return;
+              event.preventDefault();
+              const id = event.dataTransfer.getData(dragType);
+              const source = resource.data?.beats.find((item) => item.id === id);
+              if (source) void moveWithinChapter(source, beat.id);
+            }}
+          >
             <div>
               <strong>{beat.title}</strong>
               <span>
@@ -205,6 +237,16 @@ export function SceneBeatPanel({
               </span>
             </div>
             <p>{beat.goal}</p>
+            {beat.characterIds?.length > 0 && (
+              <p>
+                出场 · {beat.characterIds.map((id) => names.get(id) ?? '未找到人物').join('、')}
+              </p>
+            )}
+            {beat.locationIds?.length > 0 && (
+              <p>地点 · {beat.locationIds.map((id) => names.get(id) ?? '未找到地点').join('、')}</p>
+            )}
+            {beat.coreConflict && <p>冲突 · {beat.coreConflict}</p>}
+            {beat.expectedResult && <p>预期结果 · {beat.expectedResult}</p>}
             <div className="inline-actions">
               <button
                 disabled={interactionLocked(command.pending, previewCommand.pending)}

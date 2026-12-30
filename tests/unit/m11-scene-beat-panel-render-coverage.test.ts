@@ -6,7 +6,10 @@ import type { createElement as createReactElement } from 'react';
 import type { renderToStaticMarkup as renderReactToStaticMarkup } from 'react-dom/server';
 
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
-import { SceneBeatPanel } from '../../apps/desktop/renderer/src/features/planning/scenes/scene-beat-panel.js';
+import {
+  SceneBeatPanel,
+  scenePlacement,
+} from '../../apps/desktop/renderer/src/features/planning/scenes/scene-beat-panel.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 
 const rendererRequire = createRequire(
@@ -54,4 +57,13 @@ describe('M11 场景正文选择入口渲染覆盖', () => {
     expect(html).toContain('新建场景');
     expect(html).toContain('disabled');
   });
+});
+
+it('uses the same before/after placement for dragging and keyboard moves', () => {
+  const ids = ['a', 'b', 'c'];
+  expect(scenePlacement(ids, 'a', 'c')).toEqual({ kind: 'after', siblingId: 'c' });
+  expect(scenePlacement(ids, 'c', 'a')).toEqual({ kind: 'before', siblingId: 'a' });
+  expect(scenePlacement(ids, 'a', 'a')).toBeNull();
+  expect(scenePlacement(ids, 'removed', 'a')).toBeNull();
+  expect(scenePlacement(ids, 'a', 'other-chapter')).toBeNull();
 });

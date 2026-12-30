@@ -1,12 +1,11 @@
+import { recallEarlierChapters } from './story-recall.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
 import {
   ConstraintPackageBuildInputSchema,
-  ConstraintPackageSchema,
   ConstraintSourceSchema,
   LongformAiSettingsSchema,
-  type ConstraintConflict,
   type ConstraintPackage,
   type ConstraintPackageBuildInput,
   type ConstraintPriority,
@@ -20,9 +19,9 @@ import {
   ConstraintBudgetError,
   estimateConstraintTokens,
   stableSerialize,
-  trimConstraints,
 } from '@worldforge/domain';
 
+import { finalizeConstraints, type ConstraintInput } from './constraint-package-authority.js';
 import type { ProjectWorkspaceService } from './project-workspace.js';
 import { SearchIndexService } from './search-index.js';
 import { StateProposalService } from './state-proposal.js';
@@ -175,55 +174,11 @@ function makeSource(input: SourceInput): ConstraintSource {
   });
 }
 
-function deduplicateSources(sources: readonly ConstraintSource[]): ConstraintSource[] {
-  const byId = new Map<string, ConstraintSource>();
-  for (const source of sources) {
-    const existing = byId.get(source.id);
-    if (!existing || source.relevance > existing.relevance) byId.set(source.id, source);
-  }
-  const values = [...byId.values()];
-  const authoritativeHashes = new Set(
-    values
-      .filter((source) => source.sourceType !== 'supplemental_search')
-      .map((source) => source.contentHash),
-  );
-  const supplementalHashes = new Set<string>();
-  return values.filter((source) => {
-    if (source.sourceType !== 'supplemental_search') return true;
-    if (authoritativeHashes.has(source.contentHash) || supplementalHashes.has(source.contentHash)) {
-      return false;
-    }
-    supplementalHashes.add(source.contentHash);
-    return true;
-  });
-}
-
-function conflictsFor(sources: readonly ConstraintSource[]): ConstraintConflict[] {
-  const groups = new Map<string, ConstraintSource[]>();
-  for (const source of sources) {
-    const group = groups.get(source.semanticKey) ?? [];
-    group.push(source);
-    groups.set(source.semanticKey, group);
-  }
-  return [...groups]
-    .flatMap(([semanticKey, group]) => {
-      const hashes = [...new Set(group.map((source) => source.contentHash))].sort();
-      if (hashes.length < 2) return [];
-      return [
-        {
-          semanticKey,
-          sourceIds: group.map((source) => source.id).sort(),
-          contentHashes: hashes,
-        },
-      ];
-    })
-    .sort((left, right) => left.semanticKey.localeCompare(right.semanticKey, 'en'));
-}
-
 function loadBaseContext(
   connection: DatabaseSync,
   projectId: string,
   chapterId: string,
+  query: string,
 ): BaseContext {
   const project = connection
     .prepare('SELECT id, name, channel FROM projects WHERE id = ?')
@@ -234,7 +189,7 @@ function loadBaseContext(
   const chapters = sqliteResult<Record<string, unknown>[]>(
     connection
       .prepare(
-        `SELECT chapter.id, chapter.title, chapter.status, chapter.volume_id AS volumeId,
+        `SELECT chapter.id, chapter.title, chapter.final_version_id AS finalVersionId, chapter.status, chapter.volume_id AS volumeId,
               chapter.target_word_min AS targetWordMin,
               chapter.target_word_max AS targetWordMax,
               LAG(chapter.id) OVER (
@@ -392,7 +347,14 @@ function loadBaseContext(
   const eligibleChapterIds = chapters
     .slice(0, chapterIndex)
     .map((row) => text(row.id, 'chapter.id'));
-  const recentChapterIds = eligibleChapterIds.slice(-12);
+  const recalled = recallEarlierChapters(
+    connection,
+    projectId,
+    eligibleChapterIds.slice(0, -12),
+    query,
+  );
+  const recentChapterIds = [...eligibleChapterIds.slice(-12), ...recalled];
+  const priorFinals = new Set(chapters.slice(0, chapterIndex).map((row) => row.finalVersionId));
   const storyDigests = sqliteResult<Record<string, unknown>[]>(
     connection
       .prepare(
@@ -439,7 +401,22 @@ function loadBaseContext(
     arcs,
     validationExceptions,
     draftBlocks,
-    storyDigests,
+    storyDigests: storyDigests
+      .map((digest): Record<string, unknown> => ({
+        ...digest,
+        recalled: recalled.includes(String(digest.scopeId)),
+      }))
+      .filter((digest) => {
+        const ids: unknown = parseJson(
+          digest.sourceVersionIdsJson,
+          'storyDigest.sourceVersionIdsJson',
+        );
+        return (
+          Array.isArray(ids) &&
+          ids.length > 0 &&
+          ids.every((id) => typeof id === 'string' && priorFinals.has(id))
+        );
+      }),
     activeStyleProfile,
   };
 }
@@ -574,7 +551,7 @@ export class ConstraintPackageService {
       );
     }
     const context = this.#workspace.readProject(input.projectId, (connection) =>
-      loadBaseContext(connection, input.projectId, input.chapterId),
+      loadBaseContext(connection, input.projectId, input.chapterId, input.query ?? ''),
     );
     const snapshotChapterId = context.chapter.previousChapterId ?? input.chapterId;
     const snapshotResult = context.chapter.previousChapterId
@@ -846,6 +823,7 @@ export class ConstraintPackageService {
         sourceType,
         sourceId: text(digest.id, 'storyDigest.id'),
         chapterId: scopeType === 'chapter' ? scopeId : null,
+        temporalStatus: 'historical',
         semanticKey: `story-digest:${scopeType}:${scopeId}`,
         label:
           scopeType === 'chapter'
@@ -862,7 +840,13 @@ export class ConstraintPackageService {
           ),
           summary: text(digest.content, 'storyDigest.content'),
         },
-        relevance: scopeType === 'chapter' ? 0.92 : scopeType === 'volume' ? 0.86 : 0.72,
+        relevance: digest.recalled
+          ? 0.99
+          : scopeType === 'chapter'
+            ? 0.92
+            : scopeType === 'volume'
+              ? 0.86
+              : 0.72,
       });
     }
     if (context.activeStyleProfile) {
@@ -923,11 +907,26 @@ export class ConstraintPackageService {
         );
     }
 
-    const uniqueSources = deduplicateSources(sources);
-    const usableTokens = input.maxInputTokens - input.safetyMarginTokens;
-    let trimmed;
     try {
-      trimmed = trimConstraints(uniqueSources, usableTokens);
+      return this.finalize(input, {
+        projectId: input.projectId,
+        chapterId: input.chapterId,
+        taskType: input.taskType,
+        snapshotSource: snapshotResult.snapshotSource,
+        sections: {
+          P0: sources.filter((source) => source.priority === 'P0'),
+          P1: sources.filter((source) => source.priority === 'P1'),
+          P2: sources.filter((source) => source.priority === 'P2'),
+          P3: sources.filter((source) => source.priority === 'P3'),
+          P4: sources.filter((source) => source.priority === 'P4'),
+        },
+        budget: {
+          maxInputTokens: input.maxInputTokens,
+          safetyMarginTokens: input.safetyMarginTokens,
+          usableTokens: input.maxInputTokens - input.safetyMarginTokens,
+        },
+        trimLog: [],
+      });
     } catch (error) {
       if (error instanceof ConstraintBudgetError) {
         throw new ConstraintPackageServiceError(
@@ -938,63 +937,12 @@ export class ConstraintPackageService {
       }
       throw error;
     }
-    const sections = {
-      P0: trimmed.kept.filter((source) => source.priority === 'P0'),
-      P1: trimmed.kept.filter((source) => source.priority === 'P1'),
-      P2: trimmed.kept.filter((source) => source.priority === 'P2'),
-      P3: trimmed.kept.filter((source) => source.priority === 'P3'),
-      P4: trimmed.kept.filter((source) => source.priority === 'P4'),
-    };
-    const sourceVersionIds = [
-      ...new Set(trimmed.kept.flatMap((source) => source.sourceVersionId ?? [])),
-    ].sort();
-    const contentHash = sha256(
-      stableSerialize(
-        Object.fromEntries(
-          Object.entries(sections).map(([priority, items]) => [
-            priority,
-            items.map((source) => source.content),
-          ]),
-        ),
-      ),
-    );
-    const constraintHash = sha256(
-      stableSerialize({
-        projectId: input.projectId,
-        chapterId: input.chapterId,
-        taskType: input.taskType,
-        snapshotSource: snapshotResult.snapshotSource,
-        sources: trimmed.kept.map((source) => ({
-          id: source.id,
-          priority: source.priority,
-          semanticKey: source.semanticKey,
-          contentHash: source.contentHash,
-          sourceVersionId: source.sourceVersionId,
-        })),
-        trimLog: trimmed.trimLog,
-        budget: {
-          maxInputTokens: input.maxInputTokens,
-          safetyMarginTokens: input.safetyMarginTokens,
-        },
-      }),
-    );
-    return ConstraintPackageSchema.parse({
-      projectId: input.projectId,
-      chapterId: input.chapterId,
-      taskType: input.taskType,
-      snapshotSource: snapshotResult.snapshotSource,
-      sections,
-      sourceVersionIds,
-      estimatedTokens: trimmed.estimatedTokens,
-      budget: {
-        maxInputTokens: input.maxInputTokens,
-        safetyMarginTokens: input.safetyMarginTokens,
-        usableTokens,
-      },
-      contentHash,
-      constraintHash,
-      trimLog: trimmed.trimLog,
-      conflicts: conflictsFor(trimmed.kept),
-    });
+  }
+
+  protected finalize(
+    _input: ConstraintPackageBuildInput,
+    value: ConstraintInput,
+  ): ConstraintPackage {
+    return finalizeConstraints(value);
   }
 }

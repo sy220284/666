@@ -4,7 +4,7 @@
     display: grid;
     gap: 0.25rem;
     padding: 0.65rem;
-    border-inline-start: 3px solid var(--accent, #3d6be0);
+    border-inline-start: 3px solid var(--color-accent-primary);
     background: var(--surface, rgba(120, 120, 120, 0.06));
   }
 
@@ -21,13 +21,13 @@
     align-items: flex-start;
     padding: 0.45rem;
     border-radius: 0.4rem;
-    background: var(--surface-muted, rgba(120, 120, 120, 0.07));
+    background: var(--color-bg-panel);
   }
 
   .candidate-conflicts {
     margin-top: 1rem;
     padding: 0.75rem 0.75rem 0.75rem 2rem;
-    border: 1px solid var(--danger, #b54a4a);
+    border: 1px solid var(--color-danger);
     border-radius: 0.65rem;
   }
 
@@ -35,9 +35,9 @@
     justify-content: space-between;
     margin-bottom: 0.75rem;
     padding: 0.75rem 1rem;
-    border: 1px solid var(--border, rgba(120, 120, 120, 0.25));
+    border: 1px solid var(--color-border-subtle);
     border-radius: 0.75rem;
-    background: var(--surface-muted, rgba(120, 120, 120, 0.07));
+    background: var(--color-bg-panel);
   }
 
   .planning-disclosure-bar > div {
@@ -57,7 +57,7 @@
     display: grid;
     gap: 0.4rem;
     padding: 1rem;
-    border: 1px solid var(--border, rgba(120, 120, 120, 0.25));
+    border: 1px solid var(--color-border-subtle);
     border-radius: 0.8rem;
     background: var(--surface, rgba(255, 255, 255, 0.04));
   }
@@ -88,7 +88,7 @@
   .relationship-editor details {
     min-width: 0;
     padding: 0.75rem;
-    border: 1px solid var(--border, rgba(120, 120, 120, 0.25));
+    border: 1px solid var(--color-border-subtle);
     border-radius: 0.7rem;
   }
 
@@ -103,7 +103,7 @@
   }
 
   .safety-inline.is-error {
-    border-color: var(--danger, #b54a4a);
+    border-color: var(--color-danger);
   }
 
   @media (max-width: 1180px) {

@@ -2,51 +2,51 @@
   "schemaVersion": 1,
   "platform": "linux",
   "source": {
-    "verifiedHead": "3d9ab7bf43ae2335cf91e10f25d75c2d23b40d71",
-    "qualityRunId": 32151140271,
-    "artifactId": 9330078620,
-    "artifactDigest": "sha256:625179f4d50e0d7e2f72448f066d51d95e2ce0d1ba496a56e56557e243dc7875"
+    "verifiedHead": "523081564b3bec1a8ae854c4f7b2e03a783f4c48",
+    "qualityRunId": 47661498996,
+    "artifactId": 15993226175,
+    "artifactDigest": "sha256:ffab26d8d99ef53cd73ee9d5580947d67b98fc2e227f46c7e76d7d2f401a7108"
   },
   "stabilityWitness": {
-    "verifiedHead": "fb6008179cc38d3065719eca408e0c5fb0e8c278",
-    "qualityRunId": 32151880183,
-    "artifactId": 9330365265,
-    "artifactDigest": "sha256:55265f6a1bc0b9e7fbace07ee808c4482c2ca6c2168201a29a163dfdfdf2ef0c"
+    "verifiedHead": "ceef2bb9d00ca195864ce926a065a1551138019a",
+    "qualityRunId": 47756617225,
+    "artifactId": 16032611608,
+    "artifactDigest": "sha256:8ab5c43079747e16a519ecbade8d5f53ca734a4df3ea5bb1b4ca54215a0cdaf9"
   },
   "baselines": [
     {
       "snapshotName": "theme-a-light-2560x1440.png",
-      "sha256": "e5a91d82de2f03f9a2e49e44e8b25795be723c316b194f7069ac0487d62ba589",
+      "sha256": "20b50a019c077e35957f1854de67e728abdf25313ba71c6e090e7e2659d57387",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "theme-a-dark-2560x1440.png",
-      "sha256": "e777dd420703b2ce0e7073f23ea1038852698b47fe109218c938823cb4071ef5",
+      "sha256": "181ebf3c6891d074f8485db9a9a7c33eee0820b693bc84f394adfc2aaed1373e",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "theme-b-light-2560x1440.png",
-      "sha256": "06904fbbb6eae1e649ad2f6f6f01d0ae2a1e06c2841de70a75ed439edccf3b4f",
+      "sha256": "9e07fca33e8ad47c897ec2d8db36e46d715bdc799042814c83646cac62b70ed5",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "theme-b-dark-2560x1440.png",
-      "sha256": "82376598c5258bca976a6e25ed092d5d0e02f07ef5f3e5d6faa98043fa985d10",
+      "sha256": "89a2537d59f47a9125d64266067ba995e59ab7220a3258c342523d0e4c31cb69",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "theme-b-eye-care-2560x1440.png",
-      "sha256": "111e8bdb083d6c032d15ed5214a09007b1139d171e80aaf46743d6ba0bf504ca",
+      "sha256": "ca369e6d3cdd4243cc905d6aacbc88f70da7bb2097dd9bfa8bb1c8dcda67f97d",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "theme-b-high-contrast-2560x1440.png",
-      "sha256": "5ff2d14633dac2dffea6d01a146d67ffcf44d0f3d67f67ab27b1f533748d1e2b",
+      "sha256": "3375380931a6aec70f4ad7f970900cd3996e356619d25ad56aab260592474355",
       "width": 2560,
       "height": 1440
     }

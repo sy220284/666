@@ -503,6 +503,7 @@ export class VersionService {
         );
       } catch (error) {
         this.#onDigestError?.(error);
+        return { ...finalized, digestUpdateFailed: true };
       }
     }
     return finalized;

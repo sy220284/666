@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openAppRuntime } from '../../packages/core-service/src/app-runtime.js';
-import { ConstraintPackageService } from '../../packages/core-service/src/constraint-package.js';
+import { HardenedConstraintPackageService } from '../../packages/core-service/src/constraint-package-hardening.js';
 import { DraftService } from '../../packages/core-service/src/draft.js';
 import { ProjectStructureService } from '../../packages/core-service/src/project-structure.js';
 import { ProjectWorkspaceService } from '../../packages/core-service/src/project-workspace.js';
@@ -42,7 +42,7 @@ afterEach(async () => {
 });
 
 describe('M11-07 semantic retrieval evidence gate', () => {
-  it('keeps all critical author tasks covered without creating a vector layer', async () => {
+  it('measures actual retrieval and distinguishes untested semantic coverage', async () => {
     const config = JSON.parse(
       await readFile('evals/m11-07-semantic-retrieval-gate.json', 'utf8'),
     ) as GateConfig;
@@ -124,24 +124,46 @@ describe('M11-07 semantic retrieval evidence gate', () => {
       const search = new SearchIndexService(workspace, { clock });
       await search.rebuild(randomUUID(), project.projectId);
       const structure = structureService.list(project.projectId);
-      const constraints = new ConstraintPackageService(workspace, { searchIndex: search }).build({
-        projectId: project.projectId,
-        chapterId: second.id,
-        taskType: 'chapter',
-        maxInputTokens: 16_384,
-        safetyMarginTokens: 512,
-        maxSupplementalResults: 0,
-      });
-      const digestContent = Object.values(constraints.sections)
-        .flat()
-        .filter((source) => source.sourceType.endsWith('_digest'))
-        .map((source) => source.content)
-        .join('\n');
+      const memory = new HardenedConstraintPackageService(workspace);
       const chapterTitles = structure.volumes.flatMap((item) =>
         item.chapters.map((chapter) => chapter.title),
       );
 
+      let distant = second;
+      for (let i = 0; i < 12; i++) {
+        const updated = await structureService.createChapter(randomUUID(), {
+          projectId: project.projectId,
+          volumeId: volume.id,
+          title: `间隔章${i + 1}`,
+          placement: { kind: 'end' },
+        });
+        distant = updated.volumes[0]!.chapters.at(-1)!;
+      }
+      const recall = (query: string) =>
+        Object.values(
+          memory.build({
+            projectId: project.projectId,
+            chapterId: distant.id,
+            taskType: 'chapter',
+            query,
+            maxSupplementalResults: 0,
+          }).sections,
+        )
+          .flat()
+          .filter((s) => s.sourceType === 'chapter_digest');
+      expect(recall('无关的荒野')).toHaveLength(0);
+      expect(recall('人物履行早先约定').map((s) => s.chapterId)).toEqual([first.id]);
+
       const results = config.scenarios.map((scenario) => {
+        if (scenario.route === 'semantic-only') {
+          return {
+            ...scenario,
+            passed: recall(scenario.query).some(
+              (source) =>
+                source.chapterId === first.id && source.content.includes(scenario.expectedNeedle),
+            ),
+          };
+        }
         if (scenario.route === 'fts') {
           const result = search.search({
             projectId: project.projectId,
@@ -155,34 +177,52 @@ describe('M11-07 semantic retrieval evidence gate', () => {
           };
         }
         if (scenario.route === 'structure') {
-          return { ...scenario, passed: chapterTitles.includes(scenario.expectedNeedle) };
+          return {
+            ...scenario,
+            passed: chapterTitles
+              .filter((title) => title.includes(scenario.query))
+              .includes(scenario.expectedNeedle),
+          };
         }
-        if (scenario.route === 'digest-context') {
-          return { ...scenario, passed: digestContent.includes(scenario.expectedNeedle) };
-        }
-        return { ...scenario, passed: false };
+        const constraints = memory.build({
+          projectId: project.projectId,
+          chapterId: second.id,
+          taskType: 'chapter',
+          query: scenario.query,
+          maxInputTokens: 16_384,
+          safetyMarginTokens: 512,
+        });
+        const passed = Object.values(constraints.sections)
+          .flat()
+          .some(
+            (source) =>
+              source.sourceType === 'chapter_digest' &&
+              source.chapterId === first.id &&
+              source.content.includes(version.versionId) &&
+              source.content.includes(scenario.expectedNeedle),
+          );
+        return { ...scenario, passed };
       });
       const critical = results.filter((result) => result.critical);
       const fts = results.filter((result) => result.route === 'fts');
-      const semanticOnlyCritical = results.filter(
-        (result) => result.critical && result.route === 'semantic-only' && !result.passed,
-      );
+      const paraphrases = results.filter((result) => result.route === 'semantic-only');
+      expect(paraphrases.length).toBeGreaterThan(0);
       const criticalCoverage = critical.filter((result) => result.passed).length / critical.length;
       const ftsRecall = fts.filter((result) => result.passed).length / fts.length;
-      const semanticOnlyCriticalMissRate = semanticOnlyCritical.length / critical.length;
+      const paraphraseMissRate =
+        paraphrases.filter((result) => !result.passed).length / paraphrases.length;
       const decision =
         criticalCoverage >= config.decisionRule.minimumCriticalCoverage &&
         ftsRecall >= config.decisionRule.minimumFtsRecall &&
-        semanticOnlyCriticalMissRate <= config.decisionRule.maximumSemanticOnlyCriticalMissRate
-          ? 'vector-layer-not-triggered'
+        paraphraseMissRate <= config.decisionRule.maximumSemanticOnlyCriticalMissRate
+          ? 'sample-covered'
           : 'vector-evaluation-required';
 
       expect(criticalCoverage).toBeGreaterThanOrEqual(config.decisionRule.minimumCriticalCoverage);
       expect(ftsRecall).toBeGreaterThanOrEqual(config.decisionRule.minimumFtsRecall);
-      expect(semanticOnlyCriticalMissRate).toBeLessThanOrEqual(
+      expect(paraphraseMissRate).toBeLessThanOrEqual(
         config.decisionRule.maximumSemanticOnlyCriticalMissRate,
       );
-      expect(decision).toBe('vector-layer-not-triggered');
       const vectorTables = workspace.readProject(project.projectId, (database) =>
         database
           .prepare(
@@ -192,7 +232,7 @@ describe('M11-07 semantic retrieval evidence gate', () => {
       );
       expect(vectorTables).toEqual([]);
       process.stdout.write(
-        `${JSON.stringify({ benchmark: 'm11-07-semantic-retrieval-gate', decision, criticalCoverage, ftsRecall, semanticOnlyCriticalMissRate, results })}\n`,
+        `${JSON.stringify({ benchmark: 'm11-07-semantic-retrieval-gate', decision, criticalCoverage, ftsRecall, paraphraseMissRate, results })}\n`,
       );
     } finally {
       await workspace.shutdown();

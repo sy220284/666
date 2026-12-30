@@ -9,7 +9,6 @@ const modeAwareWorkflows = Object.freeze([
   { workflow: 'security.yml', kind: 'security', checkName: 'security' },
   { workflow: 'performance.yml', kind: 'performance', checkName: 'performance' },
 ]);
-// Bootstrap compatibility only: quality / release-audit and quality / package-smoke are now aggregated by quality / quality.
 
 function env() {
   const {
@@ -140,18 +139,20 @@ export function modeAwareRunState(kind, workflowRun, jobs = []) {
     return { ready: false, pending: [kind], failed: [] };
   if (workflowRun.conclusion !== 'success') return { ready: false, pending: [], failed: [kind] };
 
-  const required =
-    kind === 'quality'
-      ? ['quality / quality']
-      : kind === 'security'
-        ? ['security']
-        : kind === 'performance'
-          ? ['performance']
-          : [];
-  if (required.length === 0) throw new Error(`Unknown mode-aware workflow kind: ${kind}`);
-
+  const spec = modeAwareWorkflows.find((item) => item.kind === kind);
+  if (!spec) throw new Error(`Unknown mode-aware workflow kind: ${kind}`);
   const jobsByName = new Map(jobs.map((job) => [job.name, job]));
-  const states = required.map((name) => stateOf(jobsByName.get(name)));
+  const states = [stateOf(jobsByName.get(spec.checkName))];
+  if (kind === 'quality') {
+    const audit = jobsByName.get('quality / release-audit');
+    const packages = ['linux', 'windows', 'macos'].map((platform) =>
+      jobsByName.get(`quality-core / package-smoke-${platform}`),
+    );
+    const disabled = jobsByName.get('quality-core / package-smoke-${{ matrix.platform }}');
+    const skipped = (job) => job?.status === 'completed' && job.conclusion === 'skipped';
+    if (!skipped(audit)) states.push(stateOf(audit));
+    if (!skipped(disabled) || packages.some(Boolean)) states.push(...packages.map(stateOf));
+  }
   const failed = states.includes('failed');
   const pending = states.includes('pending');
   return {

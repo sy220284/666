@@ -1,4 +1,6 @@
 /* global console, process */
+import { execFileSync } from 'node:child_process';
+import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -43,6 +45,7 @@ export function synchronizationDecision({
   branchName = 'work',
   isSourceBranch = true,
   comparison = null,
+  provenSquash = false,
 }) {
   if (!fullSha.test(mainSha ?? '')) return { action: 'blocked', reason: 'invalid-main-sha' };
   if (!Number.isSafeInteger(openPulls) || openPulls < 0) {
@@ -64,7 +67,7 @@ export function synchronizationDecision({
     if (comparison.ahead_by === 0) {
       return { action: 'keep', reason: `active-${branchName}-contains-verified-main` };
     }
-    return { action: 'blocked', reason: `active-${branchName}-requires-main-sync` };
+    return { action: 'skip', reason: `active-${branchName}-requires-main-sync` };
   }
 
   if (isSourceBranch) {
@@ -82,6 +85,9 @@ export function synchronizationDecision({
   }
   if (comparison.behind_by === 0 && comparison.ahead_by > 0) {
     return { action: 'fast-forward', reason: 'idle-branch-behind-verified-main' };
+  }
+  if (provenSquash && comparison.behind_by > 0) {
+    return { action: 'reset', reason: 'confirmed-prior-squash' };
   }
   return { action: 'blocked', reason: `${branchName}-not-fast-forwardable-to-main` };
 }
@@ -177,6 +183,48 @@ async function branchComparison(owner, repo, branchSha, mainSha) {
   );
 }
 
+export function matchesSquash(pull, repository, branchName, branchSha) {
+  return Boolean(
+    pull.merged_at && fullSha.test(pull.merge_commit_sha ?? '') &&
+    pull.base?.repo?.full_name === repository && pull.base.ref === 'main' &&
+    pull.head?.repo?.full_name === repository && pull.head.ref === branchName &&
+    pull.head.sha === branchSha
+  );
+}
+
+export async function priorSquashProof(repository, branchName, branchSha, mainSha, read = api) {
+  const root = `/repos/${repository}`;
+  const pulls = await read(`${root}/commits/${branchSha}/pulls?per_page=100`);
+  const matching = pulls.filter((pr) => matchesSquash(pr, repository, branchName, branchSha));
+  if (matching.length !== 1) return false;
+  const squash = matching[0].merge_commit_sha;
+  const [head, merged, ancestry] = await Promise.all([
+    read(`${root}/git/commits/${branchSha}`),
+    read(`${root}/git/commits/${squash}`),
+    read(`${root}/compare/${squash}...${mainSha}`),
+  ]);
+  return merged.parents?.length === 1 && fullSha.test(head.tree?.sha ?? '') &&
+    head.tree.sha === merged.tree?.sha && ancestry.merge_base_commit?.sha === squash;
+}
+
+function resetWithLease(branchName, branchSha, mainSha) {
+  const ref = `refs/heads/${branchName}`;
+  const auth = Buffer.from(`x-access-token:${process.env.GITHUB_TOKEN}`).toString('base64');
+  execFileSync('git', [
+    'push', `--force-with-lease=${ref}:${branchSha}`,
+    `https://github.com/${process.env.GITHUB_REPOSITORY}.git`, `${mainSha}:${ref}`,
+  ], {
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env: {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+      GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${auth}`,
+    },
+  });
+}
+
 async function synchronizeBranch({
   owner,
   repo,
@@ -194,7 +242,11 @@ async function synchronizeBranch({
   const comparison = isSourceBranch
     ? null
     : await branchComparison(owner, repo, branchSha, mainSha);
+  const provenSquash = !isSourceBranch && openPulls.length === 0 &&
+    comparison?.behind_by > 0 &&
+    await priorSquashProof(`${owner}/${repo}`, branchName, branchSha, mainSha);
   const decision = synchronizationDecision({
+    provenSquash,
     mainSha,
     branchSha,
     sourceHeadSha,
@@ -225,6 +277,14 @@ async function synchronizeBranch({
       decision,
     };
   }
+  if (['create', 'reset', 'fast-forward'].includes(decision.action)) {
+    const [current, active] = await Promise.all([
+      api(`/repos/${owner}/${repo}/git/ref/heads/main`),
+      api(`/repos/${owner}/${repo}/pulls?state=open&head=${owner}:${branchName}&per_page=1`),
+    ]);
+    if (current.object.sha !== mainSha || active.length !== 0)
+      throw new Error(`Main or active PR changed before syncing ${branchName}`);
+  }
   if (decision.action === 'create') {
     await api(`/repos/${owner}/${repo}/git/refs`, {
       method: 'POST',
@@ -232,11 +292,7 @@ async function synchronizeBranch({
       body: JSON.stringify({ ref: `refs/heads/${branchName}`, sha: mainSha }),
     });
   } else if (decision.action === 'reset') {
-    await api(`/repos/${owner}/${repo}/git/refs/heads/${branchName}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sha: mainSha, force: true }),
-    });
+    resetWithLease(branchName, branchSha, mainSha);
   } else if (decision.action === 'fast-forward') {
     await api(`/repos/${owner}/${repo}/git/refs/heads/${branchName}`, {
       method: 'PATCH',
@@ -282,8 +338,8 @@ async function main() {
   const pulls = await api(`/repos/${owner}/${repo}/commits/${mainSha}/pulls?per_page=100`);
   const source = pulls.find(
     (pull) =>
-      pull.merged_at &&
-      pull.base?.ref === 'main' &&
+      pull.merge_commit_sha === mainSha &&
+      matchesSquash(pull, process.env.GITHUB_REPOSITORY, pull.head?.ref, pull.head?.sha) &&
       integrationBranches.includes(pull.head?.ref) &&
       (request.sourcePr === null || pull.number === request.sourcePr) &&
       (request.sourceHeadSha === null || pull.head?.sha === request.sourceHeadSha),
@@ -370,7 +426,7 @@ function selfTest() {
       isSourceBranch: false,
       comparison: { ahead_by: 1, behind_by: 0 },
     }),
-    { action: 'blocked', reason: 'active-work-requires-main-sync' },
+    { action: 'skip', reason: 'active-work-requires-main-sync' },
   );
   assert.deepEqual(
     synchronizationDecision({

@@ -180,7 +180,7 @@ describe('PR policy trust boundary', () => {
         'on:\n  pull_request_target:\n    branches: [main]\n    types: [reopened]\n',
       ),
       source.replace('workflows: [Quality]', 'workflows: [Security]'),
-      source.replace('types: [in_progress]', 'types: [completed]'),
+      source.replace('types: [requested]', 'types: [completed]'),
       source.replace('contents: read', 'contents: write'),
       source.replace('needs: validate', 'needs: unrelated'),
       source.replace('await verifyPublication();', ''),

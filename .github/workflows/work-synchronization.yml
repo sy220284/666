@@ -1,8 +1,10 @@
 name: Integration Branch Synchronization
 
-# Legacy trusted-policy bootstrap marker: - Main Verification
-# Normal synchronization runs directly inside Main Verification; this workflow is recovery-only.
 on:
+  workflow_run:
+    workflows: [Main Verification]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       expected_sha:
@@ -29,6 +31,14 @@ concurrency:
 
 jobs:
   synchronize:
+    name: synchronize-integrations
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.event == 'workflow_dispatch' &&
+       github.event.workflow_run.path == '.github/workflows/main-verification.yml' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

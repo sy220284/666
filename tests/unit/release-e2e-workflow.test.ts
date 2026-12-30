@@ -37,7 +37,7 @@ describe('三平台E2E执行治理', () => {
     expect(source).toContain('desktop_e2e:');
     expect(shard.strategy?.matrix?.shard).toEqual([1, 2, 3]);
     expect(shard.steps?.map((step) => step.run ?? '').join('\n')).toContain(
-      'run-electron-e2e.mjs --shard=${{ matrix.shard }}/3',
+      'WORLDFORGE_QUALITY_SHARD=${{ matrix.shard }} node scripts/run-electron-e2e.mjs',
     );
     expect(authority.needs).toBe('desktop-e2e-shard');
     expect(authority.steps?.[0]?.name).toBe('Run Electron E2E and capture diagnostics');

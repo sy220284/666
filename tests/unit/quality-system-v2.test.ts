@@ -153,7 +153,8 @@ describe('Meta-Governance权威链', () => {
     performance: 'name: performance\nRun AI protocol baselines and performance budgets',
     release:
       'node scripts/ui-acceptance-gate.mjs\npnpm release:gate\ntest "$GITHUB_REF_NAME" = main',
-    mainVerification: 'name: main-verification\nname: synchronize-integrations\ntree identity',
+    mainVerification: 'name: main-verification\ntree identity',
+    synchronization: 'name: synchronize-integrations\nworkflows: [Main Verification]',
     riskPolicy:
       "CI_RISK_MATRIX.json export function riskPlan 'dependency-audit' 'supply-chain-inventory' reliability: 'reliability' 'windows-ime' 'platform-experience' 'release-audit'",
     riskMatrix: JSON.stringify({

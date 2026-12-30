@@ -177,7 +177,7 @@ async function main() {
   ]);
 
   const prPolicy = workflows.get('pr-policy.yml');
-  if (!/types: \[(?:in_progress|requested)\]/u.test(prPolicy)) {
+  if (!/types: \[requested\]/u.test(prPolicy)) {
     errors.push('pr-policy.yml: require a Quality start event');
   }
   requireText(errors, 'pr-policy.yml', prPolicy, [
@@ -231,15 +231,15 @@ async function main() {
     'INTEGRATION_SYNCHRONIZATION_OUTPUT:',
     'work-synchronization.mjs',
   ]);
-  const splitSync = integrationSynchronization.includes('workflow_run:');
-  if (splitSync) {
-    requireText(errors, 'work-synchronization.yml', integrationSynchronization, [
-      'workflows: [Main Verification]',
-      'types: [completed]',
-      "github.event.workflow_run.conclusion == 'success'",
-      "github.event.workflow_run.head_branch == 'main'",
-    ]);
-  }
+  requireText(errors, 'work-synchronization.yml', integrationSynchronization, [
+    'workflow_run:',
+    'workflows: [Main Verification]',
+    'types: [completed]',
+    "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.head_branch == 'main'",
+    "github.event.workflow_run.path == '.github/workflows/main-verification.yml'",
+    'name: synchronize-integrations',
+  ]);
 
   const mainVerification = workflows.get('main-verification.yml');
   requireText(errors, 'main-verification.yml', mainVerification, [
@@ -247,17 +247,12 @@ async function main() {
     'source_head_sha:',
     'statuses: write',
     'scripts/main-verification.mjs',
-    ...(splitSync
-      ? []
-      : [
-          'synchronize-work:',
-          'name: synchronize-integrations',
-          'INTEGRATION_SYNCHRONIZATION_OUTPUT:',
-          'work-synchronization.mjs',
-        ]),
     'tree identity',
   ]);
-  forbidText(errors, 'main-verification.yml', mainVerification, ['Main static verification']);
+  forbidText(errors, 'main-verification.yml', mainVerification, [
+    'Main static verification',
+    'synchronize-work:',
+  ]);
 
   const mainVerificationScript = await source('scripts/main-verification.mjs');
   requireText(errors, 'scripts/main-verification.mjs', mainVerificationScript, [

@@ -10,6 +10,7 @@ const authorityFiles = {
   performance: '.github/workflows/performance.yml',
   release: '.github/workflows/release.yml',
   mainVerification: '.github/workflows/main-verification.yml',
+  synchronization: '.github/workflows/work-synchronization.yml',
   riskPolicy: 'scripts/ci-risk-policy.mjs',
   riskMatrix: 'docs/process/CI_RISK_MATRIX.json',
   platformExperienceMatrix: 'docs/process/PLATFORM_EXPERIENCE_MATRIX.json',
@@ -54,8 +55,11 @@ export function validateGovernanceAuthorities(sources) {
   ]);
   requireMarkers(errors, 'Main Verification', sources.mainVerification ?? '', [
     'name: main-verification',
-    'name: synchronize-integrations',
     'tree identity',
+  ]);
+  requireMarkers(errors, 'Integration synchronization', sources.synchronization ?? '', [
+    'name: synchronize-integrations',
+    'workflows: [Main Verification]',
   ]);
   requireMarkers(errors, 'Risk policy', sources.riskPolicy ?? '', [
     'CI_RISK_MATRIX.json',

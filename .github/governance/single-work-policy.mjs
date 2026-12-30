@@ -28,7 +28,7 @@ export function candidateFromEvent(event, repository) {
     run.event !== 'pull_request' ||
     run.path !== '.github/workflows/quality.yml' ||
     run.head_repository?.full_name !== repository ||
-    event.action !== 'in_progress'
+    event.action !== 'requested'
   ) throw new Error('Unexpected Quality event');
   const { head_branch: head, head_sha: sha } = run;
   if (!integrationBranches.has(head) || !fullSha(sha)) throw new Error('Invalid integration head');
@@ -69,7 +69,17 @@ export function bindOpenPull(candidate, pulls, repository, baseSha) {
   return { number: pull.number, sha: candidate.sha };
 }
 
-async function resolveBinding(event) {
+export function superseded(candidate, pulls) {
+  if (!Array.isArray(pulls)) return false;
+  if (pulls.length === 0) return true;
+  if (pulls.length !== 1) return false;
+  const [pull] = pulls;
+  return Number.isSafeInteger(pull?.number) && fullSha(pull.head?.sha) &&
+    fullSha(pull.base?.sha) && (pull.number !== candidate.number ||
+      pull.head.sha !== candidate.sha || pull.base.sha !== candidate.baseSha);
+}
+
+async function resolveBinding(event, allowSuperseded = false) {
   const repository = process.env.GITHUB_REPOSITORY;
   const token = process.env.GITHUB_TOKEN;
   if (!repository || !token) throw new Error('Missing trusted workflow environment');
@@ -80,13 +90,17 @@ async function resolveBinding(event) {
     { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } },
   );
   if (!response.ok) throw new Error(`Cannot resolve integration PR: ${response.status}`);
-  return bindOpenPull(candidate, await response.json(), repository, process.env.GITHUB_SHA);
+  const pulls = await response.json();
+  if (allowSuperseded && superseded(candidate, pulls)) return null;
+  return bindOpenPull(candidate, pulls, repository, process.env.GITHUB_SHA);
 }
 
 export async function verifyPublication() {
-  const binding = await resolveBinding(await eventPayload());
+  const binding = await resolveBinding(await eventPayload(), true);
+  if (!binding) return false;
   if (binding.sha !== process.env.CANDIDATE_SHA || String(binding.number) !== process.env.PR_NUMBER)
     throw new Error('Validation result belongs to a different PR or revision');
+  return true;
 }
 
 async function validateOpenPullRequestCount(event) {

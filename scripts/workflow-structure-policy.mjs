@@ -137,7 +137,7 @@ export function validateWorkflowStructure(file, source) {
     const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
     if (
       !same(run?.workflows, ['Quality']) ||
-      (!same(run?.types, ['in_progress']) && !same(run?.types, ['requested'])) ||
+      !same(run?.types, ['requested']) ||
       !same(run?.branches, ['work', 'governance']) ||
       !same(Object.keys(workflow.on), ['workflow_run'])
     ) {

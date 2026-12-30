@@ -1,13 +1,26 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { readCandidateSemanticReview } from '../../packages/core-service/src/candidate-semantic-review-read.js';
+import { ConstraintPackageService } from '../../packages/core-service/src/constraint-package.js';
+import { GenerationRunService } from '../../packages/core-service/src/generation-run.js';
+import { GenerationSourceResolver } from '../../packages/core-service/src/generation-source-resolver.js';
 import { remapProjectIdentity } from '../../packages/core-service/src/recovery.js';
 import { projectCloneAction } from '../../packages/core-service/src/recovery/project-clone-policy.js';
+
+import {
+  cleanupCandidateApplyDirectories,
+  closeCandidateApplyHarness,
+  createCandidateApplyHarness,
+  createTwoBlockDraft,
+} from './candidate-apply-fixture.js';
+
+afterEach(cleanupCandidateApplyDirectories);
 
 const temporaryDirectories: string[] = [];
 
@@ -33,6 +46,7 @@ describe('M1-08 recovered project identity remap', () => {
     expect(projectCloneAction('validation_exceptions')).toBe('clone-remap');
     expect(projectCloneAction('project_journal_preferences')).toBe('clone-remap');
     expect(projectCloneAction('project_journal_entries')).toBe('clone-remap');
+    expect(projectCloneAction('candidate_semantic_reviews')).toBe('clone-remap');
   });
 
   it('remaps Journal ownership while preserving the derived entry and author note', async () => {
@@ -132,6 +146,137 @@ describe('M1-08 recovered project identity remap', () => {
       expect(verified.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
     } finally {
       verified.close();
+    }
+  });
+
+  it('restores nonempty candidate review evidence and its result reference as stale for the new project', async () => {
+    const harness = await createCandidateApplyHarness();
+    try {
+      const { project, chapter, draft } = await createTwoBlockDraft(harness);
+      const projectId = project.projectId;
+      const chapterId = chapter.id;
+      const created = await harness.candidates.createFixture(randomUUID(), {
+        projectId,
+        chapterId,
+        draftId: draft.draftId,
+        baseDraftRevision: draft.revision,
+        candidateType: 'full',
+        completeness: 'complete',
+        title: '待复审',
+        blocks: [{ blockType: 'paragraph', text: '作者意图需要重新核对。' }],
+      });
+      if (created.candidateType === 'skeleton') throw new Error('Expected prose candidate.');
+      const resolved = new GenerationSourceResolver(
+        harness.workspace,
+        harness.candidates,
+      ).resolveCandidateReview(projectId, chapterId, created.candidateId, created.contentHash);
+      const candidate = resolved.candidate;
+      const candidateId = candidate.candidateId;
+      const candidateHash = candidate.contentHash;
+      const blockId = candidate.blocks[0]!.candidateBlockId;
+      const constraints = new ConstraintPackageService(harness.workspace).build({
+        projectId,
+        chapterId,
+        taskType: 'validate',
+      });
+      const runs = new GenerationRunService(harness.workspace);
+      const run = await runs.create(randomUUID(), {
+        projectId,
+        chapterId,
+        runType: 'validate',
+        promptId: 'worldforge.candidate-review',
+        promptVersion: 1,
+        outputMode: 'structured',
+        providerId: 'stub',
+        actualModel: 'stub',
+        supportStatus: 'unverified',
+        baseDraftId: null,
+        baseDraftRevision: null,
+        constraintPackage: constraints,
+        inputSources: [
+          {
+            sourceType: 'candidate',
+            sourceId: candidateId,
+            sourceOrder: 0,
+            contentHash: candidateHash,
+            metadata: { authorityHash: resolved.authorityHash },
+          },
+        ],
+      });
+      await runs.markRunning(randomUUID(), { projectId, runId: run.runId });
+      await runs.completeCandidateSemanticReview(randomUUID(), {
+        projectId,
+        chapterId,
+        runId: run.runId,
+        candidateId,
+        candidateHash,
+        authorityHash: resolved.authorityHash,
+        constraints,
+        selectedPlans: resolved.selectedPlans,
+        output: {
+          issues: [
+            {
+              type: 'semantic.hook',
+              severity: 'medium',
+              candidateBlockId: blockId,
+              quote: '作者意图',
+              rationale: '目前的问题尚未形成章末悬念。',
+              suggestion: '留下一个具体未解决的问题。',
+              confidence: 0.8,
+              evidenceIds: [blockId],
+            },
+          ],
+        },
+      });
+      const original = harness.workspace.readProject(projectId, (database) => {
+        expect(readCandidateSemanticReview(database, candidate)?.freshness).toBe('current');
+        return database
+          .prepare('SELECT * FROM candidate_semantic_reviews WHERE run_id = ?')
+          .get(run.runId);
+      });
+      expect(original).toBeDefined();
+      await harness.workspace.shutdown();
+      const clonedDatabase = path.join(harness.parent, 'recovered-candidate-review.sqlite');
+      await copyFile(path.join(project.workspacePath, 'project.sqlite'), clonedDatabase);
+      const nextProjectId = randomUUID();
+      remapProjectIdentity(
+        clonedDatabase,
+        projectId,
+        nextProjectId,
+        '复审恢复副本',
+        '2026-07-19T00:00:00.000Z',
+      );
+      const verified = openDatabase(clonedDatabase);
+      try {
+        expect(
+          verified
+            .prepare('SELECT * FROM candidate_semantic_reviews WHERE run_id = ?')
+            .get(run.runId),
+        ).toEqual({ ...original, project_id: nextProjectId });
+        expect(
+          verified.prepare('SELECT project_id FROM generation_runs WHERE id = ?').get(run.runId),
+        ).toEqual({ project_id: nextProjectId });
+        expect(
+          verified
+            .prepare('SELECT result_type, result_id FROM generation_result_refs WHERE run_id = ?')
+            .get(run.runId),
+        ).toEqual({ result_type: 'candidate_semantic_review', result_id: run.runId });
+        expect(
+          readCandidateSemanticReview(verified, { ...candidate, projectId: nextProjectId }),
+        ).toMatchObject({
+          runId: run.runId,
+          candidateHash,
+          freshness: 'stale',
+          issues: [
+            { candidateBlockId: blockId, quote: '作者意图', rangeHint: { start: 0, end: 4 } },
+          ],
+        });
+        expect(verified.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      } finally {
+        verified.close();
+      }
+    } finally {
+      await closeCandidateApplyHarness(harness);
     }
   });
 

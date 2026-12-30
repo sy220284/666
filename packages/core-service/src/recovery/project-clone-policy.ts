@@ -57,6 +57,9 @@ const PROJECT_CLONE_POLICY = new Map<string, ProjectCloneAction>([
   ['project_journal_preferences', 'clone-remap'],
   ['project_journal_entries', 'clone-remap'],
   ['generation_runs', 'clone-remap'],
+  // Historical review evidence survives a restore; the old project-bound authority
+  // digest is intentionally retained, so a restored Candidate must be re-reviewed.
+  ['candidate_semantic_reviews', 'clone-remap'],
   ['generation_constraint_packages', 'preserve'],
   ['generation_result_refs', 'preserve'],
   ['generation_partial_buffers', 'drop'],

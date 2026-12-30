@@ -222,7 +222,19 @@ async function buildGenerationIntent(
   return buildMergeIntent(input);
 }
 
-function buildChapterIntent(input: GenerationStartInput): GenerationIntent {
+export function buildChapterIntent(
+  input: Pick<
+    GenerationStartInput,
+    | 'chapterSource'
+    | 'chapterGoal'
+    | 'selectedSkeletonId'
+    | 'skeletonCandidates'
+    | 'acknowledgeStaleSkeleton'
+    | 'sceneBeats'
+    | 'targetCharacters'
+    | 'generationInstruction'
+  >,
+): Extract<GenerationIntent, { runType: 'chapter' }> {
   const selectedSkeleton = input.skeletonCandidates?.find(
     (candidate) => candidate.candidateId === input.selectedSkeletonId,
   );

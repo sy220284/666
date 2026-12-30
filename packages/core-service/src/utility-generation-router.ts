@@ -1,3 +1,4 @@
+import { buildChapterContext } from './chapter-context.js';
 import { generationConstraintBudget, outputLimit, retrievalHint } from './generation-limits.js';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -41,7 +42,6 @@ import { validateSkeletonBranchBatch } from './generation/skeleton-branch-valida
 import { type GenerationRunService } from './generation-run.js';
 import type { GenerationRuntime } from './generation-runtime.js';
 import {
-  chapterSourceRetrievalHint,
   GenerationSourceResolverError,
   type GenerationSourceResolver,
 } from './generation-source-resolver.js';
@@ -357,17 +357,17 @@ async function chapterWorkflow({ services, requestId, operation }: GenerationWor
         ]
       : []),
   ];
-  const constraints = services.constraints.build({
-    projectId: input.projectId,
+  const constraints = buildChapterContext(
+    services.constraints,
+    input.projectId,
     chapterId,
-    taskType: 'chapter',
-    ...generationConstraintBudget(operation.provider, intent.targetCharacters * 1.5, {
-      source: resolved.source,
-      style: intent.styleInstructions,
-      continuation: continuation?.receivedText,
-    }),
-    query: retrievalHint(chapterSourceRetrievalHint(resolved.source)),
-  });
+    intent,
+    resolved,
+    operation.provider.protocol === 'custom'
+      ? undefined
+      : operation.provider.options.contextWindowTokens,
+    continuation?.receivedText,
+  );
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,

@@ -9,6 +9,7 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import type { AppDisclosureMode } from '../../shell/app-shell-model.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { StructureNavigator } from '../structure/structure-navigator.js';
+import { CharacterPeek } from './character-peek.js';
 import { CandidateReviewPanel } from './candidate-review-panel.js';
 import type { ChapterSessionPhase } from './chapter-session-state.js';
 import {
@@ -381,6 +382,17 @@ export function WritingWorkbenchView({
                 </details>
               </div>
 
+              {chapter && editorReady && !isComposing && !focusMode ? (
+                <CharacterPeek
+                  key={chapter.id}
+                  bridge={bridge}
+                  projectId={project.projectId}
+                  chapterId={chapter.id}
+                  chapterTitle={chapter.title}
+                  host={editorHost}
+                  onNavigate={onNavigate}
+                />
+              ) : null}
               {findOpen ? (
                 <FindReplaceToolbar
                   findText={findText}

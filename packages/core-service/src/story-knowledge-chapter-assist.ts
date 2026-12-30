@@ -239,7 +239,7 @@ function characterStates(
   return rows.map((row) => ({ key: row.key, value: parseJson(row.valueJson) }));
 }
 
-function characterKnowledge(
+export function characterKnowledge(
   connection: DatabaseSync,
   projectId: string,
   chapterId: string,

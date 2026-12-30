@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { StoryKnowledgeProjectionService } from '../../packages/core-service/src/story-knowledge-service.js';
 import { serializeConstraintPackage } from '../../packages/prompts/src/constraint-package-serializer.js';
 import { openAppRuntime, type AppRuntime } from '../../packages/core-service/src/app-runtime.js';
 import {
@@ -72,6 +73,55 @@ afterEach(async () => {
 });
 
 describe('M4-02 constraint package integration', () => {
+  it('creates the four-chapter practice novel and previews saved chapter evidence offline', async () => {
+    const harness = await createHarness();
+    try {
+      const { projectId } = await harness.workspace.create(
+        randomUUID(),
+        {
+          name: '雾港练习',
+          channel: '悬疑',
+          initialStructure: 'starter',
+          onboarding: {
+            sample: 'fog-harbor',
+            brief: null,
+            firstChapter: null,
+            protagonist: { name: '沈砚', identity: '邮差', goal: '', boundary: '' },
+            sceneGoals: ['收下铜铃'],
+          },
+        },
+        harness.parent,
+      );
+      const chapters = harness.structure.list(projectId).volumes[0]!.chapters;
+      expect(chapters).toHaveLength(4);
+      const chapterId = chapters[0]!.id;
+      const service = new StoryKnowledgeProjectionService(harness.workspace);
+      const input = { projectId, chapterId, limit: 20, view: 'chapter_assist' as const };
+      expect(service.project(input)).not.toHaveProperty('context');
+      const result = service.project({
+        ...input,
+        preview: {
+          intent: {
+            runType: 'chapter',
+            source: { sourceType: 'direct_chapter_goal', chapterGoal: '铜铃' },
+            targetCharacters: 1000,
+            targetLanguage: 'zh-CN',
+            styleInstructions: [],
+          },
+          capacity: 16384,
+        },
+      });
+      if (result.view !== 'chapter_assist' || !result.context) throw new Error('missing preview');
+      expect(result.context.chapters).toHaveLength(4);
+      expect(result.context.constraints.budget.maxInputTokens).toBeLessThan(16384);
+      expect(JSON.stringify(result.context.constraints.sections)).toContain('沈砚');
+      expect(JSON.stringify(result.context.constraints.sections)).not.toContain('熄灭的灯');
+      expect(result.context.constraints.sections.P0.length).toBeGreaterThan(0);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
   it('assembles traceable P0-P4 inputs, uses valid snapshots, and falls back from stale snapshots', async () => {
     const harness = await createHarness();
     try {

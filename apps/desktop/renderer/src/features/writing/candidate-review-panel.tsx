@@ -515,6 +515,12 @@ export function CandidateReviewPanel({
         </div>
       </header>
       <GenerationStudio
+        previewScope={{
+          bridge,
+          projectId: project.projectId,
+          chapterId: chapter.id,
+          revision: draft.revision,
+        }}
         activeRun={activeRun}
         disclosureMode={disclosureMode}
         acknowledgeStaleSkeleton={acknowledgeStaleSkeleton}

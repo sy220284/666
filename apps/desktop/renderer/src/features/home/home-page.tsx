@@ -52,7 +52,7 @@ export interface OnboardingProjectPlan {
   readonly destination: 'writing' | 'planning' | 'import-export';
 }
 
-type OnboardingEntry = 'quick' | 'complete' | 'import' | 'blank';
+type OnboardingEntry = 'sample' | 'quick' | 'complete' | 'import' | 'blank';
 
 export function HomePage(props: HomePageProps) {
   const [creating, setCreating] = useState(false);
@@ -511,6 +511,38 @@ function CreateProjectDialog({
       return;
     }
     setError(null);
+    if (entry === 'sample') {
+      void onCreate({
+        project: {
+          name,
+          channel: '悬疑',
+          initialStructure: 'starter',
+          onboarding: {
+            sample: 'fog-harbor',
+            brief: {
+              concept: '雾港的守灯人每年都会收到一封来自未来的信。',
+              readingPromise: '追查铜铃和来信的关系',
+              protagonistGoal: '查明寄信人',
+              coreConflict: '拆信会改变未来',
+              endingIntent: '',
+              required: [],
+              forbidden: [],
+            },
+            protagonist: {
+              name: '沈砚',
+              identity: '雾港邮差',
+              goal: '查明寄信人',
+              boundary: '第一章尚未读信',
+            },
+            firstChapter: { title: '第一章 雾中来信', targetWordMin: null, targetWordMax: null },
+            sceneGoals: ['送出最后一封信', '收下铜铃，天亮前不拆信'],
+          },
+        },
+        creativePath: 'autonomous',
+        destination: 'writing',
+      });
+      return;
+    }
     const concept = field(data, 'concept');
     const readingPromise = field(data, 'readingPromise');
     const protagonistGoal = field(data, 'protagonistGoal');
@@ -610,9 +642,28 @@ function CreateProjectDialog({
             <legend>{entry === 'complete' ? '1. 作品基础' : '作品基础'}</legend>
             <label>
               <span>作品名称</span>
-              <input autoFocus data-project-name maxLength={240} name="name" required />
+              <input
+                autoFocus
+                defaultValue={entry === 'sample' ? '雾港来信（练习）' : ''}
+                data-project-name
+                maxLength={240}
+                name="name"
+                required
+              />
             </label>
-            {entry !== 'quick' ? (
+            {entry === 'sample' ? (
+              <div data-sample-guide>
+                <strong>本地练习 · 四章，两章有正文，两章留白</strong>
+                <ol>
+                  <li>打开第一章，悬停在“沈砚”上查看人物卡，再把第一章定稿。</li>
+                  <li>全书查找“沈砚”，预览替换为“顾舟”。核对人物卡和定稿里的旧名。</li>
+                  <li>在恢复中心找到替换前的恢复点，先预览，再按需恢复。</li>
+                  <li>在导出预览中核对第一章。第二章仍是草稿，后两章为空。</li>
+                </ol>
+                <small>练习作品保存在新目录，可自行改名，无需智能连接。</small>
+              </div>
+            ) : null}
+            {entry !== 'quick' && entry !== 'sample' ? (
               <>
                 <label>
                   <span>创作频道（可跳过）</span>
@@ -645,7 +696,7 @@ function CreateProjectDialog({
               创建安全作品目录后进入导入预览；只有确认预览才会写入稿件内容。
             </p>
           ) : null}
-          {entry !== 'blank' && entry !== 'quick' ? (
+          {entry !== 'blank' && entry !== 'quick' && entry !== 'sample' ? (
             <>
               <fieldset>
                 <legend>
@@ -774,6 +825,11 @@ const onboardingEntries: readonly {
   { id: 'quick', title: '快速开始', description: '自动创建第一卷和第一章，直接开始写。' },
   { id: 'complete', title: '完整流程', description: '按五步准备故事、人物与第一章。' },
   { id: 'import', title: '导入已有作品', description: '先建安全工作区，再进入受控导入预览。' },
+  {
+    id: 'sample',
+    title: '体验示例',
+    description: '用《雾港来信》练习人物回查、改名、恢复和交稿。',
+  },
   { id: 'blank', title: '空白作品', description: '不预建卷章，自己搭建目录。' },
 ];
 

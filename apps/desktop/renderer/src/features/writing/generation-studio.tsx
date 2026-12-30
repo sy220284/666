@@ -6,6 +6,8 @@ import type {
   SceneBeat,
 } from '@worldforge/contracts';
 
+import { ChapterContextPreview, type PreviewScope } from './chapter-context-preview.js';
+import { buildChapterIntent } from './generation-start.js';
 import type { AppDisclosureMode } from '../../shell/app-shell-model.js';
 import { candidateTypeLabel } from './review-diff.js';
 import { appendRewritePreset, rewritePresets } from './rewrite-presets.js';
@@ -16,6 +18,7 @@ export type ChapterGenerationSource =
 export type MergeMappingMode = 'beat' | 'segment';
 
 interface GenerationStudioProps {
+  readonly previewScope?: PreviewScope;
   readonly activeRun: GenerationRun | null;
   readonly disclosureMode?: AppDisclosureMode;
   readonly acknowledgeStaleSkeleton: boolean;
@@ -152,6 +155,19 @@ export function GenerationStudio(props: GenerationStudioProps) {
             </>
           ) : null}
           <p>前文摘要只使用本章之前的定稿。请核对目标、骨架和设定中是否提前透露了后续情节。</p>
+          {props.previewScope ? (
+            <ChapterContextPreview
+              {...props.previewScope}
+              providers={providers}
+              providerId={providerId}
+              intent={buildChapterIntent(props)}
+              onAddNote={(text) =>
+                props.onGenerationInstructionChange(
+                  [generationInstruction.trim(), text].filter(Boolean).join('\n'),
+                )
+              }
+            />
+          ) : null}
         </details>
       ) : null}
       <details className="generation-advanced-settings" data-generation-advanced-settings>

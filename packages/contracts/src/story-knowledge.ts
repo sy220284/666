@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { ConstraintPackageSchema } from './constraint-package.js';
+import { GenerationIntentSchema } from './generation.js';
 import { ErrorCodeSchema } from './error-codes.js';
 import { EntityStatusSchema, EntityTypeSchema } from './entity-canon.js';
 import { ProjectIdSchema, TASK_PROTOCOL_VERSION } from './task-protocol.js';
@@ -63,6 +65,12 @@ export const StoryKnowledgeProjectionInputSchema = z.discriminatedUnion('view', 
   }),
   z.strictObject({
     view: z.literal('chapter_assist'),
+    preview: z
+      .strictObject({
+        intent: GenerationIntentSchema.refine((intent) => intent.runType === 'chapter'),
+        capacity: z.number().int().min(4096).max(4194304).optional(),
+      })
+      .optional(),
     projectId: ProjectIdSchema,
     chapterId,
     limit,
@@ -198,6 +206,7 @@ export const StoryKnowledgeProjectionSchema = z.discriminatedUnion('view', [
     ...projectionBase,
     view: z.literal('character_card'),
     character: StoryKnowledgeEntitySummarySchema,
+    knowledge: z.array(StoryKnowledgeChapterKnowledgeSchema).max(100).optional(),
     facts: z.array(StoryKnowledgeFactSchema).max(100),
     states: z.array(StoryKnowledgeStateSchema).max(100),
     relationships: z.array(StoryKnowledgeRelationshipSchema).max(100),
@@ -245,6 +254,15 @@ export const StoryKnowledgeProjectionSchema = z.discriminatedUnion('view', [
     view: z.literal('chapter_assist'),
     chapterId: z.uuid(),
     chapterTitle: z.string().min(1).max(240),
+    context: z
+      .strictObject({
+        constraints: ConstraintPackageSchema,
+        source: z.string(),
+        chapters: z.array(
+          z.strictObject({ id: z.uuid(), label: z.string(), finalVersionId: z.uuid().nullable() }),
+        ),
+      })
+      .optional(),
     goal: StoryKnowledgeChapterGoalSchema.nullable(),
     sceneBeats: z.array(StoryKnowledgeSceneBeatSchema).max(100),
     characters: z.array(StoryKnowledgeChapterCharacterSchema).max(20),

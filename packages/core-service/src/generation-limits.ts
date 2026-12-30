@@ -31,7 +31,18 @@ export function generationConstraintBudget(
   requestedOutputTokens: number,
   taskPayload: unknown,
 ): { readonly maxInputTokens?: number; readonly safetyMarginTokens?: number } {
-  const capacity = configuredContextWindow(provider);
+  return constraintBudgetForCapacity(
+    configuredContextWindow(provider),
+    requestedOutputTokens,
+    taskPayload,
+  );
+}
+
+export function constraintBudgetForCapacity(
+  capacity: number | undefined,
+  requestedOutputTokens: number,
+  taskPayload: unknown,
+) {
   if (capacity === undefined) return {};
   const usableInput = Math.floor(
     (capacity - outputLimit(requestedOutputTokens) - providerFramingTokens) /

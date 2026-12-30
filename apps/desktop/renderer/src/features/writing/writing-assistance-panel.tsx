@@ -83,6 +83,15 @@ export function WritingAssistancePanel({
 
       {view ? (
         <div className="writing-assistance__sections">
+          {view.foreshadowings.some((item) => item.attention !== 'none') ? (
+            <p data-foreshadow-reminder>
+              伏笔提醒 ·{' '}
+              {view.foreshadowings
+                .filter((item) => item.attention !== 'none')
+                .map((item) => item.title + '（' + authorAttentionLabel(item.attention) + '）')
+                .join('、')}
+            </p>
+          ) : null}
           <section>
             <h3>本章目标</h3>
             {view.goal ? (
@@ -150,6 +159,7 @@ export function WritingAssistancePanel({
                     {character.knowledge.map((item) => (
                       <p key={`${item.information}:${item.status}`}>
                         {item.information}：{knowledgeStatusLabel(item.status)}
+                        {item.sourceChapter ? ' · 自' + item.sourceChapter : ''}
                       </p>
                     ))}
                     {!character.states.length && !character.knowledge.length ? (

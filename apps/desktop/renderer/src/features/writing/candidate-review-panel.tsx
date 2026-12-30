@@ -588,6 +588,7 @@ export function CandidateReviewPanel({
         }}
       />
       <CandidateReviewDisplay
+        currentBlocks={draft.blocks}
         apply={apply}
         disclosureMode={disclosureMode}
         baseVersion={baseVersion}

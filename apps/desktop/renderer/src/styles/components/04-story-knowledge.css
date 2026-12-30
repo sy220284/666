@@ -332,6 +332,34 @@
     align-items: center;
   }
 
+  .story-graph-filter {
+    grid-column: 1/-1;
+  }
+  .story-graph-node[data-direction] {
+    position: relative;
+    padding-left: 2.25rem;
+  }
+  .story-graph-node[data-direction]::before {
+    position: absolute;
+    left: 0.65rem;
+    top: calc(50% - 0.8rem);
+    content: '→';
+    color: var(--color-accent-primary);
+  }
+  .story-graph-node[data-direction='in']::before {
+    content: '←';
+  }
+  .story-timeline > li[data-anchor] {
+    border-left: 2px solid var(--color-border-strong);
+    padding-left: 0.75rem;
+  }
+  .story-timeline > li[data-anchor='true'] {
+    border-left: 4px solid var(--color-accent-primary);
+  }
+  .story-timeline > li[data-anchor='true'] small::before {
+    content: '本章 · ';
+    color: var(--color-accent-primary);
+  }
   .story-graph-center {
     display: grid;
     min-width: 0;

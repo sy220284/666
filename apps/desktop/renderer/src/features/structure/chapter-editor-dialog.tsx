@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import type { Chapter, LifecycleStatus, ProjectStructure, Volume } from '@worldforge/contracts';
 
@@ -8,6 +8,7 @@ import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 import { nullableNumber, statusLabel } from './structure-formatters.js';
 
+import { MoveWindowReview } from './move-window-review.js';
 interface ChapterEditorDialogProps {
   readonly bridge: RendererBridgeAdapter;
   readonly chapter: Chapter | null;
@@ -27,6 +28,7 @@ export function ChapterEditorDialog({
   onClose,
   onSaved,
 }: ChapterEditorDialogProps) {
+  const [target, setTarget] = useState(volume.id);
   const command = useBridgeCommand();
   const unsaved = useUnsavedChangesGuard('章节信息');
 
@@ -112,7 +114,12 @@ export function ChapterEditorDialog({
         </label>
         <label data-structure-volume-field hidden={!chapter}>
           所属卷
-          <select data-structure-volume name="volumeId" defaultValue={volume.id}>
+          <select
+            data-structure-volume
+            onChange={(event) => setTarget(event.currentTarget.value)}
+            name="volumeId"
+            defaultValue={volume.id}
+          >
             {structure?.volumes.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.title}
@@ -120,6 +127,16 @@ export function ChapterEditorDialog({
             ))}
           </select>
         </label>
+        {structure && chapter && target !== volume.id ? (
+          <MoveWindowReview
+            key={chapter.id}
+            bridge={bridge}
+            projectId={projectId}
+            structure={structure}
+            chapterId={chapter.id}
+            target={target}
+          />
+        ) : null}
         <div className="word-target-grid" data-structure-word-fields hidden={!chapter}>
           <label>
             目标最少字数

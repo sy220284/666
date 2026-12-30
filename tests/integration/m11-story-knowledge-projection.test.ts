@@ -155,7 +155,13 @@ describe('M11-04 故事知识有界投影', () => {
         expect.objectContaining({
           id: seeded.character.id,
           states: [{ key: '伤势', value: '左肩带伤' }],
-          knowledge: [{ information: '追兵暗号', status: 'suspects' }],
+          knowledge: [
+            {
+              information: '追兵暗号',
+              status: 'suspects',
+              sourceChapter: expect.stringContaining(' / '),
+            },
+          ],
         }),
       ]);
       expect(projection.foreshadowings).toEqual([

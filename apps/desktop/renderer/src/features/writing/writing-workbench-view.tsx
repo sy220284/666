@@ -9,6 +9,7 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import type { AppDisclosureMode } from '../../shell/app-shell-model.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { StructureNavigator } from '../structure/structure-navigator.js';
+import { QuickIdea } from './quick-idea.js';
 import { CharacterPeek } from './character-peek.js';
 import { CandidateReviewPanel } from './candidate-review-panel.js';
 import type { ChapterSessionPhase } from './chapter-session-state.js';
@@ -359,6 +360,14 @@ export function WritingWorkbenchView({
                     >
                       {typewriterMode ? '关闭打字机模式' : '打字机模式'}
                     </button>
+                    {chapter && !readOnly ? (
+                      <QuickIdea
+                        key={chapter.id}
+                        projectId={project.projectId}
+                        chapterId={chapter.id}
+                        title={chapter.title}
+                      />
+                    ) : null}
                     <button
                       data-save-draft
                       type="button"
@@ -461,7 +470,7 @@ export function WritingWorkbenchView({
                   role="status"
                   aria-live="polite"
                 >
-                  {editorState}
+                  <span data-writing-save-state>{editorState}</span>
                 </p>
               </footer>
             </>

@@ -581,7 +581,7 @@ export function JournalWorkbench({
                 <small>{statusText(entry)}</small>
                 <span aria-hidden="true">{expanded ? '收起 −' : '展开 +'}</span>
               </button>
-              <dl className="journal-entry__metrics">
+              <dl className="journal-entry__metrics" aria-label="写作量">
                 <div>
                   <dt>净字数</dt>
                   <dd>{summary.writing.netCharacters}</dd>
@@ -611,11 +611,23 @@ export function JournalWorkbench({
                     {summary.recovery.backupsCreated}
                   </p>
                   <p>
-                    关系变化 {summary.knowledge.relationshipChanges} · 时间线{' '}
+                    故事进展 · 关系变化 {summary.knowledge.relationshipChanges} · 时间线{' '}
                     {summary.knowledge.timelineChanges} · 伏笔{' '}
                     {summary.knowledge.foreshadowingChanges} · 人物成长线{' '}
                     {summary.knowledge.arcChanges}
                   </p>
+                  {summary.storyUpdates?.length ? (
+                    <details>
+                      <summary>本期更新的故事线索（最近 {summary.storyUpdates.length} 项）</summary>
+                      <ul>
+                        {summary.storyUpdates.map((item, index) => (
+                          <li key={index}>
+                            {item.kind} · {item.title}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
                   {summary.navigationReferences.length > 0 ? (
                     <div className="inline-actions" aria-label="本期相关内容">
                       {summary.navigationReferences.map((reference) => (

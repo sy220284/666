@@ -17,6 +17,7 @@ import {
   type AuthorNavigationTarget,
 } from '../../shell/navigation-target.js';
 
+import { RenameReview } from './rename-review.js';
 type SearchPanelRequestLane =
   'search' | 'replace' | 'dictionary-read' | 'dictionary-mutation' | 'index';
 
@@ -419,6 +420,12 @@ export function SearchPanel({
             </p>
             {plan.status === 'applied' && plan.query.trim() ? (
               <div className="inline-actions">
+                <RenameReview
+                  key={plan.planId}
+                  bridge={bridge}
+                  plan={plan}
+                  onNavigate={onNavigate}
+                />
                 <span>人物设定和历史版本保持原样。核对“{plan.query}”</span>
                 <button
                   disabled={searchToolsPending}

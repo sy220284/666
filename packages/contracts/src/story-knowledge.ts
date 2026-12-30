@@ -179,6 +179,7 @@ const StoryKnowledgeChapterStateSchema = z.strictObject({
 
 const StoryKnowledgeChapterKnowledgeSchema = z.strictObject({
   information: z.string().min(1).max(240),
+  sourceChapter: z.string().optional(),
   status: z.enum(['knows', 'believes', 'suspects', 'misunderstands', 'unknown']),
 });
 

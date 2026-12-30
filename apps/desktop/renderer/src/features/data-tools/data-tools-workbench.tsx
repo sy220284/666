@@ -19,6 +19,7 @@ import { finalizedVersionIds, wholeBookExportLabel } from './text-export-selecti
 export type DataToolsSection = 'recovery' | 'import-export';
 
 interface DataToolsWorkbenchProps {
+  readonly originalPath?: string;
   readonly onNavigate?: (target: AuthorNavigationTarget) => void;
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
@@ -34,6 +35,7 @@ export function DataToolsWorkbench({
   projectId,
   readOnly,
   section,
+  originalPath,
   onNavigate,
   onSectionChange,
   onClose,
@@ -51,6 +53,23 @@ export function DataToolsWorkbench({
           返回
         </button>
       </header>
+      {section === 'recovery' ? (
+        <details data-recovery-practice>
+          <summary>练习恢复到新副本</summary>
+          {originalPath ? (
+            <p>
+              原件位置 <code>{originalPath}</code>
+            </p>
+          ) : null}
+          <ol>
+            <li>在练习作品中创建命名快照，记下时间和名称。</li>
+            <li>修改一段正文并保存。返回这里，找到刚才的快照，核对时间与校验码。</li>
+            <li>
+              选择“恢复为新项目”，指定新位置。在最近作品打开副本，对照修改前后的段落。原件保留。
+            </li>
+          </ol>
+        </details>
+      ) : null}
       <nav className="feature-tabs" aria-label="数据工具分区">
         <button
           aria-current={section === 'recovery' ? 'page' : undefined}
@@ -194,7 +213,7 @@ function RecoveryPanel({
       bridge.recovery.restoreCheckpoint({ projectId, backupId }),
     );
     if (result) {
-      setStatus(`恢复项目“${result.name}”已注册到最近作品。`);
+      setStatus(`恢复项目“${result.name}”已注册到最近作品。副本位置 ${result.workspacePath}`);
       await onProjectRestored();
     }
   };

@@ -114,12 +114,14 @@ export function WritingWorkbenchHeader({
             历史版本
           </button>
         </nav>
-        <p
-          className={editorFailure ? 'writing-save-state is-error' : 'writing-save-state'}
-          data-writing-save-state
-        >
-          {editorState}
-        </p>
+        {editorFailure || panel !== 'editor' ? (
+          <p
+            className={editorFailure ? 'writing-save-state is-error' : 'writing-save-state'}
+            data-writing-header-state
+          >
+            {editorState}
+          </p>
+        ) : null}
       </div>
     </header>
   );

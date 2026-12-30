@@ -236,6 +236,31 @@ function deterministicSummary(
   const start = input.periodStart;
   const end = input.periodEnd;
   const projectId = input.projectId;
+  const storyUpdates = sqliteResult<{ kind: string; title: string }[]>(
+    database
+      .prepare(
+        `SELECT kind, title FROM (
+  SELECT '伏笔' AS kind,title,updated_at,id FROM foreshadowings WHERE project_id=? AND updated_at>=? AND updated_at<?
+  UNION ALL SELECT '事件',title,updated_at,id FROM timeline_events WHERE project_id=? AND updated_at>=? AND updated_at<?
+  UNION ALL SELECT '人物成长线',title,updated_at,id FROM character_arcs WHERE project_id=? AND updated_at>=? AND updated_at<?
+  UNION ALL SELECT '成长节点',title,updated_at,id FROM arc_milestones WHERE project_id=? AND updated_at>=? AND updated_at<?
+  ) ORDER BY updated_at DESC,kind,id LIMIT 20`,
+      )
+      .all(
+        projectId,
+        start,
+        end,
+        projectId,
+        start,
+        end,
+        projectId,
+        start,
+        end,
+        projectId,
+        start,
+        end,
+      ),
+  );
   const sessionRow = database
     .prepare(
       `SELECT COUNT(*) AS count, COALESCE(SUM(active_seconds), 0) AS total
@@ -489,6 +514,7 @@ function deterministicSummary(
         end,
       ),
     },
+    ...(storyUpdates.length ? { storyUpdates } : {}),
     navigationReferences: journalNavigationReferences(database, projectId, start, end),
     digestReferences: digestRows.map((row) => ({
       scopeType: row.scopeType,
@@ -746,11 +772,14 @@ export class JournalService {
             ORDER BY freshness = 'fresh' DESC, updated_at DESC LIMIT 1`,
         )
         .get(projectId, projectId) as { readonly content?: string } | undefined;
+      // Keep local review titles out of the model input.
+      const summary = { ...entry.deterministicSummary };
+      delete summary.storyUpdates;
       return JournalAiPromptInputSchema.parse({
         projectId,
         journalEntryId: entry.id,
         periodType: entry.periodType,
-        deterministicSummary: entry.deterministicSummary,
+        deterministicSummary: summary,
         projectDigest: digest?.content ? digest.content.slice(0, 12_000) : null,
         constraintHash: entry.sourceHash,
       });

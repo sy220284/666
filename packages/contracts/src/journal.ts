@@ -117,6 +117,10 @@ export const JournalDeterministicSummarySchema = z.strictObject({
   recovery: z.strictObject({
     backupsCreated: JournalCountSchema,
   }),
+  storyUpdates: z
+    .array(z.strictObject({ kind: z.string(), title: z.string() }))
+    .max(20)
+    .optional(),
   navigationReferences: z.array(JournalNavigationReferenceSchema).max(100).default([]),
   digestReferences: z.array(JournalDigestReferenceSchema).max(10_000),
 });

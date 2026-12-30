@@ -1,6 +1,7 @@
 import type { MutableRefObject, ReactNode } from 'react';
 
 import type {
+  DraftDocument,
   CandidateConflictItem,
   CandidateDocument,
   CandidatePreview,
@@ -28,6 +29,7 @@ import {
 } from './review-diff.js';
 
 interface CandidateReviewDisplayProps {
+  readonly currentBlocks?: DraftDocument['blocks'];
   readonly apply: () => Promise<void>;
   readonly disclosureMode?: AppDisclosureMode;
   readonly baseVersion: VersionDocument | null;
@@ -376,21 +378,68 @@ export function CandidateReviewDisplay(props: CandidateReviewDisplayProps) {
         </>
       ) : null}
       {conflicts.length ? (
-        <ul className="candidate-conflicts" data-candidate-conflict-list aria-label="候选内容冲突">
-          {conflicts.map((conflict, index) => (
-            <li key={`${conflict.kind}-${index}`}>
-              {candidateConflictLabel(conflict.kind)}
-              <details>
-                <summary>技术详情</summary>
-                <p>
-                  {conflict.kind} · {conflict.message}
-                </p>
-              </details>
-            </li>
-          ))}
-        </ul>
+        <>
+          <details data-changed-conflict-blocks>
+            <summary>只看生成后有改动的段落</summary>
+            <ChangedParagraphs conflicts={conflicts} blocks={props.currentBlocks ?? []} />
+          </details>
+          <ul
+            className="candidate-conflicts"
+            data-candidate-conflict-list
+            aria-label="候选内容冲突"
+          >
+            {conflicts.map((conflict, index) => (
+              <li key={`${conflict.kind}-${index}`}>
+                {candidateConflictLabel(conflict.kind)}
+                <details>
+                  <summary>技术详情</summary>
+                  <p>
+                    {conflict.kind} · {conflict.message}
+                  </p>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : null}
     </>
+  );
+}
+function ChangedParagraphs({
+  conflicts,
+  blocks,
+}: {
+  conflicts: readonly CandidateConflictItem[];
+  blocks: DraftDocument['blocks'];
+}) {
+  const ids = new Set(
+    conflicts
+      .filter(
+        (item) =>
+          item.kind === 'hash' ||
+          item.kind === 'missing-block' ||
+          (item.expectedHash !== null &&
+            item.actualHash !== null &&
+            item.expectedHash !== item.actualHash),
+      )
+      .map((item) => item.logicalBlockId)
+      .filter((id) => id !== null),
+  );
+  if (!ids.size) return <p>冲突记录未定位到具体改动段落，请查看完整差异。</p>;
+  const positions = new Map(
+    blocks.map((block, index) => [block.logicalBlockId, { text: block.text, index }]),
+  );
+  return (
+    <ol>
+      {Array.from(ids, (id) => {
+        const current = positions.get(id);
+        return (
+          <li key={id}>
+            {current ? '第' + (current.index + 1) + '段 · ' + current.text : '段落已移除或无法定位'}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

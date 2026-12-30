@@ -107,10 +107,10 @@ function schema(database: DatabaseSync): void {
       created_at TEXT NOT NULL,
       superseded_at TEXT
     );
-    CREATE TABLE timeline_events(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, updated_at TEXT NOT NULL);
-    CREATE TABLE foreshadowings(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, updated_at TEXT NOT NULL);
-    CREATE TABLE character_arcs(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, updated_at TEXT NOT NULL);
-    CREATE TABLE arc_milestones(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE timeline_events(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE foreshadowings(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE character_arcs(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE arc_milestones(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE backup_records(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE entities(
       id TEXT PRIMARY KEY,
@@ -202,6 +202,28 @@ describe('JournalService', () => {
   });
 
   afterEach(() => database.close());
+
+  it('lists changed story titles for this period locally and omits them from the AI input', async () => {
+    const insert = database.prepare(
+      'INSERT INTO foreshadowings(id,project_id,title,updated_at) VALUES(?,?,?,?)',
+    );
+    insert.run(randomUUID(), PROJECT_ID, '雾港的铜铃', START);
+    insert.run(randomUUID(), PROJECT_ID, '下一期', END);
+    insert.run(randomUUID(), OTHER_PROJECT_ID, '其他作品', START);
+    const result = await service.generate(randomUUID(), {
+      projectId: PROJECT_ID,
+      periodType: 'manual',
+      periodStart: START,
+      periodEnd: END,
+    });
+    const entry = result.entries[0]!;
+    expect(entry.deterministicSummary.storyUpdates).toEqual([
+      { kind: '伏笔', title: '雾港的铜铃' },
+    ]);
+    expect(service.prepareAiInput(PROJECT_ID, entry.id).deterministicSummary).not.toHaveProperty(
+      'storyUpdates',
+    );
+  });
 
   it('aggregates existing authority records and keeps a period idempotent', async () => {
     const first = await service.generate(randomUUID(), {

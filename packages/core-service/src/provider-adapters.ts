@@ -2,6 +2,7 @@ import type { GenerationRequest, ProviderConfig, ProviderEvent } from '@worldfor
 import { GenerationRequestSchema, ProviderEventSchema } from '@worldforge/contracts';
 
 import { ProviderRuntimeError } from './provider-errors.js';
+import { assertGenerationContextFits } from './generation-limits.js';
 
 export interface ProviderAdapterProbeResult {
   readonly modelList: 'verified' | 'unsupported';
@@ -476,6 +477,7 @@ class OpenAiCompatibleProvider extends BaseProvider {
     signal: AbortSignal,
   ): AsyncIterable<ProviderEvent> {
     const generation = GenerationRequestSchema.parse(requestValue);
+    assertGenerationContextFits(this.config, generation);
     const response = await request(
       this.fetchImplementation,
       endpoint(this.config.baseUrl, 'chat/completions'),
@@ -561,7 +563,10 @@ class AnthropicProvider extends BaseProvider {
   readonly protocol = 'anthropic' as const;
 
   private headers(): Record<string, string> {
-    const version = string(this.config.options.anthropicVersion) ?? '2023-06-01';
+    const version =
+      (this.config.protocol === 'anthropic'
+        ? string(this.config.options.anthropicVersion)
+        : null) ?? '2023-06-01';
     return {
       'content-type': 'application/json',
       'anthropic-version': version,
@@ -680,6 +685,7 @@ class AnthropicProvider extends BaseProvider {
     signal: AbortSignal,
   ): AsyncIterable<ProviderEvent> {
     const generation = GenerationRequestSchema.parse(requestValue);
+    assertGenerationContextFits(this.config, generation);
     const response = await request(
       this.fetchImplementation,
       endpoint(this.config.baseUrl, 'messages'),

@@ -34,6 +34,7 @@ import {
   candidateSkeletonPayloadHash,
 } from './candidate-integrity.js';
 import { draftContentHash } from './draft.js';
+import { reviewCandidateStructure } from './candidate-structure-review.js';
 import type { ProjectWorkspaceService } from './project-workspace.js';
 import { sqliteResult } from './database/sqlite-result.js';
 
@@ -228,7 +229,7 @@ function summaryQuery(where: string): string {
          WHERE ${where}`;
 }
 
-function readSummary(
+export function readCandidateSummary(
   database: DatabaseSync,
   input: { readonly projectId: string; readonly chapterId: string; readonly candidateId: string },
 ): CandidateSummary {
@@ -516,7 +517,7 @@ export class CandidateService {
   get(raw: CandidateGetInput): CandidateDocument {
     const input = CandidateGetInputSchema.parse(raw);
     return this.#workspace.readProject(input.projectId, (database) => {
-      const summary = readSummary(database, input);
+      const summary = readCandidateSummary(database, input);
       if (summary.candidateType === 'skeleton') {
         const row = database
           .prepare(
@@ -568,7 +569,12 @@ export class CandidateService {
         );
       }
       try {
-        return ProseCandidateDocumentSchema.parse({ ...summary, blocks });
+        const structureReview = reviewCandidateStructure(database, summary, blocks);
+        return ProseCandidateDocumentSchema.parse({
+          ...summary,
+          blocks,
+          ...(structureReview ? { structureReview } : {}),
+        });
       } catch (error) {
         throw new CandidateServiceError(
           'CANDIDATE_INVALID',
@@ -587,7 +593,7 @@ export class CandidateService {
   ): Promise<SkeletonCandidateDocument> {
     const input = CandidateEditSkeletonInputSchema.parse(raw);
     return this.#workspace.writeProject(requestId, input.projectId, (database) => {
-      const current = readSummary(database, input);
+      const current = readCandidateSummary(database, input);
       if (current.candidateType !== 'skeleton') {
         throw new CandidateServiceError(
           'CANDIDATE_INVALID',
@@ -657,7 +663,7 @@ export class CandidateService {
         );
       }
       return SkeletonCandidateDocumentSchema.parse({
-        ...readSummary(database, input),
+        ...readCandidateSummary(database, input),
         structuredPayload,
       });
     });
@@ -666,7 +672,7 @@ export class CandidateService {
   discard(requestId: string, raw: CandidateDiscardInput): Promise<CandidateSummary> {
     const input = CandidateDiscardInputSchema.parse(raw);
     return this.#workspace.writeProject(requestId, input.projectId, (database) => {
-      const current = readSummary(database, input);
+      const current = readCandidateSummary(database, input);
       if (current.status !== 'pending') {
         throw new CandidateServiceError(
           'CANDIDATE_STATUS_CONFLICT',
@@ -687,7 +693,7 @@ export class CandidateService {
           'The Candidate status changed before discard.',
         );
       }
-      return readSummary(database, input);
+      return readCandidateSummary(database, input);
     });
   }
 }

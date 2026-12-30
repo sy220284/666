@@ -207,7 +207,8 @@ describe('M10-15 constraint authority policy', () => {
     expect(afterSource?.temporalStatus).toBe('upcoming');
     expect(beforeSource).toBeDefined();
     expect(afterSource).toBeDefined();
-    expect(afterSource?.contentHash).toBe(beforeSource?.contentHash);
+    // Linked chapter evidence is now part of the actual prompt content.
+    expect(afterSource?.contentHash).not.toBe(beforeSource?.contentHash);
     expect(after.constraintHash).not.toBe(before.constraintHash);
     expect(serializeConstraintPackage(after)).toContain('[foreshadowing][upcoming]');
     expect(serializeConstraintPackage(after)).toContain('temporalStatus: upcoming');

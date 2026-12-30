@@ -9,6 +9,7 @@ import {
   type GenerationRunCreateInput,
   type GenerationRunRow,
   mapRun,
+  auditSources,
   runSelect,
 } from './run-repository.js';
 import { sqliteResult } from '../database/sqlite-result.js';
@@ -159,20 +160,9 @@ export function readGenerationRunReplay(
             stableJson(expectedConstraint.sourceVersionIds) &&
           stableJson(parsedJson(constraints.sourcesJson)) ===
             stableJson(
-              (['P0', 'P1', 'P2', 'P3', 'P4'] as const).flatMap((priority) =>
-                expectedConstraint.sections[priority].map((source) => ({
-                  id: source.id,
-                  priority: source.priority,
-                  sourceType: source.sourceType,
-                  sourceId: source.sourceId,
-                  sourceVersionId: source.sourceVersionId,
-                  chapterId: source.chapterId,
-                  entityId: source.entityId,
-                  semanticKey: source.semanticKey,
-                  temporalStatus: source.temporalStatus,
-                  contentHash: source.contentHash,
-                  estimatedTokens: source.estimatedTokens,
-                })),
+              auditSources(
+                expectedConstraint,
+                input.promptId === 'worldforge.validate' && input.promptVersion >= 3,
               ),
             ) &&
           stableJson(parsedJson(constraints.trimLogJson)) ===

@@ -1,11 +1,16 @@
 import { ErrorCodeSchema, type ErrorCode } from '@worldforge/contracts';
 
+import { ConstraintPackageServiceError } from './constraint-package.js';
 import { GenerationRunServiceError } from './generation-run.js';
 import { GenerationSourceResolverError } from './generation-source-resolver.js';
 import { TaskProtocolError } from './task-protocol.js';
 import { projectOperationError } from './utility-errors.js';
 
 export function generationOperationError(error: unknown): ErrorCode {
+  if (error instanceof ConstraintPackageServiceError) {
+    if (error.code === 'CONSTRAINT_PACKAGE_BUDGET_EXCEEDED') return 'AI_CONTEXT_OVERFLOW_007';
+    if (error.code === 'CONSTRAINT_PACKAGE_NOT_FOUND') return 'COMMON_NOT_FOUND_002';
+  }
   if (error instanceof GenerationRunServiceError) {
     switch (error.code) {
       case 'GENERATION_RUN_NOT_FOUND':

@@ -71,6 +71,7 @@ export const ChapterGenerationSourceSchema = z.discriminatedUnion('sourceType', 
   z.strictObject({
     sourceType: z.literal('skeleton_candidate'),
     selectedSkeletonCandidateId: DraftEntityIdSchema,
+    expectedSkeletonRevisionId: DraftEntityIdSchema.optional(),
     acknowledgeStaleSource: z.boolean().default(false),
   }),
   z.strictObject({

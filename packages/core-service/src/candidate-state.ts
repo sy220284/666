@@ -28,6 +28,7 @@ import { normalizeDraftBlockSemantic } from '@worldforge/domain';
 
 import type { DatabaseClock } from './database/index.js';
 import { candidateBlockContentHash, candidateDocumentContentHash } from './candidate-integrity.js';
+import { reviewCandidateStructure } from './candidate-structure-review.js';
 import { collectLockGuardViolations } from './draft-lock-guard.js';
 import { draftContentHash, DraftServiceError } from './draft.js';
 import { stableJson } from './stable-json.js';
@@ -296,6 +297,7 @@ function candidateRow(database: DatabaseSync, input: CandidatePreviewInput): Can
 export function readCandidateDocument(
   database: DatabaseSync,
   input: CandidatePreviewInput,
+  includeStructureReview = false,
 ): ProseCandidateDocument {
   const row = candidateRow(database, input);
   if (row.candidateType === 'skeleton') {
@@ -376,7 +378,10 @@ export function readCandidateDocument(
         'The persisted Candidate content hashes do not match its blocks.',
       );
     }
-    return document;
+    const structureReview = includeStructureReview
+      ? reviewCandidateStructure(database, document, document.blocks)
+      : undefined;
+    return structureReview ? { ...document, structureReview } : document;
   } catch (error) {
     if (error instanceof CandidateApplyServiceError) throw error;
     throw new CandidateApplyServiceError(

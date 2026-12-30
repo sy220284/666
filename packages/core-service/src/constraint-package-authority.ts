@@ -237,7 +237,9 @@ function loadProjection(
          JOIN volumes volume ON volume.id = chapter.volume_id
         WHERE link.project_id = ? AND link.foreshadowing_id = ?
           AND chapter.deleted_at IS NULL AND volume.deleted_at IS NULL
-        ORDER BY volume.order_key, chapter.order_key, chapter.id`,
+        ORDER BY volume.order_key, chapter.order_key, chapter.id,
+                 CASE link.role WHEN 'plant' THEN 0 WHEN 'reinforce' THEN 1
+                                WHEN 'partial_reveal' THEN 2 WHEN 'reveal' THEN 3 ELSE 4 END`,
     );
     for (const foreshadowingId of foreshadowingIds) {
       const rows = sqliteResult<Record<string, unknown>[]>(
@@ -247,10 +249,10 @@ function loadProjection(
         const order = chapterOrder.get(text(row.chapterId, 'foreshadowing.chapterId'));
         return order !== undefined && order <= targetOrder;
       });
-      const latest = eligible.at(-1);
+      const latest = eligible.filter((row) => row.role !== 'reference').at(-1);
       foreshadowing.set(foreshadowingId, {
         status: roleStatus(latest ? text(latest.role, 'foreshadowing.role') : null),
-        temporalStatus: latest ? 'current' : rows.length > 0 ? 'upcoming' : 'current',
+        temporalStatus: eligible.length > 0 ? 'current' : rows.length > 0 ? 'upcoming' : 'current',
       });
     }
 

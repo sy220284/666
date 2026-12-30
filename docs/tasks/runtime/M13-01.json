@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 2,
+  "id": "M13-01",
+  "status": "IN_PROGRESS",
+  "executionBranch": "work",
+  "source": "docs/tasks/M13/M13-01_CREATIVE_ENGINE_RECONSTRUCTION.md",
+  "priority": "P0",
+  "startedAt": "2026-12-30T11:12:38+08:00",
+  "baseline": {
+    "main": "cebd131c0e369f0e48fcdcf55c36924ef2fd6137",
+    "work": "cebd131c0e369f0e48fcdcf55c36924ef2fd6137"
+  },
+  "dependencies": ["M12-04"],
+  "allowedPaths": [
+    "packages/contracts/src/",
+    "packages/domain/src/",
+    "packages/core-service/src/",
+    "packages/prompts/src/",
+    "apps/desktop/renderer/src/",
+    "apps/desktop/main/src/",
+    "apps/desktop/preload/src/",
+    "tests/",
+    "evals/",
+    "docs/tasks/M13/M13-01_CREATIVE_ENGINE_RECONSTRUCTION.md",
+    "docs/tasks/runtime/M13-01.json",
+    "docs/tasks/TASK_INDEX.md",
+    "docs/test-evidence/M13-01/"
+  ],
+  "forbiddenPaths": [
+    ".github/",
+    "pnpm-lock.yaml",
+    "migrations/",
+    "docs/tasks/runtime/M12-04.json",
+    "docs/test-evidence/M12-04/"
+  ],
+  "verificationCommands": [
+    "pnpm task:validate",
+    "pnpm check:language",
+    "pnpm check:boundaries",
+    "pnpm format:check",
+    "pnpm lint",
+    "pnpm typecheck",
+    "pnpm test:unit",
+    "pnpm test:integration",
+    "pnpm test:migration",
+    "pnpm test:coverage",
+    "pnpm test:security",
+    "pnpm test:perf",
+    "pnpm test:eval",
+    "pnpm build",
+    "pnpm test:e2e",
+    "pnpm ci:policy",
+    "pnpm release:check"
+  ],
+  "verificationBinding": {
+    "mainContext": "main-verification",
+    "taskContext": "task-verification/M13-01"
+  }
+}

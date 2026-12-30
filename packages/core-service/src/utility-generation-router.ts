@@ -1,5 +1,5 @@
-import { outputLimit, retrievalHint } from './generation-limits.js';
-import { randomUUID } from 'node:crypto';
+import { generationConstraintBudget, outputLimit, retrievalHint } from './generation-limits.js';
+import { createHash, randomUUID } from 'node:crypto';
 
 import {
   ChapterCandidateOutputSchema,
@@ -39,6 +39,7 @@ import { generationOperationError } from './generation-operation-error.js';
 import { type GenerationRunService } from './generation-run.js';
 import type { GenerationRuntime } from './generation-runtime.js';
 import {
+  chapterSourceRetrievalHint,
   GenerationSourceResolverError,
   type GenerationSourceResolver,
 } from './generation-source-resolver.js';
@@ -236,6 +237,10 @@ async function skeletonWorkflow({ services, requestId, operation }: GenerationWo
     projectId: input.projectId,
     chapterId,
     taskType: 'skeleton',
+    ...generationConstraintBudget(operation.provider, intent.candidateCount * 4_096, {
+      intent,
+      requiredBeats: resolved.requiredBeats,
+    }),
     query: retrievalHint(intent.chapterGoal),
   });
   const profile = modelSupport(services, {
@@ -314,13 +319,20 @@ async function chapterWorkflow({ services, requestId, operation }: GenerationWor
   const chapterId = requireChapter(input.chapterId);
   requireDraft(input.baseDraftId, input.baseDraftRevision);
   const provider = createProviderAdapter(operation.provider, operation.credential);
-  const resolved = services.sources.resolveChapter(input.projectId, chapterId, intent.source);
   const continuation = input.continuationOfRunId
     ? services.runs.getContinuationContext({
         projectId: input.projectId,
         runId: input.continuationOfRunId,
       })
     : undefined;
+  const resolved = continuation
+    ? services.sources.resolveContinuationChapter(
+        input.projectId,
+        chapterId,
+        continuation.originalRunId,
+        intent.source,
+      )
+    : services.sources.resolveChapter(input.projectId, chapterId, intent.source);
   const inputSources = [
     ...resolved.inputSources,
     ...(continuation
@@ -334,6 +346,9 @@ async function chapterWorkflow({ services, requestId, operation }: GenerationWor
               originalPromptId: continuation.originalPromptId,
               originalPromptVersion: continuation.originalPromptVersion,
               receivedCharacters: continuation.receivedText.length,
+              receivedTextHash: createHash('sha256')
+                .update(continuation.receivedText, 'utf8')
+                .digest('hex'),
             },
           },
         ]
@@ -343,11 +358,12 @@ async function chapterWorkflow({ services, requestId, operation }: GenerationWor
     projectId: input.projectId,
     chapterId,
     taskType: 'chapter',
-    query: retrievalHint(
-      resolved.source.sourceType === 'direct_chapter_goal'
-        ? resolved.source.chapterGoal
-        : resolved.source.beats.map((beat) => beat.event).join('；'),
-    ),
+    ...generationConstraintBudget(operation.provider, intent.targetCharacters * 1.5, {
+      source: resolved.source,
+      style: intent.styleInstructions,
+      continuation: continuation?.receivedText,
+    }),
+    query: retrievalHint(chapterSourceRetrievalHint(resolved.source)),
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
@@ -470,6 +486,10 @@ async function rewriteWorkflow({ services, requestId, operation }: GenerationWor
     projectId: input.projectId,
     chapterId,
     taskType: 'rewrite',
+    ...generationConstraintBudget(operation.provider, resolved.sourceText.length * 2, {
+      instruction: intent.instruction,
+      sourceText: resolved.sourceText,
+    }),
     query: retrievalHint(intent.instruction),
   });
   const profile = modelSupport(services, {
@@ -536,6 +556,11 @@ async function mergeWorkflow({ services, requestId, operation }: GenerationWorkf
     projectId: input.projectId,
     chapterId,
     taskType: 'merge',
+    ...generationConstraintBudget(
+      operation.provider,
+      resolved.sources.reduce((total, source) => total + source.text.length, 0) * 1.5,
+      { instruction: intent.instruction, sources: resolved.sources },
+    ),
     query: retrievalHint(intent.instruction ?? '融合作者选定的来源单元'),
   });
   const profile = modelSupport(services, {
@@ -612,6 +637,11 @@ async function stateExtractWorkflow({ services, requestId, operation }: Generati
     projectId: input.projectId,
     chapterId,
     taskType: 'state_extract',
+    ...generationConstraintBudget(
+      operation.provider,
+      Math.max(2_048, resolved.blocks.length * 256),
+      resolved.blocks,
+    ),
     query: '从当前定稿提取需要作者确认的实体状态和人物弧光变化',
   });
   const profile = modelSupport(services, {
@@ -688,7 +718,13 @@ async function validateWorkflow({ services, requestId, operation }: GenerationWo
     projectId: input.projectId,
     chapterId,
     taskType: 'validate',
-    query: '核对当前定稿的连续性、设定、知情、伏笔、文风和人物弧光风险',
+    ...generationConstraintBudget(
+      operation.provider,
+      Math.max(2_048, resolved.blocks.length * 256),
+      resolved.blocks,
+    ),
+    query:
+      '核对当章目标、人物意图、因果条件、连续性、知情、伏笔、世界规则、兑现、悬念、文风和人物成长',
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
@@ -700,7 +736,7 @@ async function validateWorkflow({ services, requestId, operation }: GenerationWo
   });
   const bundle = validatePrompt.build({
     constraintHash: constraints.constraintHash,
-    constraintContext: serializeConstraintPackage(constraints),
+    constraintContext: serializeConstraintPackage(constraints, true),
     versionId: resolved.versionId,
     blocks: resolved.blocks.map((block) => ({
       logicalBlockId: block.logicalBlockId,

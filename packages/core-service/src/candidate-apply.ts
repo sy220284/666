@@ -92,7 +92,7 @@ export class CandidateApplyService {
       const draft = activeDraft(database, input.projectId, input.chapterId);
       const blocks = readDraftBlocks(database, draft.draftId);
       return buildCandidatePreview(
-        readCandidateDocument(database, input),
+        readCandidateDocument(database, input, true),
         draftDocument(input.projectId, input.chapterId, draft, blocks),
       );
     });
@@ -116,7 +116,7 @@ export class CandidateApplyService {
         const draft = activeDraft(database, input.projectId, input.chapterId);
         const blocks = readDraftBlocks(database, draft.draftId);
         return {
-          candidate: readCandidateDocument(database, input),
+          candidate: readCandidateDocument(database, input, true),
           draft: draftDocument(input.projectId, input.chapterId, draft, blocks),
         };
       });

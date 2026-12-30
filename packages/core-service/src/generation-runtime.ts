@@ -293,7 +293,9 @@ export class GenerationRuntime {
         const persisted = await this.#runs.cancel(
           requestId,
           input,
-          snapshot?.previewTruncated ? undefined : snapshot?.previewText,
+          current.outputMode === 'text' && !snapshot?.previewTruncated
+            ? snapshot?.previewText
+            : undefined,
         );
         barrier.resolve(true);
         if (execution) {

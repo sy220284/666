@@ -148,6 +148,24 @@ describe('Writing生成启动编排', () => {
     expect(explicit.intents[0]).toBe(override);
   });
 
+  it('携带作者已看到的骨架修订编号', async () => {
+    const context = setup({
+      chapterSource: 'skeleton_candidate',
+      skeletonCandidates: [
+        { candidateId: 'other', skeletonRevisionId: 'revision-other' },
+        { candidateId: 'skeleton-a', skeletonRevisionId: 'revision-a' },
+      ],
+    });
+    await startGenerationTask(context.input);
+    expect(context.intents[0]).toMatchObject({
+      source: {
+        sourceType: 'skeleton_candidate',
+        selectedSkeletonCandidateId: 'skeleton-a',
+        expectedSkeletonRevisionId: 'revision-a',
+      },
+    });
+  });
+
   it('组装续写与选择/正文段落改写范围', async () => {
     const continuation = setup({
       continuationOfRunId: 'run-old',

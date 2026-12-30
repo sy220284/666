@@ -797,6 +797,19 @@ describe('M11-07 Ctrl+K command palette', () => {
     expect(onTargetCharactersChange).toHaveBeenNthCalledWith(1, 100);
     expect(onTargetCharactersChange).toHaveBeenNthCalledWith(2, 200_000);
     expect(onGenerationInstructionChange).toHaveBeenCalledWith('更克制');
+    await act(async () => {
+      renderer.update(
+        createElement(GenerationStudio, {
+          ...studioProps,
+          generationMode: 'rewrite',
+          generationInstruction: '不要改变伏笔揭露时间。',
+        }),
+      );
+    });
+    changeValue(renderer.root.findByProps({ 'data-rewrite-preset': true }), '0');
+    expect(onGenerationInstructionChange).toHaveBeenLastCalledWith(
+      '不要改变伏笔揭露时间。\n保留：事件次序、人物动机、结果、信息揭露。允许：重写语言及叙述组织，不增加剧情。',
+    );
     await act(async () => renderer.unmount());
   });
 

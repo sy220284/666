@@ -424,12 +424,17 @@ export function completeProseCandidate(
       .prepare(
         `UPDATE generation_runs
               SET status = 'succeeded', stage = 'completed',
+                  partial_status = CASE
+                    WHEN partial_status = 'available' THEN 'unavailable'
+                    ELSE partial_status
+                  END,
                   input_tokens = COALESCE(?, input_tokens),
                   output_tokens = COALESCE(?, output_tokens),
                   error_code = NULL, retryable = NULL, finished_at = ?
             WHERE id = ?`,
       )
       .run(input.usage?.inputTokens ?? null, input.usage?.outputTokens ?? null, now, run.runId);
+    database.prepare('DELETE FROM generation_partial_buffers WHERE run_id = ?').run(run.runId);
     return { run: readRun(database, input), candidate };
   });
 }

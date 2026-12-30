@@ -115,7 +115,7 @@ export function editableProviderConfig(
   if (config.protocol === 'custom') {
     return { ...common, protocol: 'custom', options: {} };
   }
-  return { ...common, protocol: 'openai_compatible', options: {} };
+  return { ...common, protocol: 'openai_compatible', options: { ...config.options } };
 }
 
 export function providerProtocolLabel(protocol: ProviderEditableConfig['protocol']): string {

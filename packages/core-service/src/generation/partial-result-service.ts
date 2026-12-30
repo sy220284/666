@@ -7,8 +7,8 @@ import {
   GenerationRunServiceError,
   get,
   type PartialBufferRow,
+  preservePartialBuffer,
   readRun,
-  sha256,
 } from './run-repository.js';
 import { type GenerationRun } from '@worldforge/contracts';
 
@@ -28,18 +28,7 @@ export function recordPartial(
     const run = readRun(database, identity);
     assertActive(run);
     const now = context.clock.now().toISOString();
-    database
-      .prepare(
-        `INSERT INTO generation_partial_buffers(
-             run_id, text, content_hash, received_characters, created_at, updated_at
-           ) VALUES(?, ?, ?, ?, ?, ?)
-           ON CONFLICT(run_id) DO UPDATE SET
-             text = excluded.text,
-             content_hash = excluded.content_hash,
-             received_characters = excluded.received_characters,
-             updated_at = excluded.updated_at`,
-      )
-      .run(input.runId, input.text, sha256(input.text), input.text.length, now, now);
+    preservePartialBuffer(database, input.runId, input.text, now);
     database
       .prepare(`UPDATE generation_runs SET partial_status = 'available' WHERE id = ?`)
       .run(input.runId);

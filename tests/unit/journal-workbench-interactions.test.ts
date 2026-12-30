@@ -6,6 +6,11 @@ import type { createElement as createReactElement, ReactElement } from 'react';
 
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
 import { JournalWorkbench } from '../../apps/desktop/renderer/src/features/journal/journal-workbench.js';
+import {
+  resetAuthorDialogsForTesting,
+  resolveAuthorDialog,
+  subscribeAuthorDialog,
+} from '../../apps/desktop/renderer/src/runtime/author-dialog.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 
 const rendererRequire = createRequire(
@@ -260,10 +265,81 @@ async function renderWorkbench(
 }
 
 afterEach(() => {
+  resetAuthorDialogsForTesting();
   vi.unstubAllGlobals();
 });
 
 describe('M12-01 JournalWorkbench interaction coverage', () => {
+  it('keeps author notes separate until the author explicitly saves a reusable style preference', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const result = { ok: true, data: catalog() };
+    installWindow({
+      catchUp: vi.fn().mockResolvedValue(result),
+      list: vi.fn().mockResolvedValue(result),
+    });
+    const profile = {
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      name: '作者文风',
+      origin: 'manual',
+      instructions: ['第三人称限知视角。'],
+      sampleVersionIds: [],
+      targetMetrics: null,
+      sceneMappings: [],
+    };
+    const settings = {
+      schemaVersion: 1,
+      activeStyleProfileId: profile.id,
+      updatedAt,
+      styleProfiles: [profile],
+      taskRoutes: [],
+    };
+    const getSettings = vi.fn().mockResolvedValue({ state: 'success', data: settings });
+    const updateSettings = vi.fn().mockResolvedValue({ state: 'success', data: settings });
+    const { bridge: base } = createBridge();
+    const bridge = contractInput<RendererBridgeAdapter>({
+      ...base,
+      longformAi: { getSettings, updateSettings },
+    });
+    const renderer = await renderWorkbench(bridge);
+    let confirmed: string | null = null;
+    const unsubscribe = subscribeAuthorDialog((dialog) => {
+      if (dialog) resolveAuthorDialog(dialog.id, confirmed);
+    });
+    try {
+      await act(async () => {
+        invoke(buttonContaining(renderer.root, '确定性复盘'), 'onClick');
+      });
+      await act(async () => {
+        invoke(buttonContaining(renderer.root, '记为后续创作偏好'), 'onClick');
+        await flushPromises();
+      });
+      expect(updateSettings).not.toHaveBeenCalled();
+      confirmed = '对白避免重复解释人物已经做出的动作。';
+      await act(async () => {
+        invoke(buttonContaining(renderer.root, '记为后续创作偏好'), 'onClick');
+        await flushPromises();
+      });
+      expect(updateSettings).toHaveBeenCalledWith(
+        {
+          projectId,
+          authority: 'author',
+          expectedUpdatedAt: updatedAt,
+          settings: {
+            schemaVersion: 1,
+            activeStyleProfileId: profile.id,
+            taskRoutes: [],
+            styleProfiles: [{ ...profile, instructions: [...profile.instructions, confirmed] }],
+          },
+        },
+        { mode: 'reject', requestKey: `longform-settings-save:${projectId}` },
+      );
+      expect(textContent(renderer.root)).toContain('创作偏好已加入当前文风档案');
+    } finally {
+      unsubscribe();
+      await act(async () => renderer.unmount());
+    }
+  });
+
   it('covers deterministic generation, schedule, notes, navigation, pagination and AI failure', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const baseCatalog = catalog({ nextCursor: true });

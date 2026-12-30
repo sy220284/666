@@ -14,7 +14,6 @@ import {
   StoryDigestSchema,
   StyleDeviationInputSchema,
   StyleDeviationSchema,
-  StyleMetricSchema,
   type AiTaskRouteResolution,
   type AiTaskRouteResolveInput,
   type LongformAiSettings,
@@ -40,6 +39,12 @@ import {
 import type { DatabaseClock } from './database/index.js';
 import { sqliteResult } from './database/sqlite-result.js';
 import type { ProjectWorkspaceService } from './project-workspace.js';
+import {
+  hasSufficientStyleText,
+  measureStyle,
+  styleDeviations,
+  summarizeStyle,
+} from './style-analysis.js';
 
 const SETTINGS_KEY = 'longform.ai';
 const systemClock: DatabaseClock = { now: () => new Date() };
@@ -157,32 +162,6 @@ function digestSelect(where: string): string {
            WHERE ${where}`;
 }
 
-function normalizeParagraph(value: string): string {
-  return value.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replace(/\s+/gu, ' ').trim();
-}
-
-function styleMetrics(paragraphs: readonly { text: string; blockType: string }[]) {
-  const normalized = paragraphs.map((entry) => ({
-    text: normalizeParagraph(entry.text),
-    blockType: entry.blockType,
-  }));
-  const nonEmpty = normalized.filter((entry) => entry.text.length > 0);
-  const combined = nonEmpty.map((entry) => entry.text).join('');
-  const sentences = combined
-    .split(/[。！？!?…]+/u)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
-  const characters = Array.from(combined).length;
-  const dialogueCharacters = nonEmpty
-    .filter((entry) => entry.blockType === 'dialogue' || /^[“「『"']|[”」』"']$/u.test(entry.text))
-    .reduce((total, entry) => total + Array.from(entry.text).length, 0);
-  return StyleMetricSchema.parse({
-    averageSentenceCharacters: sentences.length === 0 ? 0 : characters / sentences.length,
-    averageParagraphCharacters: nonEmpty.length === 0 ? 0 : characters / nonEmpty.length,
-    dialogueRatio: characters === 0 ? 0 : dialogueCharacters / characters,
-  });
-}
-
 function versionBlocks(database: DatabaseSync, versionId: string) {
   return sqliteResult<Record<string, unknown>[]>(
     database
@@ -194,6 +173,75 @@ function versionBlocks(database: DatabaseSync, versionId: string) {
       )
       .all(versionId),
   ).map((row) => ({ text: String(row.text), blockType: String(row.blockType) }));
+}
+
+type StyleSample = {
+  readonly chapterId: string;
+  readonly contentHash: string;
+  readonly metrics: StyleDeviation['measured'];
+};
+
+function ownedStyleVersion(database: DatabaseSync, projectId: string, versionId: string) {
+  return sqliteResult<{ chapterId: string } | undefined>(
+    database
+      .prepare(
+        `SELECT version.chapter_id AS chapterId
+           FROM versions version
+           JOIN chapters chapter ON chapter.id = version.chapter_id
+           JOIN volumes volume ON volume.id = chapter.volume_id
+          WHERE version.id = ? AND volume.project_id = ?`,
+      )
+      .get(versionId, projectId),
+  );
+}
+
+function readStyleSample(
+  database: DatabaseSync,
+  chapterId: string,
+  versionId: string,
+): StyleSample {
+  const paragraphs = versionBlocks(database, versionId);
+  // Version hashes include logical block ids and other editing metadata; use only
+  // normalized prose for independent-sample deduplication across chapter copies.
+  const contentHash = sha256(
+    stableSerialize(
+      paragraphs
+        .filter((block) => block.blockType === 'paragraph' || block.blockType === 'dialogue')
+        .map((block) => ({
+          blockType: block.blockType,
+          text: block.text.replace(/\s+/gu, ' ').trim(),
+        })),
+    ),
+  );
+  return { chapterId, contentHash, metrics: measureStyle(paragraphs) };
+}
+
+function readStyleSamples(database: DatabaseSync, projectId: string) {
+  const cache = new Map<string, StyleSample>();
+  return (versionIds: readonly string[]): StyleSample[] => {
+    const chapters = new Set<string>();
+    const hashes = new Set<string>();
+    const samples: StyleSample[] = [];
+    for (const versionId of new Set(versionIds)) {
+      let sample = cache.get(versionId);
+      if (!sample) {
+        const version = ownedStyleVersion(database, projectId, versionId);
+        if (!version) {
+          throw new LongformAiServiceError(
+            'LONGFORM_STYLE_SAMPLE_INSUFFICIENT',
+            'A StyleProfile sample does not belong to this Project.',
+          );
+        }
+        sample = readStyleSample(database, version.chapterId, versionId);
+        cache.set(versionId, sample);
+      }
+      if (chapters.has(sample.chapterId) || hashes.has(sample.contentHash)) continue;
+      chapters.add(sample.chapterId);
+      hashes.add(sample.contentHash);
+      samples.push(sample);
+    }
+    return samples;
+  };
 }
 
 function supportRank(status: 'verified' | 'limited' | 'unverified'): number {
@@ -369,46 +417,68 @@ export class LongformAiService {
       if (!profile) {
         throw new LongformAiServiceError('LONGFORM_SCOPE_NOT_FOUND', 'StyleProfile not found.');
       }
-      const version = database
-        .prepare(
-          `SELECT version.id
-             FROM versions version
-             JOIN chapters chapter ON chapter.id = version.chapter_id
-             JOIN volumes volume ON volume.id = chapter.volume_id
-            WHERE version.id = ? AND volume.project_id = ?`,
-        )
-        .get(input.versionId, input.projectId);
+      const version = ownedStyleVersion(database, input.projectId, input.versionId);
       if (!version) {
         throw new LongformAiServiceError(
           'LONGFORM_SCOPE_NOT_FOUND',
           'Style sample Version not found.',
         );
       }
-      const measured = styleMetrics(versionBlocks(database, input.versionId));
-      const target = profile.targetMetrics;
-      if (!target) {
+      const evaluated = readStyleSample(database, version.chapterId, input.versionId);
+      const measured = evaluated.metrics;
+      // Earlier profiles allowed multiple mappings with the same name. Retain every
+      // author's mapping and combine their selected samples, rather than silently choosing
+      // the first entry or rejecting an otherwise readable saved profile.
+      const scenes = profile.sceneMappings.filter((item) => item.sceneType === input.sceneType);
+      const readSamples = readStyleSamples(database, input.projectId);
+      const ids = input.sceneType
+        ? scenes.flatMap((scene) => scene.sampleVersionIds ?? [])
+        : profile.sampleVersionIds;
+      const sceneTargets = scenes.flatMap((scene) =>
+        scene.targetMetrics ? [scene.targetMetrics] : [],
+      );
+      const references = readSamples(ids)
+        .filter(
+          (sample) =>
+            sample.chapterId !== version.chapterId && sample.contentHash !== evaluated.contentHash,
+        )
+        .map((sample) => sample.metrics)
+        .filter(hasSufficientStyleText);
+      const learned = profile.origin === 'learned' || ids.length > 0;
+      const target = learned
+        ? summarizeStyle(references)
+        : input.sceneType
+          ? summarizeStyle(sceneTargets)
+          : profile.targetMetrics;
+      const insufficientReason = !hasSufficientStyleText(measured)
+        ? 'short_text'
+        : learned && references.length < 2
+          ? input.sceneType
+            ? 'scene_samples'
+            : 'independent_samples'
+          : !target
+            ? input.sceneType
+              ? 'scene_samples'
+              : 'no_target'
+            : null;
+      if (insufficientReason || !target) {
         return StyleDeviationSchema.parse({
           ...input,
           status: 'insufficient_samples',
           measured,
-          target: null,
+          target,
+          referenceSampleCount: references.length,
+          insufficientReason: insufficientReason ?? 'no_target',
           deviations: [],
         });
       }
-      const deviations = (
-        ['averageSentenceCharacters', 'averageParagraphCharacters', 'dialogueRatio'] as const
-      )
-        .map((metric) => ({
-          metric,
-          relativeDifference:
-            Math.abs(measured[metric] - target[metric]) / Math.max(0.05, target[metric]),
-        }))
-        .filter((entry) => entry.relativeDifference > 0.35);
+      const deviations = styleDeviations(measured, target, learned ? references : sceneTargets);
       return StyleDeviationSchema.parse({
         ...input,
         status: deviations.length > 0 ? 'deviated' : 'within_profile',
         measured,
         target,
+        referenceSampleCount: references.length,
         deviations,
       });
     });
@@ -486,33 +556,36 @@ export class LongformAiService {
     projectId: string,
     settings: LongformAiSettings,
   ): LongformAiSettings {
+    const readSamples = readStyleSamples(database, projectId);
     const profiles = settings.styleProfiles.map((profile) => {
-      if (
-        profile.targetMetrics ||
-        profile.origin !== 'learned' ||
-        profile.sampleVersionIds.length < 2
-      ) {
-        return profile;
-      }
-      const samples = profile.sampleVersionIds.flatMap((versionId) => {
-        const owned = database
-          .prepare(
-            `SELECT version.id
-               FROM versions version
-               JOIN chapters chapter ON chapter.id = version.chapter_id
-               JOIN volumes volume ON volume.id = chapter.volume_id
-              WHERE version.id = ? AND volume.project_id = ?`,
-          )
-          .get(versionId, projectId);
-        if (!owned) {
-          throw new LongformAiServiceError(
-            'LONGFORM_STYLE_SAMPLE_INSUFFICIENT',
-            'A StyleProfile sample does not belong to this Project.',
-          );
-        }
-        return versionBlocks(database, versionId);
+      // Every supplied id is checked even when a profile carries old cached metrics.
+      // The derived statistics of a learned profile are never trusted from Renderer.
+      const samples = readSamples(profile.sampleVersionIds).filter((sample) =>
+        hasSufficientStyleText(sample.metrics),
+      );
+      const sceneMappings = profile.sceneMappings.map((scene) => {
+        if (scene.sampleVersionIds === undefined) return scene;
+        const sceneSamples = readSamples(scene.sampleVersionIds).filter((sample) =>
+          hasSufficientStyleText(sample.metrics),
+        );
+        return {
+          ...scene,
+          targetMetrics:
+            sceneSamples.length >= 2
+              ? summarizeStyle(sceneSamples.map((sample) => sample.metrics))
+              : null,
+        };
       });
-      return { ...profile, targetMetrics: styleMetrics(samples) };
+      return {
+        ...profile,
+        sceneMappings,
+        targetMetrics:
+          profile.origin === 'learned' || profile.sampleVersionIds.length > 0
+            ? samples.length >= 2
+              ? summarizeStyle(samples.map((sample) => sample.metrics))
+              : null
+            : profile.targetMetrics,
+      };
     });
     return LongformAiSettingsSchema.parse({ ...settings, styleProfiles: profiles });
   }

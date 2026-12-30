@@ -209,28 +209,45 @@ export const ProductionSkeletonPromptInputSchema = SkeletonPromptInputSchema.ext
   candidateCount: z.number().int().min(1).max(5).default(3),
 }).strict();
 
-export const ResolvedChapterGenerationSourceSchema = z.discriminatedUnion('sourceType', [
+// The two non-Skeleton paths retain their original resolved input contract.
+const ResolvedSceneBeatsSourceSchema = z.strictObject({
+  sourceType: z.literal('canonical_scene_beats'),
+  sceneBeatIds: z.array(z.uuid()).min(1).max(256),
+  beats: z.array(RequiredBeatSchema).min(1).max(256),
+});
+const ResolvedDirectGoalSourceSchema = z.strictObject({
+  sourceType: z.literal('direct_chapter_goal'),
+  chapterGoal: z.string().trim().min(1).max(32_768),
+});
+
+// Historical Prompt v1 reduced Skeleton revisions to event-only beats.
+export const ResolvedChapterGenerationSourceV1Schema = z.discriminatedUnion('sourceType', [
   z.strictObject({
     sourceType: z.literal('skeleton_candidate'),
     selectedSkeletonCandidateId: z.uuid(),
     beats: z.array(RequiredBeatSchema).min(1).max(256),
   }),
-  z.strictObject({
-    sourceType: z.literal('canonical_scene_beats'),
-    sceneBeatIds: z.array(z.uuid()).min(1).max(256),
-    beats: z.array(RequiredBeatSchema).min(1).max(256),
-  }),
-  z.strictObject({
-    sourceType: z.literal('direct_chapter_goal'),
-    chapterGoal: z.string().trim().min(1).max(32_768),
-  }),
+  ResolvedSceneBeatsSourceSchema,
+  ResolvedDirectGoalSourceSchema,
 ]);
 
-export const ProductionChapterPromptInputSchema = z.strictObject({
+// Prompt v2 consumes the exact validated author-selected revision, preserving
+// causal links, character intentions, information releases and the ending hook.
+export const ResolvedChapterGenerationSourceSchema = z.discriminatedUnion('sourceType', [
+  z.strictObject({
+    sourceType: z.literal('skeleton_candidate'),
+    selectedSkeletonCandidateId: z.uuid(),
+    structuredPayload: SkeletonCandidateOutputSchema,
+  }),
+  ResolvedSceneBeatsSourceSchema,
+  ResolvedDirectGoalSourceSchema,
+]);
+
+export const ProductionChapterPromptInputV1Schema = z.strictObject({
   constraintHash: ConstraintHashSchema,
   constraintContext: PromptConstraintContextSchema,
   targetLanguage: z.string().min(2).max(32),
-  source: ResolvedChapterGenerationSourceSchema,
+  source: ResolvedChapterGenerationSourceV1Schema,
   targetCharacters: z.number().int().positive().max(200_000),
   styleInstructions: z.array(z.string().trim().min(1).max(2_000)).max(32).default([]),
   outputMode: PromptOutputModeSchema,
@@ -244,6 +261,10 @@ export const ProductionChapterPromptInputSchema = z.strictObject({
     })
     .optional(),
 });
+
+export const ProductionChapterPromptInputSchema = ProductionChapterPromptInputV1Schema.extend({
+  source: ResolvedChapterGenerationSourceSchema,
+}).strict();
 
 export const RewritePromptInputSchema = z.strictObject({
   constraintHash: ConstraintHashSchema,
@@ -283,26 +304,33 @@ export const SemanticValidationPromptInputSchema = z.strictObject({
   versionId: z.uuid(),
   blocks: z.array(PromptDocumentBlockSchema).min(1).max(50_000),
 });
-export const SemanticValidationIssueSchema = z
-  .strictObject({
-    type: z.string().trim().min(1).max(120),
-    severity: z.enum(['high', 'medium', 'low', 'info']),
-    logicalBlockId: z.uuid().optional(),
-    quote: z.string().min(1).max(2_000).optional(),
-    rationale: z.string().trim().min(1).max(8_000),
-    evidenceIds: z.array(z.string().trim().min(1).max(240)).max(100),
-    suggestion: z.string().trim().min(1).max(8_000).optional(),
-    confidence: z.number().finite().min(0).max(1),
-  })
-  .superRefine((issue, context) => {
-    if (issue.severity === 'high' && issue.evidenceIds.length === 0) {
-      context.addIssue({
-        code: 'custom',
-        path: ['evidenceIds'],
-        message: 'High-severity semantic issues require evidence.',
-      });
-    }
-  });
+function semanticValidationIssueSchema(maxEvidenceIdLength: number) {
+  return z
+    .strictObject({
+      type: z.string().trim().min(1).max(120),
+      severity: z.enum(['high', 'medium', 'low', 'info']),
+      logicalBlockId: z.uuid().optional(),
+      quote: z.string().min(1).max(2_000).optional(),
+      rationale: z.string().trim().min(1).max(8_000),
+      evidenceIds: z.array(z.string().trim().min(1).max(maxEvidenceIdLength)).max(100),
+      suggestion: z.string().trim().min(1).max(8_000).optional(),
+      confidence: z.number().finite().min(0).max(1),
+    })
+    .superRefine((issue, context) => {
+      if (issue.severity === 'high' && issue.evidenceIds.length === 0) {
+        context.addIssue({
+          code: 'custom',
+          path: ['evidenceIds'],
+          message: 'High-severity semantic issues require evidence.',
+        });
+      }
+    });
+}
+
+export const SemanticValidationIssueSchema = semanticValidationIssueSchema(1_000);
+export const SemanticValidationOutputLegacySchema = z.strictObject({
+  issues: z.array(semanticValidationIssueSchema(240)).max(2_000),
+});
 export const SemanticValidationOutputSchema = z.strictObject({
   issues: z.array(SemanticValidationIssueSchema).max(2_000),
 });
@@ -319,6 +347,9 @@ export const StateExtractionOutputSchema = z.strictObject({
 
 export const RewriteOutputJsonSchema = z.toJSONSchema(RewriteOutputSchema);
 export const SemanticValidationOutputJsonSchema = z.toJSONSchema(SemanticValidationOutputSchema);
+export const SemanticValidationOutputLegacyJsonSchema = z.toJSONSchema(
+  SemanticValidationOutputLegacySchema,
+);
 export const StateExtractionOutputJsonSchema = z.toJSONSchema(StateExtractionOutputSchema);
 
 export type ContractSchema<T> = z.ZodType<T>;
@@ -335,6 +366,7 @@ export type ModelSupportStatus = z.infer<typeof ModelSupportStatusSchema>;
 export type SkeletonPromptInput = z.infer<typeof SkeletonPromptInputSchema>;
 export type ChapterPromptInput = z.infer<typeof ChapterPromptInputSchema>;
 export type ProductionSkeletonPromptInput = z.infer<typeof ProductionSkeletonPromptInputSchema>;
+export type ProductionChapterPromptInputV1 = z.infer<typeof ProductionChapterPromptInputV1Schema>;
 export type ProductionChapterPromptInput = z.infer<typeof ProductionChapterPromptInputSchema>;
 export type RequiredBeat = z.infer<typeof RequiredBeatSchema>;
 export type ResolvedChapterGenerationSource = z.infer<typeof ResolvedChapterGenerationSourceSchema>;

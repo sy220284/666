@@ -10,11 +10,14 @@ import {
   JournalAiSummaryOutputSchema,
   MergePromptInputSchema,
   ProductionChapterPromptInputSchema,
+  ProductionChapterPromptInputV1Schema,
   ProductionSkeletonPromptInputSchema,
   RewriteOutputJsonSchema,
   RewriteOutputSchema,
   RewritePromptInputSchema,
   SemanticValidationOutputJsonSchema,
+  SemanticValidationOutputLegacyJsonSchema,
+  SemanticValidationOutputLegacySchema,
   SemanticValidationOutputSchema,
   SemanticValidationPromptInputSchema,
   SkeletonCandidateBatchJsonSchema,
@@ -33,6 +36,7 @@ import {
   type JournalAiSummaryOutput,
   type MergePromptInput,
   type ProductionChapterPromptInput,
+  type ProductionChapterPromptInputV1,
   type ProductionSkeletonPromptInput,
   type RewriteOutput,
   type RewritePromptInput,
@@ -78,14 +82,24 @@ export const SKELETON_PROMPT_IDENTITY = {
   version: 1,
   taskType: 'skeleton',
 } as const satisfies PromptIdentity;
-export const CHAPTER_PROMPT_IDENTITY = {
+export const CHAPTER_PROMPT_V1_IDENTITY = {
   promptId: CHAPTER_PROMPT_ID,
   version: 1,
   taskType: 'chapter',
 } as const satisfies PromptIdentity;
-export const REWRITE_PROMPT_IDENTITY = {
+export const CHAPTER_PROMPT_IDENTITY = {
+  promptId: CHAPTER_PROMPT_ID,
+  version: 2,
+  taskType: 'chapter',
+} as const satisfies PromptIdentity;
+export const REWRITE_PROMPT_V1_IDENTITY = {
   promptId: REWRITE_PROMPT_ID,
   version: 1,
+  taskType: 'rewrite',
+} as const satisfies PromptIdentity;
+export const REWRITE_PROMPT_IDENTITY = {
+  promptId: REWRITE_PROMPT_ID,
+  version: 2,
   taskType: 'rewrite',
 } as const satisfies PromptIdentity;
 export const MERGE_PROMPT_IDENTITY = {
@@ -98,9 +112,14 @@ export const VALIDATE_PROMPT_V1_IDENTITY = {
   version: 1,
   taskType: 'validate',
 } as const satisfies PromptIdentity;
-export const VALIDATE_PROMPT_IDENTITY = {
+export const VALIDATE_PROMPT_V2_IDENTITY = {
   promptId: VALIDATE_PROMPT_ID,
   version: 2,
+  taskType: 'validate',
+} as const satisfies PromptIdentity;
+export const VALIDATE_PROMPT_IDENTITY = {
+  promptId: VALIDATE_PROMPT_ID,
+  version: 3,
   taskType: 'validate',
 } as const satisfies PromptIdentity;
 export const STATE_EXTRACT_PROMPT_V1_IDENTITY = {
@@ -219,6 +238,65 @@ export const skeletonPrompt = definePrompt<
   },
 });
 
+function chapterBundle(
+  validated: ProductionChapterPromptInputV1 | ProductionChapterPromptInput,
+  identity: PromptIdentity<'chapter'>,
+  system: string,
+): PromptBundle {
+  return withPromptIdentity(identity, validated.constraintHash, {
+    system,
+    messages: [
+      {
+        role: 'user',
+        content: JSON.stringify({
+          source: validated.source,
+          targetLanguage: validated.targetLanguage,
+          targetCharacters: validated.targetCharacters,
+          styleInstructions: validated.styleInstructions,
+          continuation: validated.continuation,
+          constraints: validated.constraintContext,
+        }),
+      },
+    ],
+    ...(validated.outputMode === 'structured'
+      ? {
+          structuredOutput: {
+            name: 'chapter_candidate_v1',
+            schema: ChapterCandidateJsonSchema,
+          },
+        }
+      : {}),
+  });
+}
+
+export const chapterPromptV1 = definePrompt<ProductionChapterPromptInputV1, ChapterCandidateOutput>(
+  CHAPTER_PROMPT_V1_IDENTITY,
+  {
+    inputSchema: ProductionChapterPromptInputV1Schema,
+    outputSchema: ChapterCandidateOutputSchema,
+    supportedModes: ['text', 'structured'],
+    build(input): PromptBundle {
+      const validated = ProductionChapterPromptInputV1Schema.parse(input);
+      return chapterBundle(
+        validated,
+        CHAPTER_PROMPT_V1_IDENTITY,
+        validated.outputMode === 'text'
+          ? '你是中文长篇小说正文作者。只输出正文，不输出寒暄、说明、Markdown围栏或“本章完”；遵守给定来源和约束，不修改已确认事实。'
+          : '你是中文长篇小说正文作者。只输出符合Schema的正文块，不输出说明，不生成Draft Patch。',
+      );
+    },
+  },
+);
+
+const chapterExecutionInstructions =
+  '遵守全部已确认事实、人物知情边界、作者选定的来源和约束。' +
+  '区分已发生事实与authorPlanOnly的拟定剧情；未来安排不能作为人物已知事实。检查人物动机、世界规则的适用条件与代价、事件前置依赖；不得通过虚构已发生事件弥补缺失条件。' +
+  '如果来源是完整骨架，按节拍order执行事件、原因、结果和人物意图，按informationReleased控制信息揭示，' +
+  '兑现transitionToNext和章末endingHook，遵循tendency；risks是需要规避的问题，不是应写入正文的事件。' +
+  'titleSuggestion只用于理解本章方向，不强制输出标题。不得把隐藏动机直接写成其他人物已知信息。' +
+  '文风画像中的统计特征仅供参考；按当前场景选择适用的样本，不因不同场景推断全局作者偏好。' +
+  '存在续写片段时从片段结尾推进未兑现的节拍，不重复已保存的正文。';
+
 export const chapterPrompt = definePrompt<ProductionChapterPromptInput, ChapterCandidateOutput>(
   CHAPTER_PROMPT_IDENTITY,
   {
@@ -227,53 +305,50 @@ export const chapterPrompt = definePrompt<ProductionChapterPromptInput, ChapterC
     supportedModes: ['text', 'structured'],
     build(input): PromptBundle {
       const validated = ProductionChapterPromptInputSchema.parse(input);
-      return withPromptIdentity(CHAPTER_PROMPT_IDENTITY, validated.constraintHash, {
-        system:
-          validated.outputMode === 'text'
-            ? '你是中文长篇小说正文作者。只输出正文，不输出寒暄、说明、Markdown围栏或“本章完”；遵守给定来源和约束，不修改已确认事实。'
-            : '你是中文长篇小说正文作者。只输出符合Schema的正文块，不输出说明，不生成Draft Patch。',
-        messages: [
-          {
-            role: 'user',
-            content: JSON.stringify({
-              source: validated.source,
-              targetLanguage: validated.targetLanguage,
-              targetCharacters: validated.targetCharacters,
-              styleInstructions: validated.styleInstructions,
-              continuation: validated.continuation,
-              constraints: validated.constraintContext,
-            }),
-          },
-        ],
-        ...(validated.outputMode === 'structured'
-          ? {
-              structuredOutput: {
-                name: 'chapter_candidate_v1',
-                schema: ChapterCandidateJsonSchema,
-              },
-            }
-          : {}),
-      });
+      const outputInstructions =
+        validated.outputMode === 'text'
+          ? '你是中文长篇小说正文作者。只输出正文，不输出寒暄、说明、Markdown围栏或“本章完”。'
+          : '你是中文长篇小说正文作者。只输出符合Schema的正文块，不输出说明，不生成Draft Patch。';
+      return chapterBundle(
+        validated,
+        CHAPTER_PROMPT_IDENTITY,
+        outputInstructions + chapterExecutionInstructions,
+      );
     },
   },
 );
 
-export const rewritePrompt = definePrompt<RewritePromptInput, RewriteOutput>(
-  REWRITE_PROMPT_IDENTITY,
-  {
+function defineRewritePrompt(identity: PromptIdentity<'rewrite'>, system: string) {
+  return definePrompt<RewritePromptInput, RewriteOutput>(identity, {
     inputSchema: RewritePromptInputSchema,
     outputSchema: RewriteOutputSchema,
     supportedModes: ['structured'],
     build(input): PromptBundle {
       const validated = RewritePromptInputSchema.parse(input);
-      return withPromptIdentity(REWRITE_PROMPT_IDENTITY, validated.constraintHash, {
-        system:
-          '你是中文小说改写编辑。严格执行改写指令，保留专名、视角、时态和已确认事实，不新增未经请求的剧情事件；只输出符合Schema的替换文本。',
+      return withPromptIdentity(identity, validated.constraintHash, {
+        system,
         messages: [{ role: 'user', content: JSON.stringify(validated) }],
         structuredOutput: { name: 'rewrite_candidate_v1', schema: RewriteOutputJsonSchema },
       });
     },
-  },
+  });
+}
+
+export const rewritePromptV1 = defineRewritePrompt(
+  REWRITE_PROMPT_V1_IDENTITY,
+  '你是中文小说改写编辑。严格执行改写指令，保留专名、视角、时态和已确认事实，不新增未经请求的剧情事件；只输出符合Schema的替换文本。',
+);
+
+export const rewritePrompt = defineRewritePrompt(
+  REWRITE_PROMPT_IDENTITY,
+  [
+    '你是中文小说改写编辑。先辨认作者要求保留的内容、允许调整的内容及选定范围，只修改选中内容。',
+    '默认保持事件经过与结果、人物意图、专名、信息揭露顺序、时间、地点和叙事视角；不得新增未经授权的事实。',
+    '如果要求仅润色、压缩、增强情绪或对话，则不可以改动事实或行为结果；如果要求转换视角，必须遵守新视点人物的知情界限。',
+    '作者要求只修复某个逻辑缺口时，保留无关段落的叙事和语言；避免凭空补造原因、能力或关系。遇到无法凭现有依据解决的矛盾，保留其不确定性。',
+    '对照作者的文风样本与当前场景，保留叙述声音、人物语言差异和留白，避免把长短句或对话比例机械统一。',
+    '只输出符合Schema的替换文本，不附加复盘内容到小说正文。',
+  ].join('\n'),
 );
 
 export const mergePrompt = definePrompt<MergePromptInput, ChapterCandidateOutput>(
@@ -295,9 +370,10 @@ export const mergePrompt = definePrompt<MergePromptInput, ChapterCandidateOutput
 );
 
 function validationPrompt(identity: PromptIdentity<'validate'>, system: string) {
+  const legacy = identity.version < 3;
   return definePrompt<SemanticValidationPromptInput, SemanticValidationOutput>(identity, {
     inputSchema: SemanticValidationPromptInputSchema,
-    outputSchema: SemanticValidationOutputSchema,
+    outputSchema: legacy ? SemanticValidationOutputLegacySchema : SemanticValidationOutputSchema,
     supportedModes: ['structured'],
     build(input): PromptBundle {
       const validated = SemanticValidationPromptInputSchema.parse(input);
@@ -306,7 +382,9 @@ function validationPrompt(identity: PromptIdentity<'validate'>, system: string) 
         messages: [{ role: 'user', content: JSON.stringify(validated) }],
         structuredOutput: {
           name: 'semantic_validation_v1',
-          schema: SemanticValidationOutputJsonSchema,
+          schema: legacy
+            ? SemanticValidationOutputLegacyJsonSchema
+            : SemanticValidationOutputJsonSchema,
         },
       });
     },
@@ -318,9 +396,22 @@ export const validatePromptV1 = validationPrompt(
   '你是小说连续性审阅员。只报告有正文或权威事实证据的问题，使用“可能”和“建议核对”等审慎措辞；无证据不得标为高风险；不修改正文或设定。',
 );
 
+export const validatePromptV2 = validationPrompt(
+  VALIDATE_PROMPT_V2_IDENTITY,
+  '你是小说连续性审阅员。确定性规则已先行运行；你只补充无法机械判断的语义问题，包括人物行为或语言偏离已确认设定、使用尚未知情的信息、人物关系无过渡跳变、伏笔提前泄露、世界规则冲突和因果链缺环。每条必须同时引用正文或权威事实证据，使用“可能”和“建议核对”等审慎措辞；无证据不得标为高风险；不修改正文或设定。',
+);
+
 export const validatePrompt = validationPrompt(
   VALIDATE_PROMPT_IDENTITY,
-  '你是小说连续性审阅员。确定性规则已先行运行；你只补充无法机械判断的语义问题，包括人物行为或语言偏离已确认设定、使用尚未知情的信息、人物关系无过渡跳变、伏笔提前泄露、世界规则冲突和因果链缺环。每条必须同时引用正文或权威事实证据，使用“可能”和“建议核对”等审慎措辞；无证据不得标为高风险；不修改正文或设定。',
+  [
+    '你是长篇小说创作审阅员，确定性规则已先行运行。逐项检查作者目标、必经场景、人物意图、因果条件、行为结果、信息揭示顺序与后续伏笔是否在本章兑现。',
+    '检查语义问题：semantic.canon（事实或世界规则）、semantic.knowledge（人物知情）、semantic.continuity（时间和关系）、semantic.character_motivation（人物动机）、semantic.causal_gap（因果缺环）、semantic.arc（成长缺乏铺垫）、semantic.foreshadow_leak（提前揭露）、semantic.intent_omission（本章明确要求未落实）。',
+    '检查阅读体验：semantic.payoff（铺垫与兑现）、semantic.hook（值得追看的问题）、semantic.pacing（信息推进）、semantic.repetition（剧情套路或无效复述）、semantic.voice（文风、视角或人物语言）、semantic.opening（开篇阅读承诺）。不要因为问号、长短句、冲突数量或单个关键词断定质量。',
+    '每条须定位本章logicalBlockId并逐字引用其中唯一可定位的非空原文quote；evidenceIds包含该段标识，引用上下文时使用 evidenceId。只有本章明确要求完全缺失时可不写段落与引文，此时type必须为semantic.intent_omission，evidenceIds必须包含本定稿versionId与本章scene_beat的明确要求。',
+    '事实、知情、连续性、提前泄露等冲突需要引用确实适用的权威事实或前文，不能以草稿、待确认推测或未来计划当成已经发生的事实。伏笔未来计划只能说明预期揭露顺序。',
+    '区分可核实事实冲突与审美/创作建议，后者至多medium；仅在有明确冲突或重要要求遗漏依据时标为high。考虑作者明确确认的叙事例外，不机械消除有意留白。',
+    'rationale说明问题、读者/剧情影响及判断依据，suggestion给出局部可执行的修订范围和应保留要素，不凭空写新事实；无法定位或缺少依据就不要报告，不修改正文或设定。只输出符合Schema的issues。',
+  ].join('\n'),
 );
 
 function extractionPrompt(identity: PromptIdentity<'state_extract'>, system: string) {
@@ -424,10 +515,13 @@ export const promptRegistry = [
   skeletonSpikePrompt,
   chapterSpikePrompt,
   skeletonPrompt,
+  chapterPromptV1,
   chapterPrompt,
+  rewritePromptV1,
   rewritePrompt,
   mergePrompt,
   validatePromptV1,
+  validatePromptV2,
   validatePrompt,
   stateExtractPromptV1,
   stateExtractPrompt,

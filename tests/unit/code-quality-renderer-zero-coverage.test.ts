@@ -217,6 +217,7 @@ describe('代码质量治理：Renderer 低覆盖界面直接渲染', () => {
           revealFromChapterId: chapterId,
           revealByChapterId: null,
           description: '信中藏着下一卷线索。',
+          attention: 'due',
           warnings: ['注意回收窗口'],
         },
       ],
@@ -234,12 +235,18 @@ describe('代码质量治理：Renderer 低覆盖界面直接渲染', () => {
               title: '第一次合作',
               status: 'hit',
               actualChapterId: chapterId,
+              plannedChapterId: chapterId,
+              attention: 'none',
+              warnings: [],
             },
             {
               id: 'milestone-2',
               title: '第二次选择',
               status: 'pending',
               actualChapterId: null,
+              plannedChapterId: chapterId,
+              attention: 'blocked',
+              warnings: ['Milestone occurs in a later chapter: 第一次选择'],
             },
           ],
         },
@@ -271,6 +278,8 @@ describe('代码质量治理：Renderer 低覆盖界面直接渲染', () => {
     expect(narrativeHtml).toContain('密信伏笔');
     expect(narrativeHtml).toContain('已命中');
     expect(narrativeHtml).toContain('待命中');
+    expect(narrativeHtml).toContain('前置成长节点发生在后续章节：第一次选择');
+    expect(narrativeHtml).not.toContain('Milestone occurs in a later chapter');
     expect(planningHtml).toContain('赵二');
     expect(sharedHtml).toContain('第一行');
     expect(sharedHtml).not.toContain('<p></p>');

@@ -122,6 +122,23 @@ export const CandidateSummarySchema = z.discriminatedUnion('candidateType', [
 
 export const ProseCandidateDocumentSchema = ProseCandidateSummarySchema.extend({
   blocks: z.array(CandidateBlockSchema).min(1).max(50_000),
+  structureReview: z
+    .strictObject({
+      planSource: z.enum(['selected_skeleton', 'selected_scenes', 'unavailable']),
+      outputMode: z.enum(['structured', 'text']),
+      beats: z
+        .array(
+          z.strictObject({
+            beatId: z.string().min(1).max(128),
+            label: z.string().min(1).max(240),
+            state: z.enum(['linked', 'missing_link', 'unknown']),
+          }),
+        )
+        .max(256),
+      emptyProseBlockCount: z.number().int().nonnegative(),
+      unrecognizedLinkCount: z.number().int().nonnegative(),
+    })
+    .optional(),
 }).strict();
 
 export const SkeletonCandidateDocumentSchema = SkeletonCandidateSummarySchema.extend({

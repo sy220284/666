@@ -91,6 +91,28 @@ export function applyTimelineEvent(
     }
   }
   assertNoDependencyCycle(connection, valid.projectId, eventId, dependencies);
+  // Moving a prerequisite must preserve the ordering of its existing dependants too.
+  if (valid.eventId && nextRange) {
+    const dependantIds = new Set(
+      connection
+        .prepare(
+          `SELECT event_id AS eventId FROM timeline_event_dependencies
+            WHERE project_id = ? AND dependency_event_id = ?`,
+        )
+        .all(valid.projectId, eventId)
+        .map((row) => row.eventId),
+    );
+    for (const event of existingEvents) {
+      if (event.status !== 'active' || !dependantIds.has(event.id)) continue;
+      const range = comparableRange(event);
+      if (range && dependencyDefinitelyOutOfOrder(nextRange, range)) {
+        throw new ContinuityServiceError(
+          'CONTINUITY_CONFLICT',
+          `Moving this prerequisite would make dependant event "${event.title}" occur before it.`,
+        );
+      }
+    }
+  }
   if (nextRange && valid.locationId && presentEntityIds.length > 0) {
     for (const row of existingEvents) {
       if (

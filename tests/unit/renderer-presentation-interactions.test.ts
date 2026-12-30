@@ -312,12 +312,14 @@ describe('Renderer关键展示与交互边界', () => {
       },
     });
 
-    const tree = CandidateSkeletonReview({
+    const onEditError = vi.fn();
+    const skeletonProps = {
       candidate,
       readOnly: false,
       tendency: '压迫',
       endingHook: '远处亮起第二盏灯',
       save,
+      onEditError,
       discard,
       setAcknowledgeStaleSkeleton,
       setChapterSource,
@@ -325,13 +327,16 @@ describe('Renderer关键展示与交互边界', () => {
       setSelectedSkeletonId,
       setEndingHook,
       setTendency,
-    });
+    };
+    const tree = CandidateSkeletonReview(skeletonProps);
     const nodes = elementNodes(tree);
     expect(textContent(tree)).toContain('修订 2 · 作者修订 · 来源已变化');
     expect(textContent(tree).indexOf('1. 抵达渡口')).toBeLessThan(
       textContent(tree).indexOf('2. 做出选择'),
     );
-    expect(textContent(tree)).toContain('地点连续性');
+    expect(nodes.find((node) => node.props.name === 'risk-0')?.props.defaultValue).toBe(
+      '地点连续性',
+    );
 
     callback(nodeByText(nodes, 'button', '用于生成正文'))();
     expect(setGenerationMode).toHaveBeenCalledWith('chapter');
@@ -347,7 +352,54 @@ describe('Renderer关键展示与交互边界', () => {
       nodeByData(nodes, 'data-edit-skeleton-ending-hook'),
       'onChange',
     )({ target: { value: '门后有人' } } as ChangeEvent<HTMLTextAreaElement>);
-    callback(nodeByText(nodes, 'button', '保存作者修订'))();
+    const data = new FormData();
+    for (const node of nodes) {
+      if (typeof node.props.name === 'string') {
+        data.set(node.props.name, String(node.props.defaultValue ?? node.props.value ?? ''));
+      }
+    }
+    data.set('beat-0-cause', '作者修订后的动机');
+    data.set('beat-0-release-0', '新增信息');
+    data.set('beat-0-character-0', 'hero');
+    data.set('beat-0-intention-0', '引出敌人');
+    const submitEvent = { preventDefault: vi.fn(), currentTarget: {} };
+    try {
+      vi.stubGlobal('FormData', function () {
+        return data;
+      });
+      const submit = callback<(event: typeof submitEvent) => void>(
+        nodeByData(nodes, 'data-skeleton-edit-form'),
+        'onSubmit',
+      );
+      submit(submitEvent);
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tendency: '压迫',
+          endingHook: '远处亮起第二盏灯',
+          beats: expect.arrayContaining([
+            expect.objectContaining({
+              beatId: 'beat-b',
+              cause: '作者修订后的动机',
+              informationReleased: ['新增信息'],
+              characterIntentions: [{ characterId: 'hero', intention: '引出敌人' }],
+            }),
+          ]),
+        }),
+      );
+      data.set('beat-0-event', '');
+      submit(submitEvent);
+      expect(onEditError).toHaveBeenCalledOnce();
+
+      const readonlyNodes = elementNodes(
+        CandidateSkeletonReview({ ...skeletonProps, readOnly: true }),
+      );
+      callback<(event: typeof submitEvent) => void>(
+        nodeByData(readonlyNodes, 'data-skeleton-edit-form'),
+        'onSubmit',
+      )(submitEvent);
+    } finally {
+      vi.unstubAllGlobals();
+    }
     callback(nodeByText(nodes, 'button', '丢弃骨架'))();
     expect(setTendency).toHaveBeenCalledWith('悬疑');
     expect(setEndingHook).toHaveBeenCalledWith('门后有人');

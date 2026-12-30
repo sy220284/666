@@ -319,7 +319,8 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
           ],
         },
       });
-      expect(settings.styleProfiles[0]?.targetMetrics).not.toBeNull();
+      expect(settings.styleProfiles[0]?.targetMetrics).toBeNull();
+      // Two independent but short samples are not promoted as statistical style guidance.
       await expect(
         harness.longform.updateSettings(randomUUID(), {
           projectId: project.projectId,
@@ -422,7 +423,8 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
         profileId: styleProfileId,
         versionId: secondVersion.versionId,
       });
-      expect(['within_profile', 'deviated']).toContain(style.status);
+      expect(style.status).toBe('insufficient_samples');
+      expect(style.insufficientReason).toBe('short_text');
       expect(
         harness.longform.evaluateStyle({
           projectId: project.projectId,
@@ -477,6 +479,170 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
           (digest) => digest.scopeType === 'chapter' && digest.scopeId === firstChapter.id,
         )!.semanticRevision,
       ).toBeGreaterThan(beforeRevision);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
+  it('learns author-selected independent chapter and scene samples, not supplied cached statistics', async () => {
+    const harness = await createHarness();
+    try {
+      const project = await harness.workspace.create(
+        randomUUID(),
+        { name: '场景文风样本', channel: '长篇' },
+        harness.parent,
+      );
+      const volume = harness.structure.list(project.projectId).volumes[0]!;
+      const firstText = '我回到那条熟悉的小路，随后我停在门外等雨声。'.repeat(8);
+      const secondText = '我看着窗边渐暗的天空，因此我将书页慢慢合上。'.repeat(8);
+      const thirdText = firstText.replaceAll('我', '她');
+      const samples = [];
+      for (const [index, content] of [firstText, secondText, thirdText].entries()) {
+        const chapter =
+          index === 0
+            ? volume.chapters[0]!
+            : (
+                await harness.structure.createChapter(randomUUID(), {
+                  projectId: project.projectId,
+                  volumeId: volume.id,
+                  title: `样本章节${index + 1}`,
+                  placement: { kind: 'end' },
+                })
+              ).volumes
+                .find((item) => item.id === volume.id)!
+                .chapters.at(-1)!;
+        samples.push(
+          await createVersion(harness, project.projectId, chapter.id, `样本${index + 1}`, content),
+        );
+      }
+      const ids = samples.map((sample) => sample.versionId);
+      const profileId = randomUUID();
+      const fakeMetrics = {
+        averageSentenceCharacters: 1,
+        averageParagraphCharacters: 1,
+        dialogueRatio: 1,
+      };
+      const settings = await harness.longform.updateSettings(randomUUID(), {
+        projectId: project.projectId,
+        authority: 'author',
+        expectedUpdatedAt: null,
+        settings: {
+          schemaVersion: 1,
+          activeStyleProfileId: profileId,
+          styleProfiles: [
+            {
+              id: profileId,
+              name: '作者样章',
+              origin: 'learned',
+              instructions: [],
+              sampleVersionIds: ids,
+              targetMetrics: fakeMetrics,
+              sceneMappings: [
+                {
+                  sceneType: '日常',
+                  instructions: ['延续叙述口吻'],
+                  sampleVersionIds: ids.slice(0, 2),
+                  targetMetrics: fakeMetrics,
+                },
+                {
+                  sceneType: '战斗',
+                  instructions: ['保持动作清楚'],
+                  sampleVersionIds: [ids[0]!, ids[0]!],
+                  targetMetrics: fakeMetrics,
+                },
+                {
+                  sceneType: '旧日常',
+                  instructions: ['第一份日常说明'],
+                  sampleVersionIds: [ids[0]!],
+                },
+                {
+                  sceneType: '旧日常',
+                  instructions: ['第二份日常说明'],
+                  sampleVersionIds: [ids[1]!],
+                },
+                { sceneType: '旧写法', instructions: ['旧档案原有说明一'] },
+                { sceneType: '旧写法', instructions: ['旧档案原有说明二'] },
+              ],
+            },
+          ],
+          taskRoutes: [],
+        },
+      });
+      expect(settings.styleProfiles[0]!.targetMetrics?.dialogueRatio).toBe(0);
+      expect(
+        settings.styleProfiles[0]!.sceneMappings[0]!.targetMetrics?.firstPersonMarkerRatio,
+      ).toBeGreaterThan(0);
+      expect(settings.styleProfiles[0]!.sceneMappings[1]!.targetMetrics).toBeNull();
+      expect(
+        settings.styleProfiles[0]!.sceneMappings.slice(2).map((scene) => scene.instructions),
+      ).toEqual([
+        ['第一份日常说明'],
+        ['第二份日常说明'],
+        ['旧档案原有说明一'],
+        ['旧档案原有说明二'],
+      ]);
+      const deviation = harness.longform.evaluateStyle({
+        projectId: project.projectId,
+        profileId,
+        versionId: ids[2]!,
+        sceneType: '日常',
+      });
+      expect(deviation.referenceSampleCount).toBe(2);
+      expect(deviation.status).toBe('deviated');
+      expect(deviation.deviations.map((entry) => entry.metric)).toContain('firstPersonMarkerRatio');
+      const oldSceneDeviation = harness.longform.evaluateStyle({
+        projectId: project.projectId,
+        profileId,
+        versionId: ids[2]!,
+        sceneType: '旧日常',
+      });
+      expect(oldSceneDeviation.referenceSampleCount).toBe(2);
+      expect(oldSceneDeviation.deviations).toEqual(deviation.deviations);
+      expect(
+        harness.longform.evaluateStyle({
+          projectId: project.projectId,
+          profileId,
+          versionId: ids[2]!,
+          sceneType: '旧写法',
+        }),
+      ).toMatchObject({ status: 'insufficient_samples', insufficientReason: 'scene_samples' });
+      expect(
+        harness.longform.evaluateStyle({
+          projectId: project.projectId,
+          profileId,
+          versionId: ids[2]!,
+          sceneType: '战斗',
+        }),
+      ).toMatchObject({
+        status: 'insufficient_samples',
+        referenceSampleCount: 1,
+        insufficientReason: 'scene_samples',
+        deviations: [],
+      });
+      const holdout = harness.longform.evaluateStyle({
+        projectId: project.projectId,
+        profileId,
+        versionId: ids[2]!,
+      });
+      expect(holdout.referenceSampleCount).toBe(2);
+      expect(holdout.target?.thirdPersonMarkerRatio).toBe(0);
+      const profile = settings.styleProfiles[0]!;
+      await expect(
+        harness.longform.updateSettings(randomUUID(), {
+          projectId: project.projectId,
+          authority: 'author',
+          expectedUpdatedAt: settings.updatedAt,
+          settings: {
+            schemaVersion: 1,
+            activeStyleProfileId: profileId,
+            styleProfiles: [
+              { ...profile, sampleVersionIds: [randomUUID()], targetMetrics: fakeMetrics },
+            ],
+            taskRoutes: [],
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'LONGFORM_STYLE_SAMPLE_INSUFFICIENT' });
+      expect(harness.longform.getSettings(project.projectId)).toEqual(settings);
     } finally {
       await closeHarness(harness);
     }

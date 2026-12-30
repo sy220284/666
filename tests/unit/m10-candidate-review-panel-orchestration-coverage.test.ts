@@ -7,6 +7,7 @@ import type {
   GenerationIntent,
   GenerationRun,
   ProjectWorkspaceSummary,
+  SkeletonCandidateOutput,
 } from '@worldforge/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { createElement as createReactElement, ReactElement } from 'react';
@@ -261,7 +262,14 @@ function installMocks(): void {
         action('discard', () => (props.discard as () => unknown)()),
         action('apply', () => (props.apply as () => unknown)()),
         action('undo', () => (props.undo as () => unknown)()),
-        action('save-skeleton', () => (props.saveSkeletonEdit as () => unknown)()),
+        action('save-skeleton', () =>
+          (props.saveSkeletonEdit as (payload: SkeletonCandidateOutput) => unknown)(
+            contractInput<SkeletonCandidateOutput>({
+              tendency: '改后的倾向',
+              endingHook: '改后的钩子',
+            }),
+          ),
+        ),
         action('load-candidate', () =>
           (props.loadCandidate as (id: string) => unknown)('candidate-next'),
         ),

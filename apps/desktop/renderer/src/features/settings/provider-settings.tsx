@@ -345,6 +345,34 @@ export function ProviderSettings({
                 }}
               />
             </label>
+            {draft.protocol !== 'custom' ? (
+              <label>
+                <span>模型上下文容量（词元，可选）</span>
+                <input
+                  data-provider-context-window
+                  max={4_194_304}
+                  min={4_096}
+                  step={1}
+                  type="number"
+                  placeholder="未知时留空"
+                  value={draft.options.contextWindowTokens ?? ''}
+                  onChange={(event) => {
+                    markDirty();
+                    const value = event.target.value;
+                    const contextWindowTokens = value === '' ? undefined : Number(value);
+                    if (draft.protocol === 'anthropic') {
+                      setDraft({
+                        ...draft,
+                        options: { ...draft.options, contextWindowTokens },
+                      });
+                    } else {
+                      setDraft({ ...draft, options: { contextWindowTokens } });
+                    }
+                  }}
+                />
+                <small>按模型实际容量配置；生成时优先压缩可选参考，保留作者约束。</small>
+              </label>
+            ) : null}
             <label className="react-switch-row">
               <input
                 checked={removeCredential}

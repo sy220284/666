@@ -16,6 +16,7 @@ import {
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
+import { authorPrompt } from '../../runtime/author-dialog.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 
 interface JournalWorkbenchProps {
@@ -151,6 +152,9 @@ export function JournalWorkbench({
     operationRef.current = null;
     setPending(null);
     setProjectTimeZone('Asia/Shanghai');
+    return () => {
+      operationRef.current = null;
+    };
   }, [projectId]);
 
   useEffect(() => {
@@ -308,6 +312,85 @@ export function JournalWorkbench({
       } else {
         setNotice(`备注保存失败：${result.error.message}`);
         await reload();
+      }
+    } finally {
+      endOperation(operationKey);
+    }
+  };
+
+  const promoteAuthorFeedback = async (entry: JournalEntry) => {
+    const operationKey = `feedback:${projectId}:${entry.id}`;
+    if (
+      readOnly ||
+      !entry.authorNote?.trim() ||
+      dirtyNoteIds.current.has(entry.id) ||
+      !beginOperation(operationKey)
+    ) {
+      return;
+    }
+    try {
+      const outcome = await bridge.longformAi.getSettings(projectId, { mode: 'share' });
+      if (operationRef.current !== operationKey) return;
+      if (outcome.state !== 'success') {
+        if (outcome.state === 'failure') setNotice(authorErrorSummary(outcome.error));
+        return;
+      }
+      const settings = outcome.data;
+      const profile = settings.styleProfiles.find(
+        (item) => item.id === settings.activeStyleProfileId,
+      );
+      if (!profile) {
+        setNotice('请先在长篇创作设置中选择当前文风档案，再记录创作偏好。');
+        return;
+      }
+      const confirmed = await authorPrompt({
+        title: '将作者复盘记入文风档案',
+        message: `只保存你确认的、以后应遵循的写作偏好到“${profile.name}”。可以先修改本期备注中的经历和细节；不会自动学习或改写正文。`,
+        initialValue: entry.authorNote,
+        multiline: true,
+        confirmLabel: '确认加入偏好',
+      });
+      if (operationRef.current !== operationKey || confirmed === null) return;
+      const instruction = confirmed.trim();
+      if (instruction.length === 0 || instruction.length > 2_000) {
+        setNotice('请填写不超过 2000 字、可重复使用的一条创作偏好。');
+        return;
+      }
+      if (profile.instructions.includes(instruction)) {
+        setNotice('当前文风档案已包含这条创作偏好。');
+        return;
+      }
+      if (profile.instructions.length >= 32) {
+        setNotice('当前文风档案已有 32 条说明，请先整理已有偏好。');
+        return;
+      }
+      const saved = await bridge.longformAi.updateSettings(
+        {
+          projectId,
+          authority: 'author',
+          expectedUpdatedAt: settings.updatedAt,
+          settings: {
+            schemaVersion: 1,
+            activeStyleProfileId: settings.activeStyleProfileId,
+            taskRoutes: settings.taskRoutes,
+            styleProfiles: settings.styleProfiles.map((item) =>
+              item.id === profile.id
+                ? { ...item, instructions: [...item.instructions, instruction] }
+                : item,
+            ),
+          },
+        },
+        { mode: 'reject', requestKey: `longform-settings-save:${projectId}` },
+      );
+      if (operationRef.current !== operationKey) return;
+      if (saved.state === 'success') {
+        setNotice('创作偏好已加入当前文风档案，用于后续生成；正文与设定未修改。');
+      } else if (saved.state === 'failure') {
+        setNotice(`创作偏好保存失败：${authorErrorSummary(saved.error)}`);
+      }
+    } catch (error) {
+      if (operationRef.current === operationKey) {
+        setNotice(error instanceof Error ? error.message : '创作偏好保存失败。');
       }
     } finally {
       endOperation(operationKey);
@@ -548,6 +631,18 @@ export function JournalWorkbench({
                     onClick={() => void saveNote(entry)}
                   >
                     保存备注
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      readOnly ||
+                      pending !== null ||
+                      !entry.authorNote?.trim() ||
+                      dirtyNoteIds.current.has(entry.id)
+                    }
+                    onClick={() => void promoteAuthorFeedback(entry)}
+                  >
+                    记为后续创作偏好
                   </button>
                 </div>
               ) : null}

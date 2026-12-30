@@ -163,9 +163,13 @@ export const RecentProjectRegistrationSchema = z.strictObject({
   displayName: z.string().trim().min(1).max(240),
 });
 
-const OpenAiCompatibleProviderOptionsSchema = z.strictObject({});
+const providerContextWindow = z.number().int().min(4_096).max(4_194_304).optional();
+const OpenAiCompatibleProviderOptionsSchema = z.strictObject({
+  contextWindowTokens: providerContextWindow,
+});
 const AnthropicProviderOptionsSchema = z.strictObject({
   anthropicVersion: z.string().trim().min(1).max(64).optional(),
+  contextWindowTokens: providerContextWindow,
 });
 const CustomProviderOptionsSchema = z.strictObject({});
 export const ProviderOptionsSchema = z.union([

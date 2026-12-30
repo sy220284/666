@@ -18,6 +18,7 @@ import {
 } from './validation-model.js';
 import { CONFIG_VERSION, RULE_CONFIG, RULE_VERSION, rules } from './validation-rules.js';
 import { isValidationExceptionActive } from './validation-exception-policy.js';
+import { groundSemanticIssue } from './semantic-evidence.js';
 
 export class ValidationRuleOperations {
   readonly #workspace: ProjectWorkspaceService;
@@ -207,8 +208,12 @@ export class ValidationRuleOperations {
           'The validation GenerationRun is missing its authoritative ConstraintPackage.',
         );
       }
+      const persistedSources = json(constraint.sourcesJson);
+      const groundedReview =
+        run.promptId === 'worldforge.validate' && Number(run.promptVersion) >= 3;
       const allowedEvidence = new Set(resolved.blocks.map((block) => block.logicalBlockId));
-      for (const item of (json(constraint.sourcesJson) ?? []) as Array<{
+      if (groundedReview) allowedEvidence.add(resolved.version.versionId);
+      for (const item of (persistedSources ?? []) as Array<{
         readonly sourceId?: unknown;
         readonly id?: unknown;
       }>) {
@@ -216,14 +221,28 @@ export class ValidationRuleOperations {
         if (typeof item.id === 'string') allowedEvidence.add(item.id);
       }
       const blockById = new Map(resolved.blocks.map((block) => [block.logicalBlockId, block]));
-      const acceptedIssues = output.issues.filter(
-        (issue) =>
-          !isValidationExceptionActive(database, raw.projectId, raw.chapterId, {
-            issueType: issue.type,
-            evidenceIds: issue.evidenceIds,
-          }),
-      );
+      const grounded = new Map<
+        (typeof output.issues)[number],
+        ReturnType<typeof groundSemanticIssue>
+      >();
+      if (groundedReview) {
+        for (const issue of output.issues) {
+          grounded.set(
+            issue,
+            groundSemanticIssue(issue, resolved.version, blockById, persistedSources),
+          );
+        }
+      }
+      const acceptedIssues = output.issues.filter((issue) => {
+        const evidence = grounded.get(issue);
+        return !isValidationExceptionActive(database, raw.projectId, raw.chapterId, {
+          issueType: issue.type,
+          evidenceIds: issue.evidenceIds,
+          ...(evidence ? { entityIds: evidence.entityIds } : {}),
+        });
+      });
       for (const issue of acceptedIssues) {
+        if (groundedReview) continue;
         if (issue.evidenceIds.some((id) => !allowedEvidence.has(id))) {
           throw new ValidationServiceError(
             'VALIDATION_INVALID',
@@ -275,13 +294,15 @@ export class ValidationRuleOperations {
            id, batch_id, project_id, chapter_id, source_version_id,
            logical_block_id, expected_block_hash, text_quote, range_hint_json,
            issue_type, source, severity, rationale, evidence_ids_json,
+           current_evidence_ids_json, conflict_evidence_ids_json,
            suggestion, confidence, rule_id, rule_version, config_version,
            status, created_at, updated_at
-         ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'ai', ?, ?, ?, ?, ?, NULL, NULL, NULL,
+         ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ai', ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL,
                   'open', ?, ?)`,
       );
       for (const issue of acceptedIssues) {
         const block = issue.logicalBlockId ? blockById.get(issue.logicalBlockId) : undefined;
+        const evidence = grounded.get(issue);
         insert.run(
           this.#idFactory(),
           batchId,
@@ -291,10 +312,13 @@ export class ValidationRuleOperations {
           issue.logicalBlockId ?? null,
           block?.contentHash ?? null,
           issue.quote ?? null,
+          evidence?.rangeHint ? JSON.stringify(evidence.rangeHint) : null,
           issue.type,
           issue.severity,
           issue.rationale,
           JSON.stringify(issue.evidenceIds),
+          JSON.stringify(evidence?.currentEvidenceIds ?? []),
+          JSON.stringify(evidence?.conflictEvidenceIds ?? []),
           issue.suggestion ?? null,
           issue.confidence,
           now,

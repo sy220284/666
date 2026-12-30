@@ -8,6 +8,7 @@ import type {
 
 import type { AppDisclosureMode } from '../../shell/app-shell-model.js';
 import { candidateTypeLabel } from './review-diff.js';
+import { appendRewritePreset, rewritePresets } from './rewrite-presets.js';
 
 export type GenerationMode = 'skeleton' | 'chapter' | 'rewrite' | 'merge';
 export type ChapterGenerationSource =
@@ -248,6 +249,35 @@ export function GenerationStudio(props: GenerationStudioProps) {
             onChange={(event) => props.onChapterGoalChange(event.target.value)}
             placeholder="描述这一章必须推进的事件、冲突与结果。"
           />
+        </label>
+      )}
+      {generationMode === 'rewrite' && (
+        <label className="generation-wide-field">
+          选择改写目标
+          <select
+            data-rewrite-preset
+            value=""
+            disabled={pending || readOnly}
+            onChange={(event) => {
+              if (event.target.value === '') return;
+              props.onGenerationInstructionChange(
+                appendRewritePreset(generationInstruction, Number(event.target.value)),
+              );
+            }}
+          >
+            <option value="">切换目标会替换旧目标，保留自定义指令</option>
+            {rewritePresets.map((preset, index) => (
+              <option
+                key={preset.label}
+                value={index}
+                disabled={
+                  appendRewritePreset(generationInstruction, index) === generationInstruction
+                }
+              >
+                {preset.label}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {generationMode === 'rewrite' ||

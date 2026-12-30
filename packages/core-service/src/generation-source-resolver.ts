@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import {
   DraftBlockAttributesSchema,
+  DraftEntityIdSchema,
   type CandidateBlockInput,
   type ChapterGenerationSource,
   type MergeRangeAnchor,
@@ -260,6 +261,37 @@ function anchoredText(
   return selected;
 }
 
+// A retrieval hint is a bounded search query, never a replacement for the
+// complete structuredPayload in the Provider prompt. Reserve space for the
+// hook and sample evenly across long plans rather than clipping the first beat.
+export function chapterSourceRetrievalHint(source: ResolvedChapterGenerationSource): string {
+  if (source.sourceType === 'direct_chapter_goal') return source.chapterGoal;
+  if (source.sourceType === 'canonical_scene_beats') {
+    return source.beats.map((beat) => beat.event).join('；');
+  }
+  const payload = source.structuredPayload;
+  const clip = (value: string, limit: number): string =>
+    value.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, '');
+  const hook = clip(payload.endingHook, 100);
+  const tendency = clip(payload.tendency, 32);
+  const ordered = payload.beats.toSorted((left, right) => left.order - right.order);
+  const count = Math.min(8, ordered.length);
+  const budget = Math.floor((500 - hook.length - tendency.length - count - 2) / count);
+  const hints = Array.from({ length: count }, (_, index) => {
+    const beat = ordered[Math.round((index * (ordered.length - 1)) / Math.max(1, count - 1))]!;
+    const fields = [
+      beat.event,
+      beat.cause,
+      beat.consequence,
+      ...beat.informationReleased.slice(0, 1),
+      ...beat.characterIntentions.slice(0, 1).map((entry) => entry.intention),
+    ];
+    const perField = Math.floor((budget - fields.length + 1) / fields.length);
+    return fields.map((field) => clip(field, perField)).join('；');
+  });
+  return [hook, tendency, ...hints].join('；');
+}
+
 export class GenerationSourceResolver {
   readonly #workspace: ProjectWorkspaceService;
   readonly #candidates: CandidateService;
@@ -314,6 +346,15 @@ export class GenerationSourceResolver {
           'The selected T1 source is not an available Skeleton Candidate.',
         );
       }
+      if (
+        source.expectedSkeletonRevisionId !== undefined &&
+        source.expectedSkeletonRevisionId !== candidate.skeletonRevisionId
+      ) {
+        throw new GenerationSourceResolverError(
+          'GENERATION_SOURCE_STALE',
+          'The selected Skeleton revision changed after the author selected it.',
+        );
+      }
       if (candidate.sourceState === 'stale' && !source.acknowledgeStaleSource) {
         throw new GenerationSourceResolverError(
           'GENERATION_SOURCE_STALE',
@@ -324,10 +365,7 @@ export class GenerationSourceResolver {
         source: {
           sourceType: 'skeleton_candidate',
           selectedSkeletonCandidateId: candidate.candidateId,
-          beats: candidate.structuredPayload.beats.map((beat) => ({
-            beatId: beat.beatId,
-            event: beat.event,
-          })),
+          structuredPayload: candidate.structuredPayload,
         },
         inputSources: [
           {
@@ -373,6 +411,94 @@ export class GenerationSourceResolver {
         },
       ],
     };
+  }
+
+  /**
+   * A resumed chapter keeps the plan that actually produced its partial text.
+   * Reloading the renderer or switching the selected Skeleton must not replace
+   * that plan with a generic continuation goal or a different revision.
+   */
+  resolveContinuationChapter(
+    projectId: string,
+    chapterId: string,
+    originalRunId: string,
+    fallbackSource: ChapterGenerationSource,
+  ): ResolvedChapterSource {
+    const original = this.#workspace.readProject(projectId, (database) => {
+      const run = database
+        .prepare(
+          'SELECT chapter_id AS chapterId, run_type AS runType FROM generation_runs WHERE id = ? AND project_id = ?',
+        )
+        .get(originalRunId, projectId);
+      if (!run || run.chapterId !== chapterId || run.runType !== 'chapter') {
+        throw new GenerationSourceResolverError(
+          'GENERATION_SOURCE_INVALID',
+          'The continuation input belongs to another chapter.',
+        );
+      }
+      const sources = sqliteResult<
+        Array<{
+          readonly sourceId: string;
+          readonly contentHash: string | null;
+          readonly metadataJson: string;
+        }>
+      >(
+        database
+          .prepare(
+            `SELECT source_id AS sourceId, content_hash AS contentHash, metadata_json AS metadataJson
+               FROM generation_input_sources
+              WHERE run_id = ? AND source_type = 'skeleton_candidate'`,
+          )
+          .all(originalRunId),
+      );
+      if (sources.length > 1) {
+        throw new GenerationSourceResolverError(
+          'GENERATION_SOURCE_INVALID',
+          'A continuation has multiple Skeleton input sources.',
+        );
+      }
+      return sources[0];
+    });
+    if (!original) return this.resolveChapter(projectId, chapterId, fallbackSource);
+
+    // Metadata is read from the original run, not accepted from the renderer.
+    let metadata: unknown;
+    try {
+      metadata = JSON.parse(original.metadataJson);
+    } catch (error) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_INVALID',
+        'The persisted continuation source metadata is invalid.',
+        { cause: error },
+      );
+    }
+    if (!metadata || typeof metadata !== 'object' || !('skeletonRevisionId' in metadata)) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_INVALID',
+        'The persisted continuation has no Skeleton revision identity.',
+      );
+    }
+    const revision = DraftEntityIdSchema.safeParse(metadata.skeletonRevisionId);
+    if (!revision.success) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_INVALID',
+        'The persisted continuation Skeleton revision identity is invalid.',
+      );
+    }
+    const resolved = this.resolveChapter(projectId, chapterId, {
+      sourceType: 'skeleton_candidate',
+      selectedSkeletonCandidateId: original.sourceId,
+      expectedSkeletonRevisionId: revision.data,
+      acknowledgeStaleSource:
+        'acknowledgedStaleSource' in metadata && metadata.acknowledgedStaleSource === true,
+    });
+    if (resolved.inputSources[0]?.contentHash !== original.contentHash) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_STALE',
+        'The original Skeleton content no longer matches the saved partial output.',
+      );
+    }
+    return resolved;
   }
 
   resolveRewrite(

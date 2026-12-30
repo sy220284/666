@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type {
   CandidateConflictItem,
   CandidateDocument,
+  SkeletonCandidateOutput,
   CandidatePreview,
   CandidateSelection,
   CandidateSummary,
@@ -223,6 +224,7 @@ export async function saveSkeletonCandidate(
   candidate: CandidateDocument | null,
   tendency: string,
   endingHook: string,
+  editedPayload?: SkeletonCandidateOutput,
 ): Promise<void> {
   if (!candidate || candidate.candidateType !== 'skeleton' || input.readOnly) return;
   await runCandidateMutation(input, async (scope) => {
@@ -232,7 +234,7 @@ export async function saveSkeletonCandidate(
       candidateId: candidate.candidateId,
       expectedSkeletonRevisionId: candidate.skeletonRevisionId,
       structuredPayload: {
-        ...candidate.structuredPayload,
+        ...(editedPayload ?? candidate.structuredPayload),
         tendency: tendency.trim(),
         endingHook: endingHook.trim(),
       },

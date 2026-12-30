@@ -80,6 +80,18 @@ function dashboard(overrides: Partial<RhythmDashboard> = {}): RhythmDashboard {
         excitementPer1000: 2.25,
         endingHookDetected: true,
         inGoldenThree: true,
+        readerEvidence: {
+          plannedBeatCount: 3,
+          goalBeatCount: 2,
+          tensionBeatCount: 2,
+          plannedOutcomeCount: 2,
+          linkedOutcomeCount: 2,
+          matchedOutcomeCount: 2,
+          repeatedOutcomeCount: 0,
+          recordedRevealCount: 1,
+          outcomeEvidence: ['线索命中'],
+          hook: { status: 'candidate', reason: '有身份信息差', excerpt: '失踪的人出现了。' },
+        },
       },
       {
         chapterId: 'chapter-2',
@@ -89,13 +101,25 @@ function dashboard(overrides: Partial<RhythmDashboard> = {}): RhythmDashboard {
         excitementPer1000: 1,
         endingHookDetected: false,
         inGoldenThree: false,
+        readerEvidence: {
+          plannedBeatCount: 1,
+          goalBeatCount: 1,
+          tensionBeatCount: 1,
+          plannedOutcomeCount: 1,
+          linkedOutcomeCount: 1,
+          matchedOutcomeCount: 0,
+          repeatedOutcomeCount: 1,
+          recordedRevealCount: 0,
+          outcomeEvidence: [],
+          hook: { status: 'uncertain', reason: '证据不足', excerpt: '你来了？' },
+        },
       },
     ],
     suggestions: [
       {
         suggestionId: 'suggestion-1',
         priority: 'high',
-        kind: 'hook',
+        kind: 'ending_hook',
         message: '章末可加强钩子。',
         evidence: ['当前章末冲突较弱', '最近三章留存波动'],
       },
@@ -172,9 +196,9 @@ describe('RhythmPanel author behavior coverage', () => {
     expect(textContent(renderer.root)).toContain('今日人工净增 1888 字');
     expect(textContent(renderer.root)).toContain('有效输入 13 分钟');
     expect(textContent(renderer.root)).toContain('累计人工净增 12345 字');
-    expect(textContent(renderer.root)).toContain('章末钩子 已识别 · 黄金三章');
-    expect(textContent(renderer.root)).toContain('章末钩子 未识别');
-    expect(textContent(renderer.root)).toContain('hook · P3建议');
+    expect(textContent(renderer.root)).toContain('章末钩子 有待核对的悬念线索 · 黄金三章');
+    expect(textContent(renderer.root)).toContain('章末钩子 尚无充分证据');
+    expect(textContent(renderer.root)).toContain('章末追读期待 · P3建议');
     expect(textContent(renderer.root)).toContain('当前章末冲突较弱 · 最近三章留存波动');
   });
 

@@ -6,6 +6,7 @@ import type {
   ProviderSummary,
   RewriteSelectionAnchor,
   SceneBeat,
+  SkeletonCandidateSummary,
 } from '@worldforge/contracts';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
@@ -36,6 +37,9 @@ interface GenerationStartInput {
   readonly candidateCount: number;
   readonly sceneBeats: readonly SceneBeat[];
   readonly selectedSkeletonId: string;
+  readonly skeletonCandidates?: ReadonlyArray<
+    Pick<SkeletonCandidateSummary, 'candidateId' | 'skeletonRevisionId'>
+  >;
   readonly acknowledgeStaleSkeleton: boolean;
   readonly mergeMappingMode: MergeMappingMode;
   readonly mergeCandidateIds: ReadonlySet<string>;
@@ -219,6 +223,9 @@ async function buildGenerationIntent(
 }
 
 function buildChapterIntent(input: GenerationStartInput): GenerationIntent {
+  const selectedSkeleton = input.skeletonCandidates?.find(
+    (candidate) => candidate.candidateId === input.selectedSkeletonId,
+  );
   return {
     runType: 'chapter',
     source:
@@ -226,6 +233,9 @@ function buildChapterIntent(input: GenerationStartInput): GenerationIntent {
         ? {
             sourceType: 'skeleton_candidate',
             selectedSkeletonCandidateId: input.selectedSkeletonId,
+            ...(selectedSkeleton
+              ? { expectedSkeletonRevisionId: selectedSkeleton.skeletonRevisionId }
+              : {}),
             acknowledgeStaleSource: input.acknowledgeStaleSkeleton,
           }
         : input.chapterSource === 'canonical_scene_beats'

@@ -12,6 +12,7 @@ import type {
   GenerationRun,
   ProjectWorkspaceSummary,
   RewriteSelectionAnchor,
+  SkeletonCandidateOutput,
   VersionDocument,
 } from '@worldforge/contracts';
 
@@ -347,6 +348,7 @@ export function CandidateReviewPanel({
       candidateCount,
       sceneBeats,
       selectedSkeletonId,
+      skeletonCandidates,
       acknowledgeStaleSkeleton,
       mergeMappingMode,
       mergeCandidateIds,
@@ -375,8 +377,14 @@ export function CandidateReviewPanel({
     setStatus: setGenerationStatus,
   });
 
-  const saveSkeletonEdit = () =>
-    saveSkeletonCandidate(actionContext, selectedDocument, skeletonTendency, skeletonEndingHook);
+  const saveSkeletonEdit = (payload: SkeletonCandidateOutput) =>
+    saveSkeletonCandidate(
+      actionContext,
+      selectedDocument,
+      payload.tendency,
+      payload.endingHook,
+      payload,
+    );
 
   return (
     <section className="candidate-workbench" data-candidate-preview-dialog>
@@ -454,6 +462,7 @@ export function CandidateReviewPanel({
         readOnly={readOnly}
         reviewGroups={reviewGroups}
         saveSkeletonEdit={saveSkeletonEdit}
+        onSkeletonEditError={setStatus}
         sceneBeats={sceneBeats}
         selectedBeats={selectedBeats}
         selectedBlocks={selectedBlocks}

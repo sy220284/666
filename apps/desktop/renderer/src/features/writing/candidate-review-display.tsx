@@ -9,6 +9,7 @@ import type {
   GenerationRun,
   ProviderSummary,
   SceneBeat,
+  SkeletonCandidateOutput,
   VersionDocument,
 } from '@worldforge/contracts';
 
@@ -42,7 +43,8 @@ interface CandidateReviewDisplayProps {
   readonly providers: readonly ProviderSummary[];
   readonly readOnly: boolean;
   readonly reviewGroups: readonly CandidateReviewGroup[];
-  readonly saveSkeletonEdit: () => Promise<void>;
+  readonly saveSkeletonEdit: (payload: SkeletonCandidateOutput) => Promise<void>;
+  readonly onSkeletonEditError: (message: string) => void;
   readonly sceneBeats: readonly SceneBeat[];
   readonly selectedBeats: Set<string>;
   readonly selectedBlocks: Set<string>;
@@ -85,6 +87,7 @@ export function CandidateReviewDisplay(props: CandidateReviewDisplayProps) {
     readOnly,
     reviewGroups,
     saveSkeletonEdit,
+    onSkeletonEditError,
     sceneBeats,
     selectedBeats,
     selectedBlocks,
@@ -202,6 +205,7 @@ export function CandidateReviewDisplay(props: CandidateReviewDisplayProps) {
           endingHook={skeletonEndingHook}
           readOnly={readOnly}
           save={saveSkeletonEdit}
+          onEditError={onSkeletonEditError}
           setAcknowledgeStaleSkeleton={setAcknowledgeStaleSkeleton}
           setChapterSource={setChapterSource}
           setEndingHook={setSkeletonEndingHook}
@@ -211,10 +215,43 @@ export function CandidateReviewDisplay(props: CandidateReviewDisplayProps) {
           tendency={skeletonTendency}
         />
       ) : null}
+      {selectedDocument &&
+      selectedDocument.candidateType !== 'skeleton' &&
+      selectedDocument.structureReview ? (
+        <details data-candidate-structure-review open>
+          <summary>采用前结构核对（仅检查正文与计划的关联）</summary>
+          <p>关联完整只说明模型标注了对应场景，不证明实际写出了动机、事件结果或伏笔。</p>
+          {selectedDocument.structureReview.planSource === 'unavailable' ? (
+            <p>本次没有可追溯的场景列表，请按作者目标核对正文。</p>
+          ) : (
+            <ul>
+              {selectedDocument.structureReview.beats.map((beat) => (
+                <li key={beat.beatId}>
+                  {beat.label} ·{' '}
+                  {beat.state === 'linked'
+                    ? '有关联正文'
+                    : beat.state === 'missing_link'
+                      ? '缺少关联，请核对'
+                      : '无法自动核对，请阅读正文'}
+                </li>
+              ))}
+            </ul>
+          )}
+          {selectedDocument.structureReview.emptyProseBlockCount > 0 ? (
+            <p>空正文段落 {selectedDocument.structureReview.emptyProseBlockCount} 个。</p>
+          ) : null}
+          {selectedDocument.structureReview.unrecognizedLinkCount > 0 ? (
+            <p>
+              有 {selectedDocument.structureReview.unrecognizedLinkCount}{' '}
+              个关联未出现在原计划中，请核对。
+            </p>
+          ) : null}
+        </details>
+      ) : null}
       {preview?.candidate.completeness === 'partial' ? (
         <div className="safety-inline partial-candidate-actions" data-candidate-preview-warning>
           <span>不完整建议稿只能按正文段落或场景采用，不能整稿替换。</span>
-          {preview.candidate.generationRunId ? (
+          {preview.candidate.candidateType === 'full' && preview.candidate.generationRunId ? (
             <button
               data-continue-partial-candidate
               type="button"

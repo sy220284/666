@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { storyExcerpt } from '../../packages/core-service/src/story-excerpts.js';
+import {
+  relevantStoryExcerpt,
+  storyExcerpt,
+} from '../../packages/core-service/src/story-excerpts.js';
 
 describe('chapter evidence', () => {
   it('retains mid-chapter evidence with original paragraph numbers under a fixed budget', () => {
@@ -14,6 +17,19 @@ describe('chapter evidence', () => {
     expect(result.length).toBeLessThanOrEqual(2400);
     expect(result.indexOf('[段1]')).toBe(0);
     expect(result.indexOf('[段100]')).toBeGreaterThan(result.indexOf('[段50]'));
+  });
+
+  it('extracts a contiguous bounded clue despite repetitive unrelated text', () => {
+    const clue = '银羽使终于归还了缺角玉佩。';
+    const paragraph = `${'银羽使走路。'.repeat(400)}${clue}${'风。'.repeat(400)}`;
+    const excerpt = relevantStoryExcerpt(paragraph, [
+      { term: '银羽使', weight: 1 },
+      { term: '缺角玉佩', weight: 6 },
+    ]);
+    expect(paragraph).toContain(excerpt);
+    expect(excerpt).toContain(clue);
+    expect(excerpt.length).toBeLessThanOrEqual(640);
+    expect(relevantStoryExcerpt(paragraph, [], 0)).toBe('');
   });
 
   it('handles a single long paragraph, duplicate text and empty chapters', () => {

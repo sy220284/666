@@ -13,8 +13,10 @@ import type { DatabaseClock } from './database/index.js';
 import type { ProjectWorkspaceService } from './project-workspace.js';
 import { DEFAULT_RHYTHM_PROFILE, ensureRhythmProfile } from './writing-metrics.js';
 import { sqliteResult } from './database/sqlite-result.js';
+import { analyzeReaderRhythm, type RhythmBeatEvidence } from './reader-rhythm-evidence.js';
 
 const systemClock: DatabaseClock = { now: () => new Date() };
+const MINIMUM_DENSITY_SAMPLE_CHARACTERS = 1_000;
 
 export type RhythmServiceErrorCode =
   'RHYTHM_NOT_FOUND' | 'RHYTHM_INVALID' | 'RHYTHM_AUTHOR_REQUIRED';
@@ -149,50 +151,104 @@ function dashboard(database: DatabaseSync, projectId: string, now: Date): Rhythm
       )
       .all(projectId),
   );
+  const draftBlocks = database.prepare(
+    `SELECT id, text, block_type AS blockType FROM draft_blocks WHERE draft_id = ?
+       ORDER BY order_key, id`,
+  );
+  const sceneBeats = database.prepare(
+    `SELECT id, title, goal, core_conflict AS coreConflict, expected_result AS expectedResult,
+            beat_type AS beatType
+       FROM scene_beats
+      WHERE project_id = ? AND chapter_id = ? AND deleted_at IS NULL
+      ORDER BY order_key, id`,
+  );
+  const sceneLinks = database.prepare(
+    `SELECT link.scene_beat_id AS beatId, link.draft_block_id AS blockId
+       FROM scene_beat_block_links link
+       JOIN scene_beats beat ON beat.id = link.scene_beat_id
+       JOIN draft_blocks block ON block.id = link.draft_block_id
+      WHERE beat.project_id = ? AND beat.chapter_id = ? AND beat.deleted_at IS NULL
+        AND block.draft_id = ?`,
+  );
+  const sceneReveals = database.prepare(
+    `SELECT COUNT(DISTINCT f.id) AS count
+       FROM foreshadowing_chapters relation
+       JOIN foreshadowings f ON f.id = relation.foreshadowing_id
+                             AND f.project_id = relation.project_id
+      WHERE relation.project_id = ? AND relation.chapter_id = ?
+        AND ((relation.role = 'partial_reveal' AND f.status IN ('partially_revealed', 'revealed'))
+             OR (relation.role = 'reveal' AND f.status = 'revealed'))`,
+  );
+  const previousOutcomes = new Set<string>();
   const chapters = chapterRows.map((chapter, index) => {
-    const texts = chapter.activeDraftId
-      ? sqliteResult<Array<{ readonly text: string }>>(
-          database
-            .prepare(
-              `SELECT text FROM draft_blocks WHERE draft_id = ?
-                ORDER BY order_key, id`,
-            )
-            .all(chapter.activeDraftId),
-        ).map((row) => row.text)
+    const blocks = chapter.activeDraftId
+      ? sqliteResult<
+          Array<{ readonly id: string; readonly text: string; readonly blockType: string }>
+        >(draftBlocks.all(chapter.activeDraftId))
       : [];
-    const characterCount = texts.reduce((total, text) => total + Array.from(text).length, 0);
-    const beat = database
-      .prepare(
-        `SELECT COUNT(*) AS count FROM scene_beats
-          WHERE project_id = ? AND chapter_id = ? AND deleted_at IS NULL
-            AND (beat_type IN ('turn', 'climax') OR length(trim(core_conflict)) > 0)`,
-      )
-      .get(projectId, chapter.chapterId) as { readonly count: number | bigint };
-    const excitementBeatCount = Number(beat.count);
-    const lastText =
-      [...texts]
-        .reverse()
-        .find((text) => text.trim())
-        ?.trim() ?? '';
-    const endingHookDetected =
-      /[？！?!…]$/u.test(lastText) ||
-      /(忽然|竟然|却|没想到|下一刻|门外|身后)/u.test(lastText.slice(-80));
+    const characterCount = blocks.reduce(
+      (total, block) => total + Array.from(block.text).length,
+      0,
+    );
+    const proseBlocks = blocks.filter(
+      (block) => block.blockType === 'paragraph' || block.blockType === 'dialogue',
+    );
+    const textById = new Map(proseBlocks.map((block) => [block.id, block.text]));
+    const links = chapter.activeDraftId
+      ? sqliteResult<Array<{ readonly beatId: string; readonly blockId: string }>>(
+          sceneLinks.all(projectId, chapter.chapterId, chapter.activeDraftId),
+        )
+      : [];
+    const linkedByBeat = new Map<string, string[]>();
+    for (const link of links) {
+      const text = textById.get(link.blockId);
+      if (text === undefined) continue;
+      const existing = linkedByBeat.get(link.beatId) ?? [];
+      existing.push(text);
+      linkedByBeat.set(link.beatId, existing);
+    }
+    const beats = sqliteResult<
+      Array<Omit<RhythmBeatEvidence, 'linkedTexts'> & { readonly id: string }>
+    >(sceneBeats.all(projectId, chapter.chapterId)).map((beat) => ({
+      ...beat,
+      linkedTexts: linkedByBeat.get(beat.id) ?? [],
+    }));
+    const reveal = sqliteResult<{ readonly count: number | bigint }>(
+      sceneReveals.get(projectId, chapter.chapterId),
+    );
+    const analysis = analyzeReaderRhythm(
+      proseBlocks.map((block) => block.text),
+      beats,
+      Number(reveal.count),
+      previousOutcomes,
+    );
+    for (const outcome of analysis.outcomeKeys) previousOutcomes.add(outcome);
     return {
       chapterId: chapter.chapterId,
       title: chapter.title,
       ordinal: index + 1,
       inGoldenThree: activeProfile.goldenThreeEnabled && index < 3,
       characterCount,
-      excitementBeatCount,
-      excitementPer1000: characterCount === 0 ? 0 : (excitementBeatCount * 1_000) / characterCount,
-      endingHookDetected,
+      excitementBeatCount: analysis.matchedTurningPointCount,
+      excitementPer1000:
+        characterCount === 0 ? 0 : (analysis.matchedTurningPointCount * 1_000) / characterCount,
+      endingHookDetected: analysis.readerEvidence.hook.status === 'candidate',
+      readerEvidence: analysis.readerEvidence,
     };
   });
+  const readingPromise = sqliteResult<{ readonly readingPromise: string } | undefined>(
+    database
+      .prepare('SELECT reading_promise AS readingPromise FROM project_briefs WHERE project_id = ?')
+      .get(projectId),
+  )?.readingPromise.trim();
   const suggestions: RhythmDashboard['suggestions'][number][] = [];
   if (activeProfile.enabled) {
     for (const chapter of chapters) {
+      if (chapter.characterCount === 0) continue;
+      const evidence = chapter.readerEvidence;
       if (
-        chapter.characterCount > 0 &&
+        chapter.characterCount >= MINIMUM_DENSITY_SAMPLE_CHARACTERS &&
+        chapter.excitementBeatCount > 0 &&
         (chapter.excitementPer1000 < activeProfile.excitementMinPer1000 ||
           chapter.excitementPer1000 > activeProfile.excitementMaxPer1000)
       ) {
@@ -201,35 +257,72 @@ function dashboard(database: DatabaseSync, projectId: string, now: Date): Rhythm
           chapterId: chapter.chapterId,
           kind: 'excitement_density',
           priority: 'P3',
-          message: `爽点/转折密度约 ${chapter.excitementPer1000.toFixed(2)}/千字，超出当前频道参考区间。`,
+          message: `当前稿关联文字命中的转折结果约 ${chapter.excitementPer1000.toFixed(2)}/千字，超出当前参考区间。请结合兑现效果判断，不必按数量补写。`,
           evidence: [
-            `${chapter.excitementBeatCount} 个冲突、反转或高潮节点`,
+            `${chapter.excitementBeatCount} 个文字命中的独立转折、高潮或收束结果`,
             `${chapter.characterCount} 字`,
+            ...evidence.outcomeEvidence,
           ],
         });
       }
-      if (activeProfile.hookEnabled && chapter.characterCount > 0 && !chapter.endingHookDetected) {
+      if (
+        evidence.plannedOutcomeCount > evidence.matchedOutcomeCount ||
+        (evidence.tensionBeatCount > 0 && evidence.matchedOutcomeCount === 0)
+      ) {
+        suggestions.push({
+          suggestionId: `outcome:${chapter.chapterId}`,
+          chapterId: chapter.chapterId,
+          kind: 'unverified_outcome',
+          priority: 'P3',
+          message:
+            '已记录的冲突或预期结果尚不能由关联正文充分核对。请确认读者获得了哪些新信息、局面变化或情绪兑现；铺垫本身不算爽点。',
+          evidence: [
+            `冲突场景 ${evidence.tensionBeatCount} 个`,
+            `独立预期结果 ${evidence.plannedOutcomeCount} 个，其中已关联正文 ${evidence.linkedOutcomeCount} 个，文字命中 ${evidence.matchedOutcomeCount} 个`,
+          ],
+        });
+      }
+      if (evidence.repeatedOutcomeCount > 0) {
+        suggestions.push({
+          suggestionId: `repeat:${chapter.chapterId}`,
+          chapterId: chapter.chapterId,
+          kind: 'repeated_outcome',
+          priority: 'P3',
+          message:
+            '当前或前文章节存在重复的预期结果表述。请检查是否只是重复推进同一个目标，还是有必要的铺垫、衔接或新变化。',
+          evidence: [`${evidence.repeatedOutcomeCount} 个相同的预期结果表述`],
+        });
+      }
+      if (activeProfile.hookEnabled && evidence.hook.status === 'uncertain') {
         suggestions.push({
           suggestionId: `hook:${chapter.chapterId}`,
           chapterId: chapter.chapterId,
           kind: 'ending_hook',
           priority: 'P3',
-          message: '规则未识别出明确章末悬念或转折；请按本章功能自行判断。',
-          evidence: ['当前稿最后一个非空正文块'],
+          message: evidence.hook.reason,
+          evidence: [`章末原文：「${evidence.hook.excerpt}」`],
         });
       }
       if (
         chapter.inGoldenThree &&
-        chapter.characterCount > 0 &&
-        chapter.excitementBeatCount === 0
+        (evidence.goalBeatCount === 0 ||
+          evidence.tensionBeatCount === 0 ||
+          evidence.matchedOutcomeCount === 0)
       ) {
         suggestions.push({
           suggestionId: `golden:${chapter.chapterId}`,
           chapterId: chapter.chapterId,
           kind: 'golden_three',
           priority: 'P3',
-          message: '黄金三章范围内尚未记录冲突、反转或高潮 SceneBeat。',
-          evidence: [`第 ${chapter.ordinal} 个有效章节`, '权威卷章排序'],
+          message:
+            '开篇的目标、阻碍或局面变化还缺少完整的局部证据。请核对核心阅读期待是否清楚，以及本章是否给出了继续阅读的理由。',
+          evidence: [
+            `第 ${chapter.ordinal} 个有效章节`,
+            `目标场景 ${evidence.goalBeatCount} 个，冲突场景 ${evidence.tensionBeatCount} 个，预期结果文字命中 ${evidence.matchedOutcomeCount} 个`,
+            ...(readingPromise
+              ? [`作者设定的阅读期待：${readingPromise}`.slice(0, 500)]
+              : ['作品核心尚未记录阅读期待，依据作者创作意图判断即可']),
+          ],
         });
       }
     }

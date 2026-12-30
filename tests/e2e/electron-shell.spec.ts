@@ -68,7 +68,8 @@ async function closeGracefully(application: ElectronApplication): Promise<void> 
 
 async function openDetails(page: Page, selector: string): Promise<void> {
   const details = page.locator(selector);
-  if ((await details.getAttribute('open')) === null) await details.locator(':scope > summary').click();
+  if ((await details.getAttribute('open')) === null)
+    await details.locator(':scope > summary').click();
 }
 
 async function openCompletePlanning(page: Page): Promise<void> {
@@ -998,8 +999,8 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
 
     // Narrow-window fallback validates CSS/DIP degradation only; it is not a physical display support tier.
     await setContentViewport(application, 840, 700);
-    await setAppearance(page, defaultAppearance);
     await page.waitForFunction(() => document.body.dataset.layoutMode === 'compact');
+    await setAppearance(page, defaultAppearance);
     const navToggle = page.getByRole('button', { name: '打开一级导航' });
     await navToggle.click();
     await expect(page.locator('.react-primary-nav')).toBeInViewport();
@@ -1023,6 +1024,7 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
     await page.getByRole('button', { name: '取消' }).click();
 
     await setContentViewport(application, 3_440, 1_440);
+    await page.waitForFunction(() => document.body.dataset.layoutMode === 'ultrawide');
     for (const workspaceAlignment of ['left', 'center', 'right'] as const) {
       await setAppearance(page, { ...defaultAppearance, workspaceAlignment });
       await page.waitForFunction(

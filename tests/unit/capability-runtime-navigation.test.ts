@@ -91,6 +91,36 @@ afterEach(() => {
 });
 
 describe('capability-tracked primary navigation', () => {
+  it('preserves synchronous task subscription cleanup through the capability bridge', () => {
+    installDocument();
+    const subscribed: Array<string | undefined> = [];
+    let disposed = 0;
+    const bridge = createCapabilityTrackingBridge(
+      contractInput<RendererBridgeAdapter>({
+        app: {},
+        settings: {},
+        project: {},
+        providers: {},
+        task: {
+          subscribe: (_listener: unknown, projectId?: string) => {
+            subscribed.push(projectId);
+            return () => {
+              disposed++;
+            };
+          },
+        },
+      }),
+    );
+    const unsubscribeGlobal = bridge.task.subscribe(() => undefined);
+    const unsubscribeProject = bridge.task.subscribe(() => undefined, 'project-1');
+    expect(typeof unsubscribeGlobal).toBe('function');
+    expect(typeof unsubscribeProject).toBe('function');
+    unsubscribeProject();
+    unsubscribeGlobal();
+    expect(subscribed).toEqual([undefined, 'project-1']);
+    expect(disposed).toBe(2);
+  });
+
   it('blocks writing, planning, canon and checks for an integrity-failed project', async () => {
     const project = damagedProject();
     const bridge = createCapabilityTrackingBridge(

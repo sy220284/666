@@ -26,20 +26,33 @@ describe('自动合并验证轮次', () => {
     expect(latestWorkflowRun([oldDraft, readyRun])).toBe(readyRun);
   });
 
-  it('Quality最新轮次只认最终quality / quality权威结果', () => {
-    const workflowRun = { status: 'completed', conclusion: 'success' };
+  it('Quality复核发布审计和三个平台的打包结果，允许明确按风险跳过', () => {
+    const run = { status: 'completed', conclusion: 'success' };
+    const final = { ...run, name: 'quality / quality' };
+    const audit = { ...run, name: 'quality / release-audit' };
+    const packages = ['linux', 'windows', 'macos'].map((platform) => ({
+      ...run,
+      name: 'quality-core / package-smoke-' + platform,
+    }));
+    const check = (jobs: (typeof final)[]) => modeAwareRunState('quality', run, jobs).ready;
+    expect(check([final])).toBe(false);
+    expect(check([final, audit, ...packages])).toBe(true);
+    expect(check([final, { ...audit, conclusion: 'failure' }, ...packages])).toBe(false);
+    expect(check([final, audit, ...packages.slice(1)])).toBe(false);
+    expect(check([final, audit, ...packages.map((p) => ({ ...p, conclusion: 'cancelled' }))])).toBe(
+      false,
+    );
     expect(
-      modeAwareRunState('quality', workflowRun, [
-        { name: 'quality / quality', status: 'completed', conclusion: 'success' },
-      ]).ready,
+      check([
+        final,
+        { ...audit, conclusion: 'skipped' },
+        {
+          ...run,
+          name: 'quality-core / package-smoke-${{ matrix.platform }}',
+          conclusion: 'skipped',
+        },
+      ]),
     ).toBe(true);
-    expect(
-      modeAwareRunState('quality', workflowRun, [
-        { name: 'quality / quality', status: 'in_progress', conclusion: null },
-        { name: 'quality / release-audit', status: 'completed', conclusion: 'success' },
-        { name: 'quality / package-smoke', status: 'completed', conclusion: 'success' },
-      ]).ready,
-    ).toBe(false);
   });
 
   it('同名状态按时间与数字ID选择真实最新项', () => {

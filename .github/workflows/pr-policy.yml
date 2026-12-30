@@ -3,8 +3,12 @@ name: PR Policy
 on:
   workflow_run:
     workflows: [Quality]
-    types: [in_progress]
+    types: [requested]
     branches: [work, governance]
+
+concurrency:
+  group: pr-policy-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
 
 permissions: {}
 
@@ -94,7 +98,11 @@ jobs:
           set -euo pipefail
           node --input-type=module <<'NODE'
           const {verifyPublication} = await import('./.github/governance/single-work-policy.mjs');
-          await verifyPublication();
+          const current = await verifyPublication();
+          if (!current) {
+            console.log('PR closed or superseded. No status published.');
+            process.exit(0);
+          }
           const state = process.env.POLICY_RESULT === 'success' ? 'success' : 'failure';
           const response = await fetch(
             `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/statuses/${process.env.CANDIDATE_SHA}`,

@@ -75,7 +75,7 @@ PR Head中的Schema 2 Runtime最高静态声明到`IMPLEMENTED`。最终Verified
 
 ## 5. Integration Branch Synchronization
 
-Main Verification成功后，同时处理`work`与`governance`。
+Main Verification 成功后由独立的 Integration Branch Synchronization 工作流处理`work`与`governance`。
 
 来源lane：
 
@@ -89,7 +89,7 @@ Main Verification成功后，同时处理`work`与`governance`。
 - 已等于main：保持；
 - 无开放PR，且当前Head只是main祖先：以非强制fast-forward同步到main；
 - 存在开放PR：跳过同步，保留正在进行的工作；
-- 无开放PR但存在独有或分叉提交：fail-closed，禁止force覆盖。
+- 无开放 PR 且分叉时先核验是否为已合并来源 PR 遗留的受检提交。只有下文规定的完整证明才允许补做来源同步，其他情况阻断。
 
 因此`governance → main`合并成功后，空闲`work`会自动跟随最新已验证main；`work → main`对空闲`governance`同理。
 
@@ -126,8 +126,17 @@ Integration Branch Synchronization负责Ref同步；Branch Inventory/Hygiene负�
 
 ## PR Policy 触发迁移
 
-Quality 的 PR 运行进入 `in_progress` 时，主线上的 PR Policy 通过 `workflow_run` 独立启动。仅接受本仓库的 `work` 和 `governance`，校验 Quality 路径、事件、唯一开放 PR、主线与候选提交。运行过程中任一提交变化均需重新验证。
+Quality 的 PR 运行收到 `requested` 事件 时，主线上的 PR Policy 通过 `workflow_run` 独立启动。仅接受本仓库的 `work` 和 `governance`，校验 Quality 路径、事件、唯一开放 PR、主线与候选提交。运行过程中任一提交变化均需重新验证。
 
 校验作业使用只读权限，从触发时的主线提交加载脚本和锁定依赖。发布作业在独立运行器中仅检出可信主线，重新查询 PR 并核对编号和提交，再向确切的候选提交发布 `pr-policy`。发布作业不接收候选代码或构建产物。四项门禁和受控合并流程保持不变。
 
 PR Policy 只接受 Quality 关联的唯一 PR。重新打开 PR 由 Quality 触发验证。若主线或候选提交发生变化，须在新基线上重新运行检查。
+
+## 门禁与恢复
+
+- PR Policy 只监听 Quality 的首次请求。重新运行同一轮 Quality 不重复发布策略状态。需要重新校验策略时，重新打开 PR 或推送新提交。
+- 纯治理维护继续检查变更证据，历史全量扫描由 Evidence Audit 独立执行。涉及任务标记、任务目录、历史证据或产品路径时保留原检查。
+- 合并与主线验证共用校验逻辑，核对最终 Quality、发布审计与三个打包平台。只有明确按风险跳过的可选工作可免跑。
+- 主线验证只负责核对合并来源和发布状态。同步失败单独报告，可通过 Integration Branch Synchronization 手动重试。
+- 开放的兄弟分支保留原提交。空闲分支如因历史压缩合并分叉，必须确认同仓唯一已合并 PR、原分支头、完全相同的文件树和合并点的主线祖先关系。写入前复查开放 PR 及主线，并以原分支头作为更新条件。任何额外提交都不能被覆盖。
+- Linux 桌面检查按文件执行时间分三组，每组单进程。发布流程保留原三平台分片方式。

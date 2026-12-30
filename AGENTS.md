@@ -175,7 +175,7 @@ Main Verification成功后，永久同步流程同时检查`work`和`governance`
 - 已等于main：保持；
 - 无开放PR、没有独有提交、当前Head只是main祖先：仅允许非强制fast-forward到最新main；
 - 存在开放PR：明确skip并保留正在进行的工作；
-- 无开放PR但存在独有/分叉提交：fail-closed，禁止force覆盖。
+- 无开放PR但存在独有/分叉提交：禁止覆盖。只有精确匹配同仓唯一已合并来源 PR 的受检 Head、文件树与单父 Squash 完全相同且合并点仍在已验证主线上时，才可按来源分支补做同步。更新必须以原 Head 为租约。
 
 每次写Ref后必须重新读取最终Ref确认结果。`governance → main`合并并通过Main Verification后，空闲`work`应自动同步最新main；`work → main`对空闲`governance`同理。
 

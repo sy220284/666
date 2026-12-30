@@ -8,7 +8,7 @@ import {
   nextPagePath,
   requiredCheckState,
 } from '../../scripts/automerge.mjs';
-import { bindOpenPull, candidateFromEvent, validatePullRequestShape } from './single-work-policy.mjs';
+import { bindOpenPull, candidateFromEvent, superseded, validatePullRequestShape } from './single-work-policy.mjs';
 
 const job = (name, conclusion = 'success', steps = []) => ({
   name,
@@ -83,8 +83,13 @@ for (const ref of ['work', 'governance']) {
     pull_requests: [{ number: pull.number, head, base }],
   };
   const resolve = (changes) =>
-    candidateFromEvent({ action: 'in_progress', workflow_run: { ...run, ...changes } }, repo.full_name);
+    candidateFromEvent({ action: 'requested', workflow_run: { ...run, ...changes } }, repo.full_name);
   const bind = (pulls) => bindOpenPull(resolve({}), pulls, repo.full_name, base.sha);
+  assert.equal(superseded(resolve({}), [pull]), false);
+  assert.equal(superseded(resolve({}), []), true);
+  assert.equal(superseded(resolve({}), [pull, pull]), false);
+  assert.equal(superseded(resolve({}), [{ ...pull, number: 20 }]), true);
+  assert.throws(() => candidateFromEvent({ action: 'in_progress', workflow_run: run }, repo.full_name));
   assert.deepEqual(bind([pull]), { number: 12, sha: head.sha });
   for (const changes of [
     { event: 'push' },

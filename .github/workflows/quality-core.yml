@@ -336,7 +336,7 @@ jobs:
         run: |
           mkdir -p test-results/ci
           set -o pipefail
-          node scripts/run-electron-e2e.mjs --shard=${{ matrix.shard }}/3 2>&1 | tee test-results/ci/desktop-e2e.log
+          WORLDFORGE_QUALITY_SHARD=${{ matrix.shard }} node scripts/run-electron-e2e.mjs 2>&1 | tee test-results/ci/desktop-e2e.log
       - name: Assert clean working tree after desktop validation
         if: always()
         run: node .github/governance/assert-clean-tree.mjs

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertSynchronizedIntegrationRef,
   synchronizationDecision,
+  priorSquashProof,
   synchronizationRequest,
 } from '../../.github/governance/work-synchronization.mjs';
 
@@ -87,7 +88,7 @@ describe('集成分支安全同步决策', () => {
     ).toEqual({ action: 'fast-forward', reason: 'idle-branch-behind-verified-main' });
   });
 
-  it('另一条lane存在开放PR且尚未包含main时禁止静默跳过', () => {
+  it('另一条分支有开放PR时保留工作并指出需要同步', () => {
     expect(
       synchronizationDecision({
         mainSha: sha('a'),
@@ -98,7 +99,7 @@ describe('集成分支安全同步决策', () => {
         isSourceBranch: false,
         comparison: { ahead_by: 1, behind_by: 0 },
       }),
-    ).toEqual({ action: 'blocked', reason: 'active-work-requires-main-sync' });
+    ).toEqual({ action: 'skip', reason: 'active-work-requires-main-sync' });
   });
 
   it('另一条lane存在开放PR但已经包含已验证main时允许继续', () => {
@@ -203,5 +204,54 @@ describe('集成分支同步请求来源', () => {
         },
       }),
     ).toThrow('source_head_sha');
+  });
+});
+
+describe('已合并但尚未同步的治理提交', () => {
+  const repo = { full_name: 'owner/book' };
+  const pull = {
+    merged_at: '2026-12-30T00:00:00Z',
+    base: { ref: 'main', repo },
+    head: { ref: 'governance', sha: sha('b'), repo },
+    merge_commit_sha: sha('c'),
+  };
+  async function prove(pulls = [pull], tree = sha('d'), ancestor = sha('c')) {
+    return priorSquashProof(
+      repo.full_name,
+      'governance',
+      sha('b'),
+      sha('a'),
+      async (url: string) => {
+        if (url.includes('/pulls?')) return pulls;
+        if (url.includes('/compare/')) return { merge_base_commit: { sha: ancestor } };
+        return { parents: [{}], tree: { sha: url.endsWith(sha('b')) ? sha('d') : tree } };
+      },
+    );
+  }
+  it('只恢复唯一同仓合并、树完全相同且合并点仍在主线的原提交', async () => {
+    expect(await prove()).toBe(true);
+    expect(await prove([])).toBe(false);
+    expect(await prove([pull, pull])).toBe(false);
+    expect(await prove([pull], sha('e'))).toBe(false);
+    expect(await prove([pull], sha('d'), sha('e'))).toBe(false);
+    expect(await prove([{ ...pull, head: { ...pull.head, sha: sha('e') } }])).toBe(false);
+    expect(
+      await prove([{ ...pull, head: { ...pull.head, repo: { full_name: 'other/book' } } }]),
+    ).toBe(false);
+  });
+  it('即使有合并证明也保留开放 PR，缺少证明的分叉必须阻断', () => {
+    const input = {
+      mainSha: sha('a'),
+      branchSha: sha('b'),
+      sourceHeadSha: sha('c'),
+      branchName: 'governance',
+      isSourceBranch: false,
+      openPulls: 0,
+      comparison: { ahead_by: 2, behind_by: 3 },
+      provenSquash: true,
+    };
+    expect(synchronizationDecision(input).action).toBe('reset');
+    expect(synchronizationDecision({ ...input, openPulls: 1 }).action).toBe('skip');
+    expect(synchronizationDecision({ ...input, provenSquash: false }).action).toBe('blocked');
   });
 });

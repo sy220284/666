@@ -70,9 +70,9 @@ pr-policy=success
 + performance=success
 ```
 
-`quality / quality`必须是Quality Workflow的服务器可见最终聚合门，依赖Core Quality、`quality / release-audit`与`quality / package-smoke`。Ready状态下任一内部权威失败，最终`quality / quality`必须失败；禁止让服务器Ruleset看到的Quality与Controlled Merge额外读取的Release Audit形成两套互不一致的合并判断。
+`quality / quality`必须是Quality Workflow的服务器可见最终聚合门，依赖Core Quality、`quality / release-audit`与 Core 内的三平台打包检查。Ready状态下任一内部权威失败，最终`quality / quality`必须失败；禁止让服务器Ruleset看到的Quality与Controlled Merge额外读取的Release Audit形成两套互不一致的合并判断。
 
-Controlled Merge在四个永久Context成功后仍必须读取当前Head最新的Quality、Security、Performance Workflow Run，并交叉核验最新Quality中的最终`quality / quality`、`quality / release-audit`和`quality / package-smoke`。这层复核负责验证轮次新鲜度，防止旧Draft成功结果被Ready同SHA复用；它不再补偿服务器Context缺失的业务门禁。
+Controlled Merge在四个永久Context成功后仍必须读取当前Head最新的Quality、Security、Performance Workflow Run，并交叉核验最新Quality中的最终`quality / quality`、`quality / release-audit`和三个平台的 `quality-core / package-smoke-*`。这层复核负责验证轮次新鲜度，防止旧Draft成功结果被Ready同SHA复用；它不再补偿服务器Context缺失的业务门禁。
 
 Ready Evidence全量扫描必须把当前PR的`base.sha`传给Effective Status。当前Schema 2 Runtime即使已静态收口到`IMPLEMENTED`，合并前也必须识别为本PR Runtime并排除历史`task-verification`解析；历史Implemented Runtime继续按各自来源Squash提交和任务Context严格核验。
 
@@ -124,12 +124,12 @@ Main Verification属于合并后的事实验证，不属于PR预授权。
 
 成功后发布`main-verification`与任务Context。非任务维护PR以及`governance → main`治理PR可不带marker，此时只发布`main-verification`。Main Verification还必须重新读取来源Head最新Quality/Security/Performance运行；来源Ready Quality失败时，主线状态必须保持failure。
 
-Main Verification成功后进入Integration Branch Synchronization：
+Main Verification 成功后触发独立的 Integration Branch Synchronization。同步失败可单独重试，不改写主线验证结果。
 
 1. 本次来源lane仍必须与来源PR受检Head一致，随后按Squash事实受控重置到已验证main；
 2. 另一条lane若无开放PR且当前Head只是main的祖先，则仅执行非强制快进到已验证main；
 3. 另一条lane若存在开放PR，则跳过同步并保留其工作；
-4. 另一条lane若没有开放PR但含独有/分叉提交，则fail-closed，禁止强制覆盖。
+4. 只有已合并来源 PR 的精确受检提交可补做来源同步。必须同时证明同仓唯一合并、原始文件树与压缩合并完全相同、合并点在当前已验证主线上且无开放 PR。更新必须使用原提交作为租约。任何未经证明的分叉和新增工作均禁止覆盖。
 
 因此`governance → main`治理合并完成并通过Main Verification后，只要`work`处于空闲且没有独有提交，`work`会自动同步到最新main；反向的`work → main`合并对空闲governance同理。
 

@@ -10,6 +10,7 @@ const styleFiles = [
   'components/02-workspace.css',
   'components/03-dialogs.css',
   'components/04-features.css',
+  'components/04-planning.css',
   'components/04-story-knowledge.css',
   'components/05-writing.css',
   'components/05-writing-refinement.css',
@@ -18,7 +19,12 @@ const styleFiles = [
 ];
 
 await mkdir(new URL('./dist/styles/components/', import.meta.url), { recursive: true });
+await mkdir(new URL('./dist/assets/', import.meta.url), { recursive: true });
 await Promise.all([
+  copyFile(
+    new URL('./src/assets/worldforge-autumn-study.webp', import.meta.url),
+    new URL('./dist/assets/worldforge-autumn-study.webp', import.meta.url),
+  ),
   copyFile(
     new URL('./src/index.html', import.meta.url),
     new URL('./dist/index.html', import.meta.url),

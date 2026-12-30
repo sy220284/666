@@ -9,6 +9,7 @@ import type {
 } from '@worldforge/contracts';
 
 import { ContextHelp } from '../components/context-help.js';
+import { WorkbenchIcon, type WorkbenchIconName } from '../components/workbench-icon.js';
 import { SafetyBanner } from '../components/safety-banner.js';
 import { TaskBar } from '../components/task-bar.js';
 import { commandPaletteShortcutLabel } from '../features/command-palette/command-catalog.js';
@@ -60,6 +61,23 @@ interface AppShellLayoutProps {
   readonly onCancelTask: (taskId: string, projectId: string | null) => Promise<void>;
 }
 
+const navigationIcons: Readonly<Record<PrimaryNavigationId, WorkbenchIconName>> = {
+  home: 'home',
+  planning: 'plan',
+  writing: 'write',
+  canon: 'canon',
+  checks: 'check',
+  settings: 'settings',
+};
+const coreStatusLabels: Readonly<Record<CoreStatus['status'], string>> = {
+  stopped: '已停止',
+  starting: '正在启动',
+  healthy: '已就绪',
+  draining: '正在收尾',
+  degraded: '受限运行',
+  crashed: '连接异常',
+};
+
 export function AppShellLayout(props: AppShellLayoutProps) {
   return (
     <div className="react-app-shell" data-react-runtime="running" data-react-shell>
@@ -72,15 +90,20 @@ export function AppShellLayout(props: AppShellLayoutProps) {
           type="button"
           onClick={() => props.onNavOpenChange(!props.navOpen)}
         >
-          ☰
+          <WorkbenchIcon name="menu" />
         </button>
         <button className="react-brand" type="button" onClick={() => props.onNavigate('home')}>
-          <strong>WorldForge</strong>
-          <span>{props.activeProject?.name ?? '本地写作工作台'}</span>
+          <span className="react-brand__mark">
+            <WorkbenchIcon name="flame" />
+          </span>
+          <span className="react-brand__wordmark">
+            <strong>创世工坊</strong>
+            <small>WorldForge</small>
+          </span>
         </button>
         <div className="react-top-bar__status" aria-live="polite">
           <span data-status={props.coreStatus?.status ?? 'starting'}>
-            本地服务 · {props.coreStatus?.status ?? '正在连接'}
+            本地服务 · {props.coreStatus ? coreStatusLabels[props.coreStatus.status] : '正在连接'}
           </span>
           <span>{props.activeProject?.databaseMode === 'read-only' ? '只读' : '本地'}</span>
           <span>任务 {props.tasks.length}</span>
@@ -94,6 +117,7 @@ export function AppShellLayout(props: AppShellLayoutProps) {
           type="button"
           onClick={() => props.onCommandPaletteOpenChange(true)}
         >
+          <WorkbenchIcon name="search" />
           搜索与命令{' '}
           <kbd>
             {commandPaletteShortcutLabel(
@@ -110,7 +134,8 @@ export function AppShellLayout(props: AppShellLayoutProps) {
           type="button"
           onClick={() => props.onHelpOpenChange(!props.helpOpen)}
         >
-          帮助
+          <WorkbenchIcon name="help" />
+          <span>帮助</span>
         </button>
         <button
           className="quiet-button"
@@ -120,7 +145,8 @@ export function AppShellLayout(props: AppShellLayoutProps) {
           type="button"
           onClick={() => props.onNavigate('settings')}
         >
-          设置
+          <WorkbenchIcon name="settings" />
+          <span>设置</span>
         </button>
       </header>
 
@@ -128,6 +154,10 @@ export function AppShellLayout(props: AppShellLayoutProps) {
 
       <div className="react-shell-grid" data-nav-open={props.navOpen}>
         <nav className="react-primary-nav" aria-label="一级导航">
+          <div className="react-nav-heading">
+            <span>创作空间</span>
+            <span>WORKSPACE</span>
+          </div>
           {props.navigation.map((item) => (
             <button
               aria-current={item.current ? 'page' : undefined}
@@ -143,10 +173,68 @@ export function AppShellLayout(props: AppShellLayoutProps) {
               type="button"
               onClick={() => props.onNavigate(item.id)}
             >
-              <strong>{item.label}</strong>
-              <span>{item.description}</span>
+              <WorkbenchIcon name={navigationIcons[item.id]} />
+              <span className="react-primary-nav__copy">
+                <strong>{item.label}</strong>
+                <span>{item.description}</span>
+              </span>
             </button>
           ))}
+          <div className="react-nav-heading react-nav-heading--secondary">
+            <span>资料与管理</span>
+          </div>
+          {(
+            [
+              { route: 'research', label: '灵感与素材', icon: 'research' },
+              { route: 'journal', label: '创作日志', icon: 'book' },
+            ] as const
+          ).map((item) => (
+            <button
+              className="react-nav-resource"
+              data-secondary-navigation={item.route}
+              data-current={props.route === item.route}
+              disabled={!props.capabilities.project.projectReadable || Boolean(props.pendingKey)}
+              key={item.route}
+              title={
+                props.capabilities.project.projectReadable
+                  ? undefined
+                  : props.activeProject
+                    ? '当前作品处于保护状态'
+                    : '请先打开作品'
+              }
+              type="button"
+              onClick={() => {
+                props.onNavOpenChange(false);
+                void props.onTransitionToRoute(item.route);
+              }}
+            >
+              <WorkbenchIcon name={item.icon} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+          <button
+            className="react-nav-resource"
+            data-secondary-navigation="recovery"
+            data-current={props.route === 'recovery'}
+            disabled={
+              (!props.capabilities.project.restoreAvailable &&
+                !props.capabilities.project.exportAvailable) ||
+              Boolean(props.pendingKey)
+            }
+            title={props.activeProject ? undefined : '请先打开作品'}
+            type="button"
+            onClick={() => {
+              props.onNavOpenChange(false);
+              props.onOpenDataToolsSection('recovery');
+            }}
+          >
+            <WorkbenchIcon name="history" />
+            <span>恢复与导出</span>
+          </button>
+          <div className="react-nav-footer">
+            <WorkbenchIcon name="shield" />
+            <span>本地保存 · 自主创作</span>
+          </div>
         </nav>
         {props.navOpen ? (
           <button

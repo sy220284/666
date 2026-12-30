@@ -43,6 +43,7 @@ export function ProviderSettings({
   onProviderInvalidated,
 }: ProviderSettingsProps) {
   const [providers, setProviders] = useState<readonly ProviderSummary[]>([]);
+  const [providersLoaded, setProvidersLoaded] = useState(false);
   const [draft, setDraft] = useState<ProviderEditableConfig>(EMPTY_CONFIG);
   const [activePreset, setActivePreset] = useState<ProviderPresetId | null>('ollama');
   const [credential, setCredential] = useState('');
@@ -54,7 +55,15 @@ export function ProviderSettings({
   const { dirty, markDirty, clearDirty, confirmDiscard } = useUnsavedChangesGuard('智能连接设置');
   const commandCoordinator = useRef(new RendererCommandCoordinator()).current;
   const refreshInput = useMemo(
-    () => ({ bridge, setProviders, onProvidersChanged, setMessage }),
+    () => ({
+      bridge,
+      setProviders: (next: readonly ProviderSummary[]) => {
+        setProviders(next);
+        setProvidersLoaded(true);
+      },
+      onProvidersChanged,
+      setMessage,
+    }),
     [bridge, onProvidersChanged],
   );
 
@@ -208,7 +217,7 @@ export function ProviderSettings({
 
   return (
     <section
-      className="react-settings-form"
+      className="react-settings-form provider-settings"
       data-provider-settings
       data-settings-section="providers"
       data-unsaved={dirty ? 'true' : 'false'}
@@ -217,7 +226,7 @@ export function ProviderSettings({
         <h2>智能服务与连接</h2>
         <p>选择常用服务后只需确认模型和密钥。连接不可用不会影响写作、搜索、版本、恢复或导出。</p>
       </header>
-      <p aria-live="polite" data-provider-status role="status">
+      <p className="feature-status" aria-live="polite" data-provider-status role="status">
         {message}
       </p>
       <div className="provider-preset-grid" data-provider-presets>
@@ -238,6 +247,15 @@ export function ProviderSettings({
       </div>
       <div className="provider-settings-grid">
         <form data-provider-form onSubmit={(event) => void save(event)}>
+          <div className="provider-section-heading">
+            <p className="eyebrow">连接配置</p>
+            <h3>
+              {providers.some((provider) => provider.id === draft.id)
+                ? '编辑现有连接'
+                : '新建智能连接'}
+            </h3>
+            <p>先保存，再测试连接。选择远程服务时，生成所需内容会发送到该服务地址。</p>
+          </div>
           <label>
             <span>连接名称</span>
             <input
@@ -260,6 +278,19 @@ export function ProviderSettings({
               onChange={(event) => {
                 markDirty();
                 setDraft({ ...draft, model: event.target.value });
+              }}
+            />
+          </label>
+          <label>
+            <span>服务地址</span>
+            <input
+              required
+              data-provider-base-url
+              type="url"
+              value={draft.baseUrl}
+              onChange={(event) => {
+                markDirty();
+                setDraft({ ...draft, baseUrl: event.target.value });
               }}
             />
           </label>
@@ -316,19 +347,6 @@ export function ProviderSettings({
                 <option value="openai_compatible">OpenAI兼容接口</option>
                 <option value="anthropic">Anthropic原生接口</option>
               </select>
-            </label>
-            <label>
-              <span>服务地址</span>
-              <input
-                required
-                data-provider-base-url
-                type="url"
-                value={draft.baseUrl}
-                onChange={(event) => {
-                  markDirty();
-                  setDraft({ ...draft, baseUrl: event.target.value });
-                }}
-              />
             </label>
             <label>
               <span>单次请求等待时间（毫秒）</span>
@@ -406,7 +424,16 @@ export function ProviderSettings({
           </footer>
         </form>
         <div data-provider-list>
-          {providers.length === 0 ? <p>暂无智能连接。</p> : null}
+          <div className="feature-card__heading">
+            <h3>已保存连接</h3>
+            {providersLoaded ? <span className="feature-count">{providers.length} 个</span> : null}
+          </div>
+          {providersLoaded && providers.length === 0 ? (
+            <div className="workbench-empty workbench-empty--compact">
+              <h4>暂无智能连接。</h4>
+              <p>选择一种服务并填写实际模型名称，保存后测试。手动写作和本地资料始终可用。</p>
+            </div>
+          ) : null}
           {providers.map((provider) => (
             <article className="feature-card" data-provider-card={provider.id} key={provider.id}>
               <h3>{provider.name}</h3>
@@ -417,7 +444,9 @@ export function ProviderSettings({
                 {providerScopeLabel(provider.endpoint.scope)} ·{' '}
                 {provider.endpoint.secureTransport ? '加密连接' : '未加密连接'}
               </p>
-              <p>{provider.credentialConfigured ? '已配置密钥' : '未配置密钥'}</p>
+              <p className="provider-credential-state">
+                {provider.credentialConfigured ? '已配置密钥' : '未配置密钥'}
+              </p>
               {provider.endpoint.warnings.map((warning) => (
                 <p key={warning}>{warning}</p>
               ))}
@@ -458,7 +487,7 @@ export function ProviderSettings({
         </div>
       </div>
       {testResult ? (
-        <dl className="react-diagnostic-list" data-provider-test-result>
+        <dl className="react-diagnostic-list provider-test-result" data-provider-test-result>
           <div>
             <dt>连接范围</dt>
             <dd>{providerScopeLabel(testResult.endpoint.scope)}</dd>

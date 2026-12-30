@@ -13,6 +13,7 @@ import {
   resolveAuthorNavigationTarget,
   type AuthorNavigationTarget,
 } from '../shell/navigation-target.js';
+import type { SettingsBasicSectionId } from '../shell/settings-navigation-model.js';
 import type { RendererReturnLocation, RendererRouteId } from '../state/ui-state-boundary.js';
 import { useRendererUiStore } from '../state/ui-store.js';
 import {
@@ -54,6 +55,8 @@ export function useAppShellNavigation({
   const foregroundTaskId = useRendererUiStore((state) => state.foregroundRequestKey);
   const dispatch = useRendererUiStore((state) => state.dispatch);
   const [navOpen, setNavOpen] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] =
+    useState<SettingsBasicSectionId>('general');
   const [pendingReturnRestore, setPendingReturnRestore] = useState<RendererReturnLocation | null>(
     null,
   );
@@ -64,13 +67,25 @@ export function useAppShellNavigation({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && navOpen) {
+      if (event.key === 'Escape' && navOpen && !event.isComposing) {
         setNavOpen(false);
         navToggle.current?.focus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navOpen]);
+
+  // A drawer belongs only to compact layout. Restore the normal rail on resize.
+  useEffect(() => {
+    if (!navOpen) return;
+    const closeOutsideCompact = (): void => {
+      if (document.body.dataset.layoutMode !== 'compact') setNavOpen(false);
+    };
+    const observer = new MutationObserver(closeOutsideCompact);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-layout-mode'] });
+    closeOutsideCompact();
+    return () => observer.disconnect();
   }, [navOpen]);
 
   useEffect(() => {
@@ -143,7 +158,7 @@ export function useAppShellNavigation({
   );
 
   const navigate = useCallback(
-    (navigationId: PrimaryNavigationId): void => {
+    (navigationId: PrimaryNavigationId, section: SettingsBasicSectionId = 'general'): void => {
       const resolution = resolvePrimaryNavigationIntent(navigationId, {
         activeProjectId,
         currentRoute: route,
@@ -157,6 +172,7 @@ export function useAppShellNavigation({
       setNavOpen(false);
       if (resolution.route === 'settings' && route !== 'settings') {
         settingsReturnRoute.current = route;
+        setSettingsInitialSection(section);
       }
       void transitionToRoute(resolution.route).then((changed) => {
         if (changed && navigationId === 'home') void refreshWorkspace();
@@ -251,6 +267,7 @@ export function useAppShellNavigation({
     navToggle,
     settingsTrigger,
     settingsReturnRoute,
+    settingsInitialSection,
     mainContent,
     transitionToRoute,
     navigate,

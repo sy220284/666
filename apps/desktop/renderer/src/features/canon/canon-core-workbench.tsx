@@ -10,6 +10,14 @@ import { StoryKnowledgePanel } from './story-knowledge-panel.js';
 
 export type CanonSection = 'entities' | 'continuity' | 'narrative' | 'proposals' | 'knowledge';
 
+const SECTION_DESCRIPTIONS: Readonly<Record<CanonSection, string>> = {
+  entities: '建立人物、地点与世界规则，把长期有效的设定保存为已确认事实。',
+  continuity: '按章节整理动态状态、时间线与人物知情范围，保持前后连贯。',
+  narrative: '安排伏笔的铺设与回收，并记录人物成长中的关键变化。',
+  knowledge: '从人物卡、关系图和时间线查看已有故事知识，定位对应内容。',
+  proposals: '先审阅智能分析的来源与建议，再决定接受、修改或忽略。',
+};
+
 interface CanonWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
@@ -48,10 +56,19 @@ export function CanonWorkbench({
         <div>
           <p className="eyebrow">人物与世界</p>
           <h1>设定与连续性工作台</h1>
-          <p>人物与世界、动态历史、叙事规划、故事知识和待处理智能审阅分区保存。</p>
+          <p>{projectName} · 让人物有来处，让每一次变化有依据。</p>
         </div>
+        {readOnly ? (
+          <span className="canon-readonly-badge" role="status">
+            只读保护
+          </span>
+        ) : null}
       </header>
-      <nav className="feature-tabs" aria-label="设定工作台分区">
+      <nav
+        className="feature-tabs canon-section-navigation"
+        aria-label="设定工作台分区"
+        aria-describedby="canon-section-description"
+      >
         <Tab
           current={section === 'entities'}
           label="人物与世界设定"
@@ -82,6 +99,9 @@ export function CanonWorkbench({
           onClick={() => changeSection('proposals')}
         />
       </nav>
+      <p className="canon-section-description" id="canon-section-description">
+        {SECTION_DESCRIPTIONS[section]}
+      </p>
       {section === 'entities' ? (
         <EntityCanonPanel
           bridge={bridge}

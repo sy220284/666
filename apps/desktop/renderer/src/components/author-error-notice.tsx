@@ -11,7 +11,7 @@ interface AuthorErrorNoticeProps {
 export function AuthorErrorNotice({ error, className = 'form-error' }: AuthorErrorNoticeProps) {
   const content = authorErrorMessage(error.code, error.message);
   return (
-    <div className={className} role="alert">
+    <div className={className} data-author-error-notice role="alert">
       <strong>{content.title}</strong>
       <p>{content.message}</p>
       {content.suggestedAction ? <p>{content.suggestedAction}</p> : null}

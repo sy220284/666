@@ -295,7 +295,7 @@ export function SearchPanel({
           <h2>全文搜索与安全替换</h2>
           <p>历史版本与设定只读；替换范围只能包含正在使用的当前稿正文段落。</p>
         </div>
-        <div>
+        <div className="inline-actions">
           <button
             disabled={searchToolsPending}
             type="button"
@@ -313,7 +313,10 @@ export function SearchPanel({
         </div>
       </div>
       <p className="feature-status" role="status">
-        {notice} · 等待更新 {indexState?.pendingCount ?? 0} · 失败 {indexState?.failedCount ?? 0}
+        {notice}
+        {indexState
+          ? ` · 等待更新 ${indexState.pendingCount} · 失败 ${indexState.failedCount}`
+          : ''}
       </p>
       <form
         className="filter-bar"
@@ -356,6 +359,12 @@ export function SearchPanel({
           {searchPending ? '正在搜索…' : '搜索'}
         </button>
       </form>
+      {result?.items.length === 0 ? (
+        <div className="workbench-empty workbench-empty--compact">
+          <h3>没有找到相关内容</h3>
+          <p>换一个关键词，或勾选更多搜索范围。历史版本和研究资料也可以一起检索。</p>
+        </div>
+      ) : null}
       <div className="ledger-list">
         {result?.items.map((item) => (
           <article
@@ -454,15 +463,15 @@ export function SearchPanel({
       <details>
         <summary>作品词典</summary>
         <form className="form-grid" onSubmit={(event) => void saveDictionary(event)}>
-          <input name="term" placeholder="专名或别名" required />
-          <select name="action" defaultValue="canonical">
+          <input name="term" aria-label="专名或别名" placeholder="专名或别名" required />
+          <select name="action" aria-label="词条类型" defaultValue="canonical">
             <option value="canonical">规范词</option>
             <option value="alias">别名</option>
             <option value="ignore">忽略</option>
             <option value="replace">替换建议</option>
           </select>
-          <input name="replacementTerm" placeholder="别名或替换目标" />
-          <input name="notes" placeholder="备注" />
+          <input name="replacementTerm" aria-label="别名或替换目标" placeholder="别名或替换目标" />
+          <input name="notes" aria-label="词条备注" placeholder="备注" />
           <button disabled={dictionaryPending || readOnly} type="submit">
             {dictionaryMutationPending ? '正在保存…' : '保存词条'}
           </button>

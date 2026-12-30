@@ -562,7 +562,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
         <div>
           <p className="eyebrow">内容检查</p>
           <h1>规则与智能语义检查</h1>
-          <p>检查结果保留内容依据；只有作者可以处理、忽略或转为修改任务。</p>
+          <p>从问题回到原文，逐条核对依据。采纳、忽略，或留作下一次修改，由你决定。</p>
         </div>
       </header>
       <nav className="feature-tabs" aria-label="内容检查工作台分区">
@@ -597,7 +597,13 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
         <RhythmPanel bridge={bridge} projectId={projectId} readOnly={readOnly} />
       </section>
       <div data-checks-section-panel="checks" hidden={activeSection !== 'checks'}>
-        <section className="feature-card">
+        <section className="feature-card checks-run-card">
+          <div className="feature-card__heading">
+            <div>
+              <h2>检查一章</h2>
+              <p>选择已定稿章节。规则检查无需模型，语义检查使用指定的智能连接。</p>
+            </div>
+          </div>
           <div className="filter-bar">
             <label>
               定稿章节
@@ -630,7 +636,11 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
               />
               包含已处理问题
             </label>
-            <button disabled={pending || readOnly || !chapter?.finalVersionId} onClick={runRules}>
+            <button
+              className="primary-button"
+              disabled={pending || readOnly || !chapter?.finalVersionId}
+              onClick={runRules}
+            >
               运行规则检查
             </button>
             <button
@@ -640,21 +650,37 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
               运行智能语义检查
             </button>
           </div>
+          {!chapter?.finalVersionId ? (
+            <p className="workbench-hint">
+              请先选择已定稿章节；未定稿内容可回到写作页保存为定稿后再检查。
+            </p>
+          ) : !providerId ? (
+            <p className="workbench-hint">
+              可以直接运行规则检查。要核对剧情语义，请先选择智能连接。
+            </p>
+          ) : null}
           <p className="feature-status" role="status">
             {notice}
           </p>
         </section>
 
         <section className="feature-card">
-          <h2>问题清单</h2>
-          {visibleIssues.length === 0 ? (
-            <p>当前筛选范围没有检查问题。</p>
+          <div className="feature-card__heading">
+            <h2>问题清单</h2>
+            {catalog ? <span className="feature-count">{visibleIssues.length} 项</span> : null}
+          </div>
+          {catalog && visibleIssues.length === 0 ? (
+            <div className="workbench-empty workbench-empty--compact">
+              <h3>当前筛选范围没有检查问题。</h3>
+              <p>运行一次检查，或勾选“包含已处理问题”查看之前的处理记录。</p>
+            </div>
           ) : (
             <div className="ledger-list">
               {visibleIssues.map((issue) => (
                 <article
                   className="ledger-record"
                   data-validation-issue={issue.issueId}
+                  data-issue-severity={issue.severity}
                   key={issue.issueId}
                 >
                   <h3>
@@ -678,7 +704,9 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
                   {issue.anchor.textQuote ? (
                     <blockquote>{issue.anchor.textQuote}</blockquote>
                   ) : null}
-                  {issue.suggestion ? <p>修改建议：{issue.suggestion}</p> : null}
+                  {issue.suggestion ? (
+                    <p className="validation-suggestion">修改建议：{issue.suggestion}</p>
+                  ) : null}
                   <details>
                     <summary>技术详情</summary>
                     <p>定稿标识：{issue.anchor.versionId ?? '作品级问题'}</p>

@@ -23,7 +23,6 @@ const root = process.cwd();
 const visualWorkspaceRoot = path.join(root, 'test-results', 'visual-regression-fixture');
 const temporaryDirectories: string[] = [];
 
-type ThemeId = 'theme-a' | 'theme-b';
 type ThemeVariant = 'light' | 'dark' | 'eye-care' | 'high-contrast';
 
 interface VisualMismatch {
@@ -117,21 +116,19 @@ async function captureStableScreenshot(page: Page): Promise<Buffer> {
 
 async function applyTheme(
   page: Page,
-  themeId: ThemeId,
   variant: ThemeVariant,
   sealText: string | null = null,
 ): Promise<void> {
   await page.locator('[data-open-settings]').click();
   await expect(page.locator('[data-settings-dialog]')).toBeVisible();
   await page.locator('[data-settings-navigation="appearance"]').click();
-  await page.locator('[data-theme-id]').selectOption(themeId);
+  await expect(page.locator('[data-theme-id]')).toHaveCount(0);
   await page.locator('[data-theme-variant]').selectOption(variant);
   if (sealText !== null) {
     await page.locator('input[data-theme-seal-text="true"]').fill(sealText);
   }
   await page.locator('[data-save-settings]').click();
   await expect(page.locator('[data-settings-status]')).toHaveText('显示设置已保存到应用数据库。');
-  await expect(page.locator('body')).toHaveAttribute('data-theme', themeId);
   await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', variant);
   await page.locator('[data-close-settings]').click();
   await expect(page.locator('[data-settings-dialog]')).toBeHidden();
@@ -190,10 +187,9 @@ test.afterEach(async () => {
 });
 
 if (process.platform === 'linux') {
-  test('Phase 3 Linux 2560×1440主题视觉基线', async () => {
+  test('统一工作台 Linux 2560×1440四种显示模式精确视觉基线', async () => {
     test.setTimeout(180_000);
     const manifest = await loadVisualBaselineManifest(root);
-    expect(manifest.baselines).toHaveLength(6);
 
     const userDataPath = await mkdtemp(path.join(tmpdir(), 'worldforge-visual-regression-'));
     temporaryDirectories.push(userDataPath);
@@ -231,18 +227,17 @@ if (process.platform === 'linux') {
         if (mismatch) mismatches.push(mismatch);
       };
 
-      await collect('theme-a-light-2560x1440.png');
-      await applyTheme(page, 'theme-a', 'dark');
-      await collect('theme-a-dark-2560x1440.png');
-      await applyTheme(page, 'theme-b', 'light');
-      await collect('theme-b-light-2560x1440.png');
-      await applyTheme(page, 'theme-b', 'dark');
-      await collect('theme-b-dark-2560x1440.png');
-      await applyTheme(page, 'theme-b', 'eye-care', '落笔生花');
-      await collect('theme-b-eye-care-2560x1440.png');
-      await applyTheme(page, 'theme-b', 'high-contrast', '落笔生花');
-      await collect('theme-b-high-contrast-2560x1440.png');
+      const expectedSnapshots: string[] = [];
+      for (const variant of ['light', 'dark', 'eye-care', 'high-contrast'] as const) {
+        await applyTheme(page, variant, '落笔生花');
+        const snapshotName = `workbench-${variant}-2560x1440.png`;
+        expectedSnapshots.push(snapshotName);
+        await collect(snapshotName);
+      }
       await assertNoVisualMismatches(mismatches);
+      expect(manifest.baselines.map((entry) => entry.snapshotName).sort()).toEqual(
+        expectedSnapshots.sort(),
+      );
     } finally {
       await closeGracefully(application);
     }

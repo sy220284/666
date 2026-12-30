@@ -31,15 +31,16 @@ export function PlanningContextPanel({
         )}
       </section>
       <section className="feature-card">
-        <h2>权威边界</h2>
+        <h2>规划与正文</h2>
         <p>作品核心、大纲节点与场景均属于规划；正文段落移动需要单独预览与确认。</p>
         <p>动态状态和智能审阅建议不会在此自动确认为已确认设定。</p>
       </section>
       <section className="feature-card">
         <h2>伏笔与弧光摘要</h2>
         <p>
-          伏笔 {narrative?.foreshadowings.length ?? 0} · 人物弧光{' '}
-          {narrative?.characterArcs.length ?? 0}
+          {narrative
+            ? `伏笔 ${narrative.foreshadowings.length} · 人物弧光 ${narrative.characterArcs.length}`
+            : '伏笔与成长线摘要暂不可用。'}
         </p>
         <ul className="compact-list">
           {narrative?.foreshadowings.slice(0, 6).map((item) => (

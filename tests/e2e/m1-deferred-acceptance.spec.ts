@@ -110,7 +110,7 @@ test('completes the M1-01 through M1-08 evidence-backed UI acceptance chain', as
     await page.locator('[data-default-mode]').selectOption('professional');
     await page.locator('[data-save-settings]').click();
     await page.locator('[data-settings-navigation="appearance"]').click();
-    await page.locator('[data-theme-id]').selectOption('theme-b');
+    await expect(page.locator('[data-theme-id]')).toHaveCount(0);
     await page.locator('[data-theme-variant]').selectOption('dark');
     await page.locator('[data-save-settings]').click();
     await expect(page.locator('[data-settings-status]')).toHaveText('显示设置已保存到应用数据库。');
@@ -207,7 +207,6 @@ test('completes the M1-01 through M1-08 evidence-backed UI acceptance chain', as
     await expect(page.locator('[data-draft-text-count]')).not.toHaveText('0');
     await capture(page, 'm1-06-autosave-stats-find.png');
 
-    await page.locator('details.writing-more-menu > summary').click();
     await page.locator('[data-create-version]').click();
     await page.locator('[data-version-title]').fill('M1验收版本');
     await page.locator('[data-version-label]').fill('阶段定稿');

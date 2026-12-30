@@ -555,16 +555,16 @@ export function ResearchWorkbench({
           </button>
         </section>
       ) : null}
-      <header className="workspace-page__header">
+      <header className="workspace-page__header feature-heading">
         <div>
           <p className="eyebrow">本地研究资料</p>
           <h1>研究资料</h1>
-          <p>笔记与附件只作为作者资料；只有你明确勾选后，才允许进入一次智能生成请求。</p>
+          <p>收好灵感的出处，把资料连回故事。勾选的笔记与附件才会用于本次智能生成。</p>
         </div>
         <div className="button-row">
           <button
             type="button"
-            className="button secondary"
+            className="quiet-button"
             onClick={() =>
               void (async () => {
                 if (await confirmDiscardUnsaved('离开研究资料')) onClose();
@@ -575,7 +575,7 @@ export function ResearchWorkbench({
           </button>
           <button
             type="button"
-            className="button primary"
+            className="primary-button"
             disabled={readOnly || pending !== null || catalog === null}
             onClick={() => void createNote()}
           >
@@ -584,12 +584,16 @@ export function ResearchWorkbench({
         </div>
       </header>
 
-      <p className="status-line" role="status">
+      <p className="status-line feature-status" role="status" aria-live="polite">
         {readOnly ? `只读作品 · ${notice}` : dirty ? `有未保存修改 · ${notice}` : notice}
       </p>
 
       <section className="workspace-grid research-workbench__grid">
         <aside className="panel research-workbench__list" aria-label="研究笔记列表">
+          <div className="feature-card__heading">
+            <h2>资料目录</h2>
+            {catalog ? <span className="feature-count">{catalog.notes.length} 条</span> : null}
+          </div>
           <label className="field">
             <span>搜索资料</span>
             <input
@@ -601,93 +605,97 @@ export function ResearchWorkbench({
               placeholder="标题、正文、标签或来源"
             />
           </label>
-          <label className="inline-control">
-            <input
-              type="checkbox"
-              checked={showArchived}
-              onChange={(event) => {
-                markFilterChange();
-                setShowArchived(event.target.checked);
-              }}
-            />
-            显示已归档
-          </label>
-          <label className="field">
-            <span>按标签筛选</span>
-            <select
-              value={tagFilter}
-              onChange={(event) => {
-                markFilterChange();
-                setTagFilter(event.target.value);
-              }}
-            >
-              <option value="">全部标签</option>
-              {availableTags.map((tag) => (
-                <option key={tag} value={tag}>
-                  {tag}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>按来源筛选</span>
-            <select
-              value={sourceFilter}
-              onChange={(event) => {
-                markFilterChange();
-                setSourceFilter(event.target.value);
-              }}
-            >
-              <option value="">全部来源</option>
-              {availableSources.map((source) => (
-                <option key={source} value={source}>
-                  {source}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>故事对象筛选</span>
-            <select
-              value={targetFilterType}
-              onChange={(event) => {
-                markFilterChange();
-                setTargetFilterType(event.target.value as ResearchTargetType | 'all');
-                setTargetFilterId('');
-              }}
-            >
-              <option value="all">全部对象</option>
-              {TARGET_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {targetFilterType !== 'all' ? (
-            <label className="field">
-              <span>具体对象</span>
-              <select
-                value={targetFilterId}
+          <details className="research-filter">
+            <summary>筛选与归档</summary>
+            <label className="inline-control">
+              <input
+                type="checkbox"
+                checked={showArchived}
                 onChange={(event) => {
                   markFilterChange();
-                  setTargetFilterId(event.target.value);
+                  setShowArchived(event.target.checked);
+                }}
+              />
+              显示已归档
+            </label>
+            <label className="field">
+              <span>按标签筛选</span>
+              <select
+                value={tagFilter}
+                onChange={(event) => {
+                  markFilterChange();
+                  setTagFilter(event.target.value);
                 }}
               >
-                <option value="">该类型全部对象</option>
-                {filterTargetOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
+                <option value="">全部标签</option>
+                {availableTags.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {tag}
                   </option>
                 ))}
               </select>
             </label>
-          ) : null}
+            <label className="field">
+              <span>按来源筛选</span>
+              <select
+                value={sourceFilter}
+                onChange={(event) => {
+                  markFilterChange();
+                  setSourceFilter(event.target.value);
+                }}
+              >
+                <option value="">全部来源</option>
+                {availableSources.map((source) => (
+                  <option key={source} value={source}>
+                    {source}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>故事对象筛选</span>
+              <select
+                value={targetFilterType}
+                onChange={(event) => {
+                  markFilterChange();
+                  setTargetFilterType(event.target.value as ResearchTargetType | 'all');
+                  setTargetFilterId('');
+                }}
+              >
+                <option value="all">全部对象</option>
+                {TARGET_OPTIONS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {targetFilterType !== 'all' ? (
+              <label className="field">
+                <span>具体对象</span>
+                <select
+                  value={targetFilterId}
+                  onChange={(event) => {
+                    markFilterChange();
+                    setTargetFilterId(event.target.value);
+                  }}
+                >
+                  <option value="">该类型全部对象</option>
+                  {filterTargetOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </details>
           <div className="stack-list">
             {catalog?.notes.map((note) => (
               <button
                 key={note.id}
                 type="button"
+                aria-current={note.id === selectedNoteId ? 'true' : undefined}
                 className={note.id === selectedNoteId ? 'list-card is-active' : 'list-card'}
                 onClick={() =>
                   void (async () => {
@@ -704,7 +712,9 @@ export function ResearchWorkbench({
               </button>
             ))}
             {catalog && catalog.notes.length === 0 ? (
-              <p className="empty-copy">还没有符合条件的研究笔记。</p>
+              <p className="empty-copy">
+                还没有符合条件的研究笔记。可以调整筛选，或用“新建笔记”收下第一条资料。
+              </p>
             ) : null}
           </div>
         </aside>
@@ -717,31 +727,39 @@ export function ResearchWorkbench({
           ) : null}
           {selected ? (
             <>
-              <div className="button-row button-row--end">
-                <button
-                  type="button"
-                  className="text-button danger"
-                  disabled={readOnly || pending !== null}
-                  onClick={() => void deleteNote()}
-                >
-                  删除笔记
-                </button>
-                <button
-                  type="button"
-                  className="button secondary"
-                  disabled={readOnly || pending !== null}
-                  onClick={() => void toggleArchived()}
-                >
-                  {selected.status === 'active' ? '归档' : '恢复'}
-                </button>
-                <button
-                  type="button"
-                  className="button primary"
-                  disabled={readOnly || pending !== null || !title.trim()}
-                  onClick={() => void saveNote()}
-                >
-                  保存笔记
-                </button>
+              <div className="research-editor-heading">
+                <div>
+                  <p className="eyebrow">
+                    {selected.status === 'archived' ? '归档资料' : '笔记编辑'}
+                  </p>
+                  <h2>{title.trim() || '未命名笔记'}</h2>
+                </div>
+                <div className="button-row button-row--end">
+                  <button
+                    type="button"
+                    className="danger-button"
+                    disabled={readOnly || pending !== null}
+                    onClick={() => void deleteNote()}
+                  >
+                    删除笔记
+                  </button>
+                  <button
+                    type="button"
+                    className="quiet-button"
+                    disabled={readOnly || pending !== null}
+                    onClick={() => void toggleArchived()}
+                  >
+                    {selected.status === 'active' ? '归档' : '恢复'}
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={readOnly || pending !== null || !title.trim()}
+                    onClick={() => void saveNote()}
+                  >
+                    保存笔记
+                  </button>
+                </div>
               </div>
               <label className="field">
                 <span>标题</span>
@@ -754,54 +772,56 @@ export function ResearchWorkbench({
                   }}
                 />
               </label>
-              <label className="field">
-                <span>标签</span>
-                <input
-                  value={tagsText}
-                  disabled={readOnly}
-                  onChange={(event) => {
-                    setTagsText(event.target.value);
-                    markDirty();
-                  }}
-                  placeholder="历史，地理，服饰"
-                />
-              </label>
-              <label className="field">
-                <span>来源类型</span>
-                <input
-                  value={sourceType}
-                  disabled={readOnly}
-                  onChange={(event) => {
-                    setSourceType(event.target.value);
-                    markDirty();
-                  }}
-                  placeholder="档案、网页、书籍、访谈……"
-                />
-              </label>
-              <label className="field">
-                <span>来源名称</span>
-                <input
-                  value={sourceLabel}
-                  disabled={readOnly}
-                  onChange={(event) => {
-                    setSourceLabel(event.target.value);
-                    markDirty();
-                  }}
-                  placeholder="书名、档案名称或资料来源"
-                />
-              </label>
-              <label className="field">
-                <span>来源地址</span>
-                <input
-                  value={sourceUri}
-                  disabled={readOnly}
-                  onChange={(event) => {
-                    setSourceUri(event.target.value);
-                    markDirty();
-                  }}
-                  placeholder="网址、档案号或其他定位符"
-                />
-              </label>
+              <div className="research-note-meta">
+                <label className="field">
+                  <span>标签</span>
+                  <input
+                    value={tagsText}
+                    disabled={readOnly}
+                    onChange={(event) => {
+                      setTagsText(event.target.value);
+                      markDirty();
+                    }}
+                    placeholder="历史，地理，服饰"
+                  />
+                </label>
+                <label className="field">
+                  <span>来源类型</span>
+                  <input
+                    value={sourceType}
+                    disabled={readOnly}
+                    onChange={(event) => {
+                      setSourceType(event.target.value);
+                      markDirty();
+                    }}
+                    placeholder="档案、网页、书籍、访谈……"
+                  />
+                </label>
+                <label className="field">
+                  <span>来源名称</span>
+                  <input
+                    value={sourceLabel}
+                    disabled={readOnly}
+                    onChange={(event) => {
+                      setSourceLabel(event.target.value);
+                      markDirty();
+                    }}
+                    placeholder="书名、档案名称或资料来源"
+                  />
+                </label>
+                <label className="field">
+                  <span>来源地址</span>
+                  <input
+                    value={sourceUri}
+                    disabled={readOnly}
+                    onChange={(event) => {
+                      setSourceUri(event.target.value);
+                      markDirty();
+                    }}
+                    placeholder="网址、档案号或其他定位符"
+                  />
+                </label>
+              </div>
               <label className="field field--grow">
                 <span>笔记正文</span>
                 <textarea
@@ -816,18 +836,30 @@ export function ResearchWorkbench({
               </label>
             </>
           ) : (
-            <p className="empty-copy">选择一条研究笔记，或新建第一条。</p>
+            <div className="workbench-empty">
+              <span className="workbench-empty__mark" aria-hidden="true">
+                札
+              </span>
+              <h2>把故事的来处，留在这里</h2>
+              <p>选择一条研究笔记，或新建第一条。</p>
+              <p>保存原文、来源与附件，再关联到人物、章节或设定。</p>
+            </div>
           )}
         </section>
 
         <aside className="panel research-workbench__relations">
-          <h2>附件与关联</h2>
+          <div className="feature-card__heading">
+            <h2>附件与关联</h2>
+            {selected ? (
+              <span className="feature-count">{selectedAttachments.length} 个附件</span>
+            ) : null}
+          </div>
           {selected ? (
             <>
               <div className="button-row">
                 <button
                   type="button"
-                  className="button secondary"
+                  className="quiet-button"
                   disabled={readOnly || pending !== null}
                   onClick={() => void importAttachment()}
                 >
@@ -856,7 +888,7 @@ export function ResearchWorkbench({
                         {PREVIEW_MEDIA_TYPES.has(attachment.mediaType) ? (
                           <button
                             type="button"
-                            className="text-button"
+                            className="quiet-button"
                             disabled={pending !== null}
                             onClick={() => void previewAttachment(attachment.id)}
                           >
@@ -865,7 +897,7 @@ export function ResearchWorkbench({
                         ) : null}
                         <button
                           type="button"
-                          className="text-button danger"
+                          className="danger-button"
                           disabled={readOnly || pending !== null}
                           onClick={() => void deleteAttachment(attachment.id)}
                         >
@@ -897,7 +929,7 @@ export function ResearchWorkbench({
               </label>
               <p className="muted-copy">
                 已选择 {selectedReferenceIds.size}/20
-                项。选择只在当前界面会话保留，生成时仍由本地服务重新校验项目归属。
+                项。选择只在当前界面会话保留，不会变成长期设定。
               </p>
 
               <div className="research-link-form">
@@ -949,7 +981,7 @@ export function ResearchWorkbench({
                 </details>
                 <button
                   type="button"
-                  className="button secondary"
+                  className="quiet-button"
                   disabled={readOnly || pending !== null || !targetId.trim()}
                   onClick={() => void addLink()}
                 >
@@ -970,14 +1002,14 @@ export function ResearchWorkbench({
                       <div className="button-row">
                         <button
                           type="button"
-                          className="text-button"
+                          className="quiet-button"
                           onClick={() => onNavigate(navigation)}
                         >
                           打开
                         </button>
                         <button
                           type="button"
-                          className="text-button danger"
+                          className="danger-button"
                           disabled={readOnly || pending !== null}
                           onClick={() => void removeLink(link.id)}
                         >
@@ -989,7 +1021,9 @@ export function ResearchWorkbench({
                 })}
               </div>
             </>
-          ) : null}
+          ) : (
+            <p className="empty-copy">选中笔记后，可添加本地附件、选择本次参考并建立故事关联。</p>
+          )}
         </aside>
       </section>
     </main>

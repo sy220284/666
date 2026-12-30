@@ -140,7 +140,18 @@ export function PlanningWorkbench(props: PlanningWorkbenchProps) {
   }, [navigationPlotNodeId, navigationProjectBriefId, props.bridge, props.projectId]);
 
   return (
-    <>
+    <div className="planning-page">
+      <nav className="planning-wayfinding" aria-label="规划页面导航">
+        <span className="planning-wayfinding__label">从想法到成章</span>
+        <a href="#planning-core">作品核心</a>
+        {props.disclosureMode === 'professional' ? (
+          <>
+            <a href="#planning-outline">故事大纲</a>
+            <a href="#planning-scenes">章节与场景</a>
+          </>
+        ) : null}
+        <a href="#planning-inspiration">灵感胶囊</a>
+      </nav>
       {returnLocation ? (
         <section className="feature-card navigation-return" data-navigation-return role="status">
           <span>已从来源页面打开转换后的目标。</span>
@@ -195,13 +206,6 @@ export function PlanningWorkbench(props: PlanningWorkbenchProps) {
         </section>
       ) : null}
 
-      <IdeaCapsulePanel
-        bridge={props.bridge}
-        projectId={props.projectId}
-        readOnly={props.readOnly}
-        onNavigate={props.onNavigate}
-      />
-
       <PlanningModeWorkbench
         bridge={props.bridge}
         projectId={props.projectId}
@@ -210,6 +214,13 @@ export function PlanningWorkbench(props: PlanningWorkbenchProps) {
         onChangeMode={props.onDisclosureModeChange}
         onClose={props.onClose}
       />
-    </>
+
+      <IdeaCapsulePanel
+        bridge={props.bridge}
+        projectId={props.projectId}
+        readOnly={props.readOnly}
+        onNavigate={props.onNavigate}
+      />
+    </div>
   );
 }

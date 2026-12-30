@@ -1,16 +1,284 @@
-/* Story Knowledge projection surfaces. */
+/* 人物与世界：目录、设定、事实与故事投影的统一知识工作台。 */
 @layer components {
+  .canon-complete-workbench {
+    container: canon / inline-size;
+    display: grid;
+    min-width: 0;
+    gap: 24px;
+  }
+
+  .canon-workbench,
+  .canon-complete-workbench :is(section, aside, form, label, input, select, textarea) {
+    min-width: 0;
+  }
+
+  .canon-workbench .feature-heading {
+    align-items: center;
+    margin-bottom: 20px;
+    padding-block: 8px 20px;
+  }
+
+  .canon-workbench .feature-heading h1 {
+    font-family: var(--font-display);
+    font-size: clamp(1.4rem, 2.8cqi, 1.85rem);
+    letter-spacing: 0.025em;
+  }
+
+  .canon-workbench .feature-heading p:not(.eyebrow) {
+    color: var(--color-text-secondary);
+    line-height: 1.75;
+  }
+
+  .canon-readonly-badge {
+    flex-shrink: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    color: var(--color-text-secondary);
+    font-size: var(--type-caption);
+  }
+
+  .canon-section-navigation {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 12px;
+    padding: 6px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-paper);
+    box-shadow: var(--shadow-card);
+  }
+
+  .canon-section-navigation button {
+    min-height: 48px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+    transition:
+      background-color 140ms ease,
+      color 140ms ease;
+  }
+
+  .canon-section-navigation button[aria-current='page'] {
+    border-color: var(--color-accent-primary);
+    background: var(--color-accent-primary);
+    color: var(--color-on-accent);
+    box-shadow: var(--shadow-control);
+  }
+
+  .canon-section-description {
+    margin: 0 0 24px;
+    padding-inline: 6px;
+    color: var(--color-text-secondary);
+    font-size: var(--type-caption);
+    line-height: 1.75;
+  }
+
+  .canon-complete-workbench .feature-card {
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-paper);
+    box-shadow: var(--shadow-card);
+  }
+
+  .canon-complete-workbench :is(h2, h3, h4) {
+    font-family: var(--font-display);
+  }
+
+  .canon-complete-workbench .feature-card > h2 {
+    margin-bottom: 16px;
+  }
+
+  .canon-grid {
+    display: grid;
+    grid-template-columns: minmax(190px, 0.8fr) minmax(0, 1.5fr) minmax(240px, 1fr);
+    align-items: start;
+    gap: 20px;
+  }
+
+  .canon-library .feature-card__heading {
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  .canon-library-list {
+    display: grid;
+    gap: 4px;
+    max-height: 32rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 16px 0;
+    padding: 4px;
+    list-style: none;
+    scrollbar-gutter: stable;
+  }
+
+  .canon-library-list button {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    gap: 4px;
+    padding: 12px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    text-align: left;
+    overflow-wrap: anywhere;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+  }
+
+  .canon-library-list span {
+    color: var(--color-text-secondary);
+    font-size: var(--type-caption);
+  }
+
+  .canon-library-list button:hover {
+    background: var(--color-bg-panel);
+  }
+
+  .canon-library-list button[aria-current='true'] {
+    border-color: var(--color-accent-primary);
+    border-inline-start-width: 3px;
+    background: color-mix(in srgb, var(--color-accent-primary) 7%, var(--color-bg-paper));
+    color: var(--color-accent-primary);
+  }
+
+  .canon-editor-empty,
+  .canon-complete-workbench .empty-copy {
+    padding: 24px;
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-md);
+    color: var(--color-text-secondary);
+    line-height: 1.8;
+  }
+
+  .canon-editor .stacked-form,
+  .canon-facts .stacked-form {
+    gap: 16px;
+  }
+
+  .canon-editor textarea {
+    min-height: 104px;
+    line-height: 1.8;
+  }
+
+  .canon-facts > h2 {
+    color: var(--color-accent-olive);
+  }
+
+  .canon-facts .feature-row {
+    display: grid;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-panel);
+    overflow-wrap: anywhere;
+  }
+
+  [data-canon-fact-list],
+  [data-ai-review-list] {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .canon-complete-workbench .filter-bar {
+    align-items: end;
+    gap: 12px;
+    padding: 16px;
+    margin-block: 20px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-panel);
+  }
+
+  .canon-complete-workbench .filter-bar > label {
+    display: grid;
+    gap: 6px;
+  }
+
+  .canon-complete-workbench .filter-bar > label:has(input[type='checkbox']) {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .canon-complete-workbench .feature-status {
+    color: var(--color-text-secondary);
+    font-size: var(--type-caption);
+    line-height: 1.75;
+  }
+
+  .canon-complete-workbench :is(.ledger-grid, .ledger-editor-grid, .relationship-editor-grid) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    align-items: start;
+    gap: 16px;
+  }
+
+  .canon-complete-workbench .ledger-record {
+    padding: 16px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-panel);
+    overflow-wrap: anywhere;
+  }
+
+  .canon-complete-workbench .ledger-record + .ledger-record {
+    margin-top: 8px;
+  }
+
+  .canon-complete-workbench :is(.ledger-editor-grid, .relationship-editor-grid) details {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-paper);
+  }
+
+  .canon-complete-workbench summary {
+    min-height: 32px;
+    padding-block: 6px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .canon-complete-workbench details[open] > summary {
+    margin-bottom: 16px;
+    color: var(--color-accent-primary);
+  }
+
+  .relationship-editor,
+  .relationship-summary {
+    margin-top: 20px;
+  }
+
+  .canon-review-panel [data-state-proposal-stale] {
+    padding: 10px 12px;
+    border-inline-start: 3px solid var(--color-warning);
+    background: var(--color-bg-paper);
+  }
+
+  .canon-review-panel .snapshot-card {
+    margin-top: 20px;
+    border-inline-start: 3px solid var(--color-accent-olive);
+  }
+
   .story-knowledge-panel,
   .story-knowledge-stack,
   .story-knowledge-group,
   .story-graph-neighbors,
   .story-arc-route {
     display: grid;
-    gap: 12px;
-  }
-
-  .story-knowledge-panel {
     min-width: 0;
+    gap: 16px;
   }
 
   .story-knowledge-panel .section-heading,
@@ -22,16 +290,29 @@
   }
 
   .story-knowledge-panel .feature-tabs.compact {
+    gap: 6px;
     margin-bottom: 4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
 
-  .story-knowledge-group .compact-card {
+  .story-knowledge-panel .feature-tabs.compact button {
+    min-height: 40px;
+  }
+
+  .story-knowledge-group .compact-card,
+  .story-graph-node {
     display: grid;
-    gap: 4px;
-    padding: 10px 12px;
+    min-width: 0;
+    gap: 6px;
+    padding: 14px 16px;
     border: 1px solid var(--color-border-subtle);
     border-radius: var(--radius-md);
     background: var(--color-bg-panel);
+    color: var(--color-text-primary);
+    text-align: left;
+    overflow-wrap: anywhere;
   }
 
   .story-knowledge-group .compact-card small,
@@ -40,44 +321,38 @@
   .story-timeline-item span,
   .story-graph-node small,
   .story-foreshadowing-item small {
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
+    line-height: 1.7;
   }
 
   .story-relationship-graph {
     display: grid;
-    grid-template-columns: minmax(180px, 0.55fr) minmax(260px, 1.45fr);
-    gap: 18px;
+    grid-template-columns: minmax(0, 0.65fr) minmax(0, 1.35fr);
+    gap: 24px;
     align-items: center;
   }
 
-  .story-graph-center,
-  .story-graph-node {
+  .story-graph-center {
     display: grid;
-    gap: 5px;
     min-width: 0;
-    text-align: left;
+    min-height: 140px;
+    gap: 8px;
+    place-content: center;
+    padding: 24px;
+    border: 1px solid var(--color-accent-gold);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--color-accent-gold) 8%, var(--color-bg-paper));
+    color: var(--color-text-primary);
+    text-align: center;
   }
 
-  .story-graph-center {
-    min-height: 120px;
-    place-content: center;
-    padding: 18px;
-    border: 1px solid var(--color-accent-primary);
-    border-radius: var(--radius-lg);
-    background: color-mix(in srgb, var(--color-accent-primary) 8%, var(--color-bg-paper));
-    color: var(--color-text-primary);
+  .story-graph-center strong {
+    font-family: var(--font-display);
+    font-size: 1.2rem;
   }
 
   .story-graph-neighbors {
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  }
-
-  .story-graph-node {
-    padding: 12px;
-    border: 1px solid var(--color-border-subtle);
-    border-radius: var(--radius-md);
-    background: var(--color-bg-panel);
-    color: var(--color-text-primary);
+    grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   }
 
   .story-timeline,
@@ -89,69 +364,109 @@
 
   .story-timeline {
     display: grid;
+    gap: 12px;
+  }
+
+  .story-timeline-item,
+  .story-foreshadowing-item {
+    display: grid;
+    width: 100%;
     gap: 8px;
+    text-align: left;
   }
 
   .story-timeline-item {
-    display: grid;
-    width: 100%;
-    gap: 5px;
-    text-align: left;
+    border-inline-start: 3px solid var(--color-accent-olive);
   }
 
   .story-arc-route > li {
     position: relative;
     display: grid;
-    gap: 6px;
-    margin-left: 14px;
+    gap: 8px;
+    margin-inline-start: 20px;
   }
 
   .story-arc-route > li::before {
     position: absolute;
-    top: 18px;
-    left: -18px;
+    top: 24px;
+    left: -24px;
     width: 8px;
     height: 8px;
+    border: 2px solid var(--color-bg-canvas);
     border-radius: 50%;
-    background: var(--color-accent-primary);
+    background: var(--color-accent-olive);
     content: '';
   }
 
   .story-arc-route > li:not(:last-child)::after {
     position: absolute;
-    top: 26px;
-    bottom: -20px;
-    left: -15px;
-    width: 2px;
+    top: 36px;
+    bottom: -40px;
+    left: -19px;
+    width: 1px;
     background: var(--color-border-strong);
     content: '';
   }
 
-  .story-foreshadowing-item {
-    display: grid;
-    gap: 7px;
-    width: 100%;
-    text-align: left;
-  }
-
   .story-foreshadowing-item[data-attention='blocked'],
   .story-foreshadowing-item[data-attention='overdue'] {
-    border-color: var(--color-danger);
+    border-inline-start: 3px solid var(--color-danger);
   }
 
   .story-foreshadowing-item[data-attention='due'] {
-    border-color: var(--color-accent-primary);
+    border-inline-start: 3px solid var(--color-accent-primary);
   }
 
-  @media (max-width: 760px) {
+  .canon-complete-workbench :is(button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--color-accent-primary);
+    outline-offset: 3px;
+  }
+
+  @container canon (max-width: 1040px) {
+    .canon-grid {
+      grid-template-columns: minmax(190px, 0.7fr) minmax(0, 1.6fr);
+    }
+
+    .canon-facts {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @container canon (max-width: 700px) {
+    .canon-grid,
     .story-relationship-graph {
       grid-template-columns: 1fr;
     }
 
+    .canon-section-navigation {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .canon-library-list {
+      max-height: 16rem;
+    }
+
+    .canon-complete-workbench .feature-card {
+      padding: 16px;
+    }
+
+    .canon-workbench .feature-heading,
+    .canon-complete-workbench .feature-card__heading,
     .story-knowledge-panel .section-heading,
     .story-knowledge-panel .row-between {
       align-items: stretch;
       flex-direction: column;
+    }
+
+    .canon-complete-workbench .filter-bar > :is(label, input, select) {
+      width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .canon-section-navigation button,
+    .canon-library-list button {
+      transition: none;
     }
   }
 }

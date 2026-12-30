@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { EntityType } from '@worldforge/contracts';
 
@@ -53,6 +53,7 @@ export function EntityCanonPanel({
   const resource = useBridgeQuery(`canon:${projectId}`, load);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [newEntity, setNewEntity] = useState(false);
+  const appliedNavigationSelection = useRef<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const command = useBridgeCommand(resource.refresh);
   const entityUnsaved = useUnsavedChangesGuard('设定条目');
@@ -71,16 +72,28 @@ export function EntityCanonPanel({
   };
 
   useEffect(() => {
+    if (!selectedEntityId) appliedNavigationSelection.current = null;
     if (
       selectedEntityId &&
+      appliedNavigationSelection.current !== selectedEntityId &&
       resource.data?.entities.some((entity) => entity.id === selectedEntityId)
     ) {
+      appliedNavigationSelection.current = selectedEntityId;
       setSelectedId(selectedEntityId);
       setNewEntity(false);
       return;
     }
-    if (!selectedId && resource.data?.entities[0]) setSelectedId(resource.data.entities[0].id);
-  }, [resource.data, selectedEntityId, selectedId]);
+    if (!newEntity && !selectedId && resource.data?.entities[0]) {
+      setSelectedId(resource.data.entities[0].id);
+    }
+  }, [newEntity, resource.data, selectedEntityId, selectedId]);
+
+  const selectEntity = async (nextEntityId: string | null): Promise<void> => {
+    if (!newEntity && nextEntityId === selectedId) return;
+    if (!(await confirmEditorDiscard('切换设定条目'))) return;
+    setNewEntity(false);
+    setSelectedId(nextEntityId);
+  };
 
   const saveEntity = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -202,9 +215,9 @@ export function EntityCanonPanel({
 
   return (
     <div className="canon-grid">
-      <aside className="feature-card">
+      <aside className="feature-card canon-library">
         <div className="feature-card__heading">
-          <h2>设定条目</h2>
+          <h2>人物与世界</h2>
           <button
             className="primary-button"
             data-new-entity
@@ -226,14 +239,7 @@ export function EntityCanonPanel({
           <select
             data-canon-entity-select
             value={selectedId ?? ''}
-            onChange={(event) => {
-              const nextEntityId = event.target.value || null;
-              void (async () => {
-                if (!(await confirmEditorDiscard('切换设定条目'))) return;
-                setNewEntity(false);
-                setSelectedId(nextEntityId);
-              })();
-            }}
+            onChange={(event) => void selectEntity(event.target.value || null)}
           >
             <option value="">未选择</option>
             {resource.data?.entities.map((entity) => (
@@ -244,17 +250,46 @@ export function EntityCanonPanel({
             ))}
           </select>
         </label>
-        <p className="feature-status" data-canon-status>
+        {resource.data?.entities.length ? (
+          <ul className="canon-library-list" aria-label="人物与世界目录">
+            {resource.data.entities.map((entity) => (
+              <li key={entity.id}>
+                <button
+                  type="button"
+                  aria-current={!newEntity && selectedId === entity.id ? 'true' : undefined}
+                  data-canon-select-item={entity.id}
+                  onClick={() => void selectEntity(entity.id)}
+                >
+                  <strong>{entity.name}</strong>
+                  <span>
+                    {entityTypeLabel(entity.entityType)}
+                    {entity.status === 'archived' ? ' · 已归档' : ''}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="feature-status" data-canon-status role="status">
           {command.error
             ? `${command.error.message} · ${authorErrorSummary(command.error)}`
             : notice
               ? notice
-              : resource.state === 'loading'
-                ? '正在读取人物与设定…'
-                : `实体 ${resource.data?.entities.length ?? 0}`}
+              : resource.error
+                ? `读取失败：${authorErrorSummary(resource.error)}`
+                : resource.state === 'success'
+                  ? `已载入 ${resource.data?.entities.length ?? 0} 项设定`
+                  : resource.state === 'cancelled'
+                    ? '读取已取消。'
+                    : '正在读取人物与设定…'}
         </p>
+        {resource.error || resource.state === 'cancelled' ? (
+          <button type="button" onClick={() => void resource.refresh()}>
+            重新读取
+          </button>
+        ) : null}
       </aside>
-      <main className="feature-card">
+      <section className="feature-card canon-editor" aria-label="设定编辑">
         <h2 data-canon-entity-mode>
           {newEntity ? '新建设定条目' : selected ? `编辑：${selected.name}` : '选择一个设定条目'}
         </h2>
@@ -320,9 +355,13 @@ export function EntityCanonPanel({
               ) : null}
             </div>
           </form>
-        ) : null}
-      </main>
-      <aside className="feature-card">
+        ) : (
+          <p className="canon-editor-empty">
+            从人物与世界中选一项继续完善，或新建人物、地点和规则。
+          </p>
+        )}
+      </section>
+      <aside className="feature-card canon-facts">
         <h2>已确认事实</h2>
         <div data-canon-fact-list>
           {selected?.facts.length ? (

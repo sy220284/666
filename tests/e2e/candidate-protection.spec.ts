@@ -169,15 +169,30 @@ test('preserves the newer Draft when Candidate base state is stale', async () =>
 
     await setViewport(application, { width: 1000, height: 900 });
     await page.waitForFunction(() => window.innerWidth === 1000);
-    await expect(threeWay.locator('.review-diff__three-pane:visible')).toHaveCount(2);
-    await expect(threeWay.locator('[data-side="base"]')).toBeHidden();
+    await expect(threeWay.locator('.review-diff__three-pane:visible')).toHaveCount(3);
+    await expect(threeWay.locator('[data-side="base"]')).toBeVisible();
 
     await setViewport(application, { width: 720, height: 900 });
     await page.waitForFunction(() => window.innerWidth === 720);
-    await expect(threeWay.locator('.review-diff__three-pane:visible')).toHaveCount(1);
-    await expect(threeWay.locator('[data-side="current"]')).toBeHidden();
+    await expect(threeWay.locator('.review-diff__three-pane:visible')).toHaveCount(3);
+    await expect(threeWay.locator('[data-side="base"]')).toBeVisible();
+    await expect(threeWay.locator('[data-side="current"]')).toBeVisible();
     await expect(threeWay.locator('[data-side="comparison"]')).toBeVisible();
 
+    await setViewport(application, { width: 900, height: 900 });
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(1.5),
+    );
+    await page.waitForFunction(() => window.innerWidth === 600);
+    await expect(threeWay.locator('.review-diff__three-pane:visible')).toHaveCount(3);
+    for (const side of ['base', 'current', 'comparison']) {
+      const pane = threeWay.locator(`[data-side="${side}"]`);
+      await expect(pane).toBeVisible();
+      await expect(pane.locator('.review-diff__three-content')).toContainText(/正文/u);
+    }
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(1),
+    );
     await setViewport(application, { width: 1400, height: 900 });
     await page.waitForFunction(() => window.innerWidth === 1400);
 

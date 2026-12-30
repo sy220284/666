@@ -37,7 +37,10 @@ export function useWritingStatus(input: UseWritingStatusInput) {
       setStatus('目标段落已经变化，系统没有跳转到可能错误的位置。请在当前章节重新搜索。');
       return;
     }
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const reduceMotion =
+      document.body.dataset.motionPreference === 'reduced' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
     target.dataset.navigationHighlight = 'true';
     if (input.navigationQuery) input.setFindText(input.navigationQuery);
     const timer = window.setTimeout(() => {

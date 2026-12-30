@@ -117,7 +117,7 @@ export function ReviewDiffPanel({
           <strong>{comparisonTitle}</strong>
         </div>
       )}
-      <div className="review-diff__body">
+      <div className="review-diff__body" role="region" aria-label="逐行差异" tabIndex={0}>
         {visible.map(({ line, index, omittedBefore }) => (
           <div key={line.id}>
             {omittedBefore > 0 ? (
@@ -136,12 +136,14 @@ export function ReviewDiffPanel({
               }}
             >
               <div className="review-diff__line" data-side="current">
+                <span className="review-diff__side-label">{currentTitle}</span>
                 <span className="review-diff__number">{line.currentLineNumber ?? ''}</span>
                 <span className="review-diff__text">
                   <InlineSegments segments={line.currentSegments} />
                 </span>
               </div>
               <div className="review-diff__line" data-side="comparison">
+                <span className="review-diff__side-label">{comparisonTitle}</span>
                 <span className="review-diff__number">{line.comparisonLineNumber ?? ''}</span>
                 <span className="review-diff__text">
                   <InlineSegments segments={line.comparisonSegments} />
@@ -201,11 +203,15 @@ function ThreeWayReview({
         <section
           className="review-diff__three-pane"
           data-side={side as string}
+          aria-label={title as string}
           key={side as string}
         >
           <strong>{title as string}</strong>
           <div
             className="review-diff__three-content"
+            role="region"
+            aria-label={`${title as string}正文`}
+            tabIndex={0}
             ref={ref as typeof baseRef}
             onScroll={(event) => synchronize(event.currentTarget)}
           >

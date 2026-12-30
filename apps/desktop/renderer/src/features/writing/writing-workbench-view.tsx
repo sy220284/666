@@ -234,6 +234,7 @@ export function WritingWorkbenchView({
       data-focus-mode={focusMode}
       data-typewriter-mode={typewriterMode}
       data-writing-workbench
+      data-writing-panel={panel}
       data-draft-workspace={editorReady ? '' : undefined}
     >
       <WritingWorkbenchHeader
@@ -254,7 +255,7 @@ export function WritingWorkbenchView({
       />
       <div
         className="writing-grid"
-        data-context-visible={contextVisible && !focusMode}
+        data-context-visible={contextVisible && !focusMode && Boolean(chapter)}
         data-outline-visible={outlineVisible && !focusMode}
       >
         {outlineVisible && !focusMode ? (
@@ -271,10 +272,11 @@ export function WritingWorkbenchView({
           />
         ) : null}
 
-        <main className="writing-editor-card">
+        <section className="writing-editor-card" aria-label="章节内容">
           {panel === 'editor' ? (
             <>
               <div className="draft-editor-controls" data-draft-editor-controls>
+                <span className="draft-document-label">{readOnly ? '只读当前稿' : '当前稿'}</span>
                 <details className="draft-tools-menu" data-draft-tools-menu>
                   <summary>段落工具</summary>
                   <div className="draft-toolbar" role="toolbar" aria-label="正文段落工具">
@@ -432,7 +434,7 @@ export function WritingWorkbenchView({
               ) : (
                 <section className="feature-card writing-empty">
                   <h2>选择章节开始写作</h2>
-                  <p>正文编辑器只在章节打开后创建，切章前会强制完成自动保存。</p>
+                  <p>从目录打开一章，或新建章节。切换章节时会先保存当前稿。</p>
                 </section>
               )}
 
@@ -499,7 +501,7 @@ export function WritingWorkbenchView({
                 : {})}
             />
           ) : null}
-        </main>
+        </section>
 
         {contextVisible && !focusMode && chapter ? (
           <WritingAssistancePanel

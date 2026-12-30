@@ -40,6 +40,7 @@ import { LongformAiSettingsPanel } from './longform-ai-settings.js';
 import { ProviderSettings } from './provider-settings.js';
 
 export interface SettingsPageProps {
+  readonly initialSection?: SettingsBasicSectionId;
   readonly bridge: RendererBridgeAdapter;
   readonly disclosureMode: AppDisclosureMode;
   readonly settings: AppSettings;
@@ -62,7 +63,7 @@ export interface SettingsPageProps {
 }
 
 export function SettingsPage(props: SettingsPageProps) {
-  const [section, setSection] = useState<SettingsBasicSectionId>('general');
+  const [section, setSection] = useState<SettingsBasicSectionId>(props.initialSection ?? 'general');
   const sectionAvailability = {
     general: true,
     editor: true,
@@ -125,6 +126,7 @@ export function SettingsPage(props: SettingsPageProps) {
           {items.map((item) => (
             <button
               aria-current={item.current ? 'page' : undefined}
+              aria-controls="settings-content"
               className="react-settings-nav__item"
               data-current={item.current}
               data-settings-navigation={item.id}
@@ -135,11 +137,11 @@ export function SettingsPage(props: SettingsPageProps) {
               onClick={() => navigate(item.id)}
             >
               <strong>{item.label}</strong>
-              <span>{item.description}</span>
+              <span>{item.disabledReason ?? item.description}</span>
             </button>
           ))}
         </nav>
-        <div className="react-settings-panel">
+        <div className="react-settings-panel" id="settings-content">
           {section === 'general' ? <GeneralSettings {...props} /> : null}
           {section === 'editor' ? <EditorSettings {...props} /> : null}
           {section === 'appearance' ? <AppearanceSettings {...props} /> : null}
@@ -427,25 +429,19 @@ function AppearanceSettings(props: SettingsPageProps) {
     >
       <header>
         <h2>外观与显示</h2>
-        <p>主题只改变视觉样式；界面缩放不会改变正文内容和导出字号。</p>
+        <p>以同一间书房的纸色与墨色，适应不同光线。界面缩放不改变正文内容和导出字号。</p>
       </header>
+      <div className="appearance-preview" aria-label="统一书房视觉">
+        <span className="appearance-preview__seal" aria-hidden="true">
+          文
+        </span>
+        <div>
+          <strong>秋日书房</strong>
+          <p>暖纸、深墨与朱红。让文字留在视线的中心。</p>
+        </div>
+      </div>
       <label>
-        <span>主题</span>
-        <select
-          data-theme-id
-          value={settings.themeId}
-          onChange={(event) => {
-            markDirty();
-            const themeId = event.target.value as AppSettings['themeId'];
-            setSettings({ ...settings, themeId });
-          }}
-        >
-          <option value="theme-a">安静编辑部</option>
-          <option value="theme-b">水墨印章</option>
-        </select>
-      </label>
-      <label>
-        <span>主题变体</span>
+        <span>显示模式</span>
         <select
           data-theme-variant
           value={settings.themeVariant}

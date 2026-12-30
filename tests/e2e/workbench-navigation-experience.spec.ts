@@ -1,0 +1,465 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
+
+import { assertAccessibleSurface } from './accessibility-audit.js';
+import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
+
+const root = process.cwd();
+const temporaryDirectories: string[] = [];
+const draftText = '秋灯亮起，沈舟将未寄出的信收进书中。这段正文必须在切换工作台后原样保留。';
+
+async function launch(): Promise<ElectronApplication> {
+  const userDataPath = await mkdtemp(path.join(tmpdir(), 'worldforge-workbench-experience-'));
+  temporaryDirectories.push(userDataPath);
+  const createParent = path.join(userDataPath, 'works');
+  await mkdir(createParent, { recursive: true });
+  const args: string[] = [];
+  if (process.getuid?.() === 0) args.push('--no-sandbox');
+  args.push(path.join(root, 'apps/desktop/main'));
+  return electron.launch({
+    args,
+    env: {
+      ...process.env,
+      WORLDFORGE_E2E: '1',
+      WORLDFORGE_E2E_USER_DATA: userDataPath,
+      WORLDFORGE_E2E_CREATE_PARENT: createParent,
+    },
+  });
+}
+
+async function closeGracefully(application: ElectronApplication): Promise<void> {
+  const closed = application.waitForEvent('close');
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+  await closed;
+}
+
+async function setViewport(
+  application: ElectronApplication,
+  width: number,
+  height: number,
+  zoom = 1,
+): Promise<void> {
+  await application.evaluate(
+    ({ BrowserWindow }, target) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      if (!window) throw new Error('WORKBENCH_EXPERIENCE_WINDOW_MISSING');
+      if (window.isMaximized()) window.unmaximize();
+      window.setPosition(0, 0, false);
+      window.setContentSize(target.width, target.height, false);
+      window.webContents.setZoomFactor(target.zoom);
+    },
+    { width, height, zoom },
+  );
+}
+
+async function createProject(page: Page, name: string): Promise<void> {
+  await page.locator('[data-create-project]').click();
+  await page.locator('[data-project-name]').fill(name);
+  await page.locator('[data-confirm-create-project]').click();
+  await expect(page.locator('[data-writing-workbench]')).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-project-state', 'open');
+}
+
+async function goHome(page: Page): Promise<void> {
+  const toggle = page.getByRole('button', { name: '打开一级导航', exact: true });
+  if (await toggle.isVisible()) {
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  }
+  await page.locator('[data-primary-navigation="home"]').click();
+  await expect(page.locator('[data-react-home]')).toBeVisible();
+  await expect(page.locator('[data-primary-navigation][aria-current="page"]')).toHaveCount(1);
+}
+
+async function expectRecoverySection(page: Page): Promise<void> {
+  const dataTools = page.locator('[data-recovery-dialog]');
+  await expect(dataTools).toBeVisible();
+  await expect(dataTools.getByRole('button', { name: '恢复中心', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(dataTools.locator('[data-text-io-dialog]')).toHaveCount(0);
+  await expect(dataTools.locator('[data-create-checkpoint]')).toBeVisible();
+}
+
+async function expectNoPageOverflow(page: Page, label: string): Promise<void> {
+  const dimensions = await page.evaluate(() => {
+    const main = document.querySelector<HTMLElement>('.react-main');
+    if (!main) throw new Error('WORKBENCH_EXPERIENCE_MAIN_MISSING');
+    return {
+      documentOverflow:
+        Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
+        window.innerWidth,
+      mainOverflow: main.scrollWidth - main.clientWidth,
+    };
+  });
+  expect(dimensions.documentOverflow, `${label}: 页面不得横向溢出`).toBeLessThanOrEqual(1);
+  expect(dimensions.mainOverflow, `${label}: 主工作区不得横向溢出`).toBeLessThanOrEqual(1);
+}
+
+test.afterEach(async () => {
+  await Promise.all(
+    temporaryDirectories
+      .splice(0)
+      .map((directory) => rm(directory, { recursive: true, force: true })),
+  );
+});
+
+test('新首页每个创作步骤和快捷入口进入真实页面，返回写作不丢正文', async () => {
+  test.setTimeout(240_000);
+  const application = await launch();
+  try {
+    const page = await application.firstWindow();
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    await setViewport(application, 1440, 1000);
+    await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+    await expect(page.locator('[data-recent-empty]')).toBeVisible();
+    await expect(page.locator('[data-recent-card]')).toHaveCount(0);
+    await expect(page.locator('[data-primary-navigation]')).toHaveCount(6);
+    for (const id of ['planning', 'writing', 'canon', 'checks']) {
+      const unavailable = page.locator(`[data-primary-navigation="${id}"]`);
+      await expect(unavailable).toBeDisabled();
+      await expect(unavailable).toHaveAttribute('title', /\S/u);
+    }
+    await expect(page.locator('[data-home-workflow]')).toHaveCount(5);
+    for (const id of ['inspiration', 'planning', 'writing', 'review', 'delivery']) {
+      await expect(page.locator(`[data-home-workflow="${id}"]`)).toBeDisabled();
+    }
+    const heroArt = page.locator('.home-hero__art');
+    await expect(heroArt).toBeVisible();
+    await expect
+      .poll(() =>
+        heroArt.evaluate(
+          (element) =>
+            element instanceof HTMLImageElement && element.complete && element.naturalWidth > 0,
+        ),
+      )
+      .toBe(true);
+    await assertAccessibleSurface(page, '首次首页');
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-empty.png');
+    await createProject(page, '秋日书房入口验收');
+
+    const editor = page.locator('[data-draft-content]');
+    await editor.click();
+    await page.keyboard.insertText(draftText);
+    await page.locator('[data-draft-more-actions] > summary').click();
+    await page.locator('[data-save-draft]').click();
+    await expect(page.locator('[data-draft-state]')).toHaveText('已手动保存');
+    await page.locator('[data-draft-more-actions] > summary').click();
+    await goHome(page);
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-project.png');
+
+    const workflow = [
+      ['inspiration', '[data-testid="research-workbench"]', 'canon'],
+      ['planning', '[data-planning-dialog]', 'planning'],
+      ['writing', '[data-writing-workbench]', 'writing'],
+      ['review', '[data-checks-workbench]', 'checks'],
+      ['delivery', '[data-text-io-dialog]', 'checks'],
+    ] as const;
+    for (const [id, destination, primary] of workflow) {
+      await goHome(page);
+      const entry = page.locator(`[data-home-workflow="${id}"]`);
+      await expect(entry).toBeEnabled();
+      await entry.click();
+      await expect(page.locator(destination)).toBeVisible();
+      await expect(page.locator(`[data-primary-navigation="${primary}"]`)).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await expect(page.locator('[data-active-project-name]')).toHaveText('秋日书房入口验收');
+      if (id === 'delivery') {
+        await expect(
+          page.locator('[data-recovery-dialog]').getByRole('button', {
+            name: 'TXT / Markdown / DOCX / EPUB',
+            exact: true,
+          }),
+        ).toHaveAttribute('aria-current', 'page');
+      }
+      await assertAccessibleSurface(page, `创作步骤-${id}`);
+      await expectNoPageOverflow(page, `创作步骤-${id}`);
+      await captureAcceptanceScreenshot(page, 'ui-workbench', `workflow-${id}.png`);
+    }
+
+    const shortcuts = [
+      ['canon', '[data-canon-dialog]', 'canon'],
+      ['research', '[data-testid="research-workbench"]', 'canon'],
+      ['journal', '[data-testid="journal-workbench"]', 'canon'],
+      ['recovery', '[data-recovery-dialog]', 'checks'],
+    ] as const;
+    for (const [id, destination, primary] of shortcuts) {
+      await goHome(page);
+      await page.locator(`[data-home-shortcut="${id}"]`).click();
+      await expect(page.locator(destination)).toBeVisible();
+      await expect(page.locator(`[data-primary-navigation="${primary}"]`)).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      if (id === 'recovery') await expectRecoverySection(page);
+      await assertAccessibleSurface(page, `快捷入口-${id}`);
+      await captureAcceptanceScreenshot(page, 'ui-workbench', `shortcut-${id}.png`);
+    }
+
+    await expect(page.locator('[data-secondary-navigation]')).toHaveCount(3);
+    for (const [id, destination] of shortcuts.filter(([id]) => id !== 'canon')) {
+      await page.locator(`[data-secondary-navigation="${id}"]`).click();
+      await expect(page.locator(destination)).toBeVisible();
+      if (id === 'recovery') await expectRecoverySection(page);
+    }
+    await goHome(page);
+    await page.locator('[data-home-model-action]').click();
+    await expect(page.locator('[data-settings-dialog]')).toBeVisible();
+    await expect(page.locator('[data-settings-navigation="providers"]')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const providerSettings = page.locator('[data-provider-settings]');
+    await expect(providerSettings).toBeVisible();
+    for (const field of ['name', 'model', 'base-url']) {
+      await expect(providerSettings.locator(`[data-provider-${field}]`)).toBeVisible();
+    }
+    await assertAccessibleSurface(page, '设置智能连接');
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'settings.png');
+    await page.locator('[data-primary-navigation="writing"]').click();
+    await expect(editor).toHaveText(draftText);
+    await page.reload();
+    await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+    await page.locator('[data-primary-navigation="writing"]').click();
+    await expect(editor).toHaveText(draftText);
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await closeGracefully(application);
+  }
+});
+
+test('窄窗与150%缩放下可用键盘导航、关闭抽屉和搜索命令，不遮挡工作区', async () => {
+  test.setTimeout(180_000);
+  const application = await launch();
+  try {
+    const page = await application.firstWindow();
+    await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+    await createProject(page, '窄窗键盘验收');
+    await goHome(page);
+    await setViewport(application, 720, 900);
+    await expect(page.locator('body')).toHaveAttribute('data-layout-mode', 'compact');
+    await expectNoPageOverflow(page, '720px首页');
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-compact.png');
+
+    const navToggle = page.getByRole('button', { name: '打开一级导航', exact: true });
+    const nav = page.getByRole('navigation', { name: '一级导航', exact: true });
+    await expect(nav).toBeHidden();
+    await navToggle.focus();
+    await navToggle.press('Enter');
+    await expect(navToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(nav).toBeHidden();
+    await expect(navToggle).toBeFocused();
+
+    await navToggle.press('Enter');
+    await page.locator('[data-primary-navigation="writing"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-writing-workbench]')).toBeVisible();
+    await expect(navToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav).toBeHidden();
+    await expectNoPageOverflow(page, '720px写作');
+
+    // Native minimum width is 720 DIP. A real Chromium zoom tests a 600 CSS-pixel workspace.
+    await setViewport(application, 900, 900, 1.5);
+    await page.waitForFunction(() => window.innerWidth === 600);
+    await expectNoPageOverflow(page, '150%缩放写作');
+    const commandTrigger = page.locator('[data-open-command-palette]');
+    await commandTrigger.focus();
+    await commandTrigger.press('Enter');
+    const palette = page.getByRole('dialog', { name: '搜索与命令', exact: true });
+    await expect(palette).toBeVisible();
+    const query = palette.getByRole('combobox', {
+      name: '搜索章节、人物、设定、伏笔、版本或命令',
+      exact: true,
+    });
+    await expect(query).toBeFocused();
+    await expect(query).toHaveAttribute(
+      'aria-controls',
+      (await palette.getByRole('listbox').getAttribute('id')) ?? '',
+    );
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press('Tab');
+      expect(
+        await palette.evaluate((element) => element.contains(document.activeElement)),
+        `搜索命令Tab第${step + 1}次`,
+      ).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(palette).toBeHidden();
+    await expect(commandTrigger).toBeFocused();
+    await commandTrigger.press('Enter');
+    await query.fill('打开创作日志');
+    await expect(palette.getByRole('option', { name: /打开创作日志/u })).toHaveCount(1);
+    await palette.getByRole('button', { name: '关闭搜索与命令', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(palette).toBeHidden();
+    await expect(page.locator('[data-writing-workbench]')).toBeVisible();
+    await expect(commandTrigger).toBeFocused();
+    await commandTrigger.press('Enter');
+    await query.fill('打开创作日志');
+    await expect(palette.getByRole('option', { name: /打开创作日志/u })).toHaveCount(1);
+    await query.press('Enter');
+    await expect(palette).toBeHidden();
+    await expect(page.locator('[data-testid="journal-workbench"]')).toBeVisible();
+    await expectNoPageOverflow(page, '150%缩放创作日志');
+    await assertAccessibleSurface(page, '150%缩放创作日志');
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'journal-zoom150.png');
+  } finally {
+    await closeGracefully(application);
+  }
+});
+
+async function setUiScale(page: Page, percent: 100 | 150): Promise<void> {
+  await page.locator('[data-open-settings]').click();
+  await page.locator('[data-settings-navigation="appearance"]').click();
+  await page.locator('[data-ui-scale]').selectOption(String(percent));
+  await page.locator('[data-save-appearance]').click();
+  await expect(page.locator('[data-settings-status]')).toHaveText('显示设置已保存到应用数据库。');
+  await page.locator('[data-close-settings]').click();
+  await expect(page.locator('[data-react-home]')).toBeVisible();
+}
+
+async function readHomeTypography(page: Page) {
+  return page.evaluate(() => {
+    const read = (selector: string) => {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element) throw new Error(`WORKBENCH_TYPOGRAPHY_MISSING:${selector}`);
+      const style = getComputedStyle(element);
+      return {
+        fontSize: Number.parseFloat(style.fontSize),
+        width: element.clientWidth,
+        overflow: element.scrollWidth - element.clientWidth,
+        text: element.textContent?.trim() ?? '',
+      };
+    };
+    return {
+      navigation: read('[data-primary-navigation="writing"] .react-primary-nav__copy strong'),
+      subtitle: read('.home-hero__subtitle'),
+    };
+  });
+}
+
+async function expectWritingColumns(
+  page: Page,
+  outline: boolean,
+  context: boolean,
+  columns: 1 | 2,
+): Promise<void> {
+  const grid = page.locator('.writing-grid');
+  await expect(grid).toHaveAttribute('data-outline-visible', String(outline));
+  await expect(grid).toHaveAttribute('data-context-visible', String(context));
+  await expect(grid.locator(':scope > .structure-navigator')).toHaveCount(outline ? 1 : 0);
+  await expect(grid.locator(':scope > [data-writing-assistance]')).toHaveCount(context ? 1 : 0);
+  await expect(grid.locator('[data-draft-content]')).toBeVisible();
+  if (outline) await expect(grid.locator(':scope > .structure-navigator')).toBeVisible();
+  if (context) await expect(grid.locator(':scope > [data-writing-assistance]')).toBeVisible();
+
+  const layout = await grid.evaluate((element) => {
+    const bounds = (selector: string) => {
+      const item = element.querySelector<HTMLElement>(selector);
+      if (!item) return null;
+      const { left, right, top, bottom, width } = item.getBoundingClientRect();
+      return { left, right, top, bottom, width };
+    };
+    const workbench = element.closest<HTMLElement>('[data-writing-workbench]');
+    if (!workbench) throw new Error('WORKBENCH_GRID_CONTAINER_MISSING');
+    return {
+      containerWidth: workbench.clientWidth,
+      grid: element.getBoundingClientRect().width,
+      columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/u).length,
+      outline: bounds(':scope > .structure-navigator'),
+      editor: bounds(':scope > .writing-editor-card'),
+      assistance: bounds(':scope > [data-writing-assistance]'),
+    };
+  });
+  const label = `写作区${layout.containerWidth}px,目录${outline},辅助${context}`;
+  expect(layout.containerWidth, label).toBeGreaterThanOrEqual(821);
+  expect(layout.containerWidth, label).toBeLessThanOrEqual(1120);
+  expect(layout.columns, label).toBe(columns);
+  expect(layout.editor, label).not.toBeNull();
+  if (!layout.editor) throw new Error('WORKBENCH_GRID_EDITOR_MISSING');
+  expect(layout.editor.width, label).toBeGreaterThan(300);
+  if (layout.outline) {
+    expect(layout.outline.right, label).toBeLessThanOrEqual(layout.editor.left + 1);
+  } else {
+    expect(layout.editor.width, label).toBeCloseTo(layout.grid, 0);
+  }
+  if (layout.assistance) {
+    expect(layout.assistance.top, label).toBeGreaterThanOrEqual(layout.editor.bottom - 1);
+    expect(layout.assistance.width, label).toBeCloseTo(layout.grid, 0);
+  }
+  await expectNoPageOverflow(page, label);
+}
+
+test('实际界面缩放放大中文文字，中宽写作区四种目录与辅助组合不挤压正文', async () => {
+  test.setTimeout(180_000);
+  const application = await launch();
+  try {
+    const page = await application.firstWindow();
+    await setViewport(application, 1440, 1000);
+    await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+    await expect(page.locator('[data-react-home]')).toBeVisible();
+    const normal = await readHomeTypography(page);
+    await setUiScale(page, 150);
+    const enlarged = await readHomeTypography(page);
+    for (const target of ['navigation', 'subtitle'] as const) {
+      expect(normal[target].fontSize, target).toBeGreaterThanOrEqual(12);
+      expect(enlarged[target].fontSize, target).toBeGreaterThanOrEqual(
+        normal[target].fontSize * 1.35,
+      );
+      expect(enlarged[target].text, target).toBe(normal[target].text);
+      expect(enlarged[target].text.length, target).toBeGreaterThan(0);
+      expect(enlarged[target].width, target).toBeGreaterThan(0);
+      expect(enlarged[target].overflow, target).toBeLessThanOrEqual(1);
+    }
+    await expectNoPageOverflow(page, '真实界面缩放150%首页');
+    await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-ui-scale150.png');
+
+    await setUiScale(page, 100);
+    await createProject(page, '写作区域组合验收');
+    const editor = page.locator('[data-draft-content]');
+    await editor.click();
+    await page.keyboard.insertText(draftText);
+    await page.locator('[data-draft-more-actions] > summary').click();
+    await page.locator('[data-save-draft]').click();
+    await expect(page.locator('[data-draft-state]')).toHaveText('已手动保存');
+    await page.locator('[data-draft-more-actions] > summary').click();
+
+    const outlineToggle = page.locator('[data-toggle-writing-outline]');
+    const contextToggle = page.locator('[data-toggle-writing-context]');
+    for (const viewportWidth of [1080, 1380]) {
+      await setViewport(application, viewportWidth, 1000);
+      await page.waitForFunction((width) => window.innerWidth === width, viewportWidth);
+      await expectWritingColumns(page, true, true, 2);
+      await outlineToggle.click();
+      await expectWritingColumns(page, false, true, 1);
+      await contextToggle.click();
+      await expectWritingColumns(page, false, false, 1);
+      await outlineToggle.click();
+      await expectWritingColumns(page, true, false, 2);
+      await captureAcceptanceScreenshot(
+        page,
+        'ui-workbench',
+        `writing-${viewportWidth}-outline-only.png`,
+      );
+      await contextToggle.click();
+      await expectWritingColumns(page, true, true, 2);
+      await expect(editor).toHaveText(draftText);
+    }
+  } finally {
+    await closeGracefully(application);
+  }
+});

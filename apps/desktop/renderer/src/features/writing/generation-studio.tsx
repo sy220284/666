@@ -100,12 +100,14 @@ export function GenerationStudio(props: GenerationStudioProps) {
       <header>
         <div>
           <h3>生成任务</h3>
-          <p>进度来自已保存的生成记录与任务状态，不使用模拟百分比。</p>
+          <p>选择本次写作任务，补充要求后开始生成。</p>
         </div>
         <span
           className="generation-run-state"
           data-generation-run-status
           data-status={activeRun?.status ?? 'idle'}
+          role="status"
+          aria-live="polite"
         >
           {generationStatus}
         </span>
@@ -131,6 +133,13 @@ export function GenerationStudio(props: GenerationStudioProps) {
           onClick={() => props.onGenerationModeChange('rewrite')}
         >
           改写选中内容
+        </button>
+        <button
+          type="button"
+          aria-pressed={generationMode === 'merge'}
+          onClick={() => props.onGenerationModeChange('merge')}
+        >
+          融合建议稿
         </button>
       </div>
       {generationMode === 'chapter' ? (

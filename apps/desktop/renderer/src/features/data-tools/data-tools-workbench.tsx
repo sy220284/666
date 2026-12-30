@@ -45,7 +45,7 @@ export function DataToolsWorkbench({
         <div>
           <p className="eyebrow">本地作品安全</p>
           <h1>恢复与数据工具</h1>
-          <p>恢复点、只读导出和文本导入导出继续由本地服务执行校验与原子写入。</p>
+          <p>为作品留一份可返回的底稿，或整理成可交付的文稿。所有文件都保存在本地。</p>
         </div>
         <button className="quiet-button" data-close-recovery type="button" onClick={onClose}>
           返回
@@ -207,12 +207,34 @@ function RecoveryPanel({
     <section className="recovery-grid">
       <div className="feature-card recovery-summary">
         <h2>保护状态</h2>
-        <p>作品数据库：{resource.data?.databaseMode ?? '读取中'}</p>
-        <p>兼容原因：{resource.data?.readOnlyReason ?? '无'}</p>
-        <p>
-          空间：{formatBytes(resource.data?.space.totalBytes ?? 0)} /
-          {formatBytes(resource.data?.space.quotaBytes ?? 0)}
-        </p>
+        {resource.data ? (
+          <dl className="recovery-summary__facts">
+            <div>
+              <dt>作品数据库</dt>
+              <dd>{resource.data.databaseMode === 'read-only' ? '只读保护' : '可读写'}</dd>
+            </div>
+            {resource.data.readOnlyReason ? (
+              <div>
+                <dt>只读原因</dt>
+                <dd>{resource.data.readOnlyReason}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>备份空间</dt>
+              <dd>
+                {formatBytes(resource.data.space.totalBytes)} /{' '}
+                {formatBytes(resource.data.space.quotaBytes)}
+              </dd>
+            </div>
+            <div>
+              <dt>可用恢复点</dt>
+              <dd>{resource.data.checkpoints.length} 份</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="feature-status">正在读取保护状态…</p>
+        )}
+        <p className="workbench-hint">恢复操作会创建新项目，当前项目保持不变。</p>
         <button
           className="primary-button"
           data-create-checkpoint
@@ -243,7 +265,11 @@ function RecoveryPanel({
           创建并保护命名快照
         </button>
         <p className="feature-status" data-recovery-status role="status">
-          {command.error ? authorErrorSummary(command.error) : status}
+          {command.error
+            ? authorErrorSummary(command.error)
+            : resource.error
+              ? authorErrorSummary(resource.error)
+              : status}
         </p>
       </div>
       <div className="feature-card">
@@ -547,7 +573,7 @@ function TextIoPanel({
     <section className="text-io-grid" data-text-io-dialog>
       <div className="feature-card">
         <h2>TXT / Markdown / DOCX导入</h2>
-        <p>选择文件后先形成内存计划；DOCX会先经过隔离的ZIP与关系安全检查。</p>
+        <p>先预览卷章与拆分结果，再确认导入。原文件不会被修改，导入前会检查文件完整性。</p>
         <label>
           编码
           <select

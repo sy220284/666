@@ -382,7 +382,13 @@ export function IdeaCapsulePanel({
   };
 
   return (
-    <section className="feature-card" data-idea-capsule aria-label="灵感胶囊">
+    <section
+      className="feature-card idea-capsule-panel"
+      id="planning-inspiration"
+      tabIndex={-1}
+      data-idea-capsule
+      aria-label="灵感胶囊"
+    >
       <div className="feature-card__heading">
         <div>
           <p className="eyebrow">灵感胶囊</p>
@@ -402,7 +408,7 @@ export function IdeaCapsulePanel({
         </select>
       </div>
 
-      <div className="feature-row">
+      <div className="idea-exploration-controls">
         <label>
           类型
           <select
@@ -490,7 +496,7 @@ export function IdeaCapsulePanel({
         </label>
       </div>
 
-      <label>
+      <label className="idea-instruction-field">
         想探索什么
         <textarea
           data-idea-instruction
@@ -535,9 +541,9 @@ export function IdeaCapsulePanel({
         <p data-idea-empty>这里还没有灵感。</p>
       ) : null}
 
-      <div data-idea-list>
+      <div className="idea-card-grid" data-idea-list>
         {ideas.map((idea) => (
-          <article className="feature-row" data-idea-card={idea.id} key={idea.id}>
+          <article className="idea-direction-card" data-idea-card={idea.id} key={idea.id}>
             <div>
               <strong>{idea.title}</strong>
               <span>

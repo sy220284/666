@@ -51,6 +51,8 @@ export function BeginnerPlanningQuestions({
   return (
     <section
       className="beginner-planning-workbench"
+      id="planning-core"
+      tabIndex={-1}
       data-planning-dialog
       data-planning-disclosure="beginner"
       aria-label="简明规划"
@@ -59,7 +61,10 @@ export function BeginnerPlanningQuestions({
         <div>
           <p className="eyebrow">简明规划</p>
           <h1>用四个问题建立作品方向</h1>
-          <p>简明规划只减少当前显示内容，仍然读取和保存同一份{authorTerm('projectBrief')}。</p>
+          <p>
+            先定故事、读者、主角与冲突。需要展开时，再打开完整规划；两种模式共用同一份
+            {authorTerm('projectBrief')}。
+          </p>
         </div>
         <div className="feature-heading__actions">
           <button
@@ -85,6 +90,12 @@ export function BeginnerPlanningQuestions({
               ? '作品核心保存失败，已有内容保持不变。'
               : status}
       </p>
+
+      {resource.error || resource.state === 'cancelled' ? (
+        <button className="quiet-button" type="button" onClick={() => void resource.refresh()}>
+          重新读取作品核心
+        </button>
+      ) : null}
 
       {skipped ? (
         <section className="feature-card beginner-planning-skip" data-brief-skipped>
@@ -150,7 +161,7 @@ function BeginnerBriefForm({
         <span>描述最核心的对抗关系和代价。</span>
         <textarea name="coreConflict" defaultValue={brief.coreConflict} />
       </label>
-      <div className="inline-actions">
+      <div className="inline-actions planning-form-footer">
         <button className="primary-button" data-save-brief disabled={disabled} type="submit">
           保存四项核心方向
         </button>

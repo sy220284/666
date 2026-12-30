@@ -14,12 +14,12 @@ export function TaskBar({ tasks, foregroundTaskId, onCancel }: TaskBarProps) {
 
   return (
     <aside className="react-task-bar" data-react-task-bar aria-label="生成任务">
-      <strong>
+      <strong aria-live="polite" aria-atomic="true">
         进行中 {model.runningCount} · 等待开始 {model.queuedCount}
       </strong>
-      <div className="react-task-bar__items">
+      <ul className="react-task-bar__items">
         {model.items.map((item) => (
-          <div className="react-task-bar__item" data-foreground={item.foreground} key={item.taskId}>
+          <li className="react-task-bar__item" data-foreground={item.foreground} key={item.taskId}>
             <span>
               {item.taskLabel} · {item.stageLabel} · {formatElapsed(item.elapsedMs)}
             </span>
@@ -30,9 +30,9 @@ export function TaskBar({ tasks, foregroundTaskId, onCancel }: TaskBarProps) {
             >
               取消任务
             </button>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </aside>
   );
 }

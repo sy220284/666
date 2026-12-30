@@ -29,6 +29,7 @@ import type { AiReadiness } from '../runtime/ai-readiness.js';
 import type { CapabilityMatrix } from '../runtime/capability-matrix.js';
 import type { AppDisclosureMode, PrimaryNavigationId } from '../shell/app-shell-model.js';
 import type { AuthorNavigationTarget } from '../shell/navigation-target.js';
+import type { SettingsBasicSectionId } from '../shell/settings-navigation-model.js';
 import type { HomeHealthSignal } from '../shell/home-dashboard-model.js';
 import type { RendererRouteId, RendererSelectionState } from '../state/ui-state-boundary.js';
 import { continuationRoute, isWritingRoute } from './app-shell-helpers.js';
@@ -64,7 +65,11 @@ export interface AppShellPagesProps {
   readonly onOpenSelected: (recover: boolean) => Promise<void>;
   readonly onRelocateRecent: (projectId: string) => Promise<void>;
   readonly onRemoveRecent: (projectId: string) => Promise<void>;
-  readonly onNavigate: (navigationId: PrimaryNavigationId) => void;
+  readonly onNavigate: (
+    navigationId: PrimaryNavigationId,
+    section?: SettingsBasicSectionId,
+  ) => void;
+  readonly settingsInitialSection?: SettingsBasicSectionId;
   readonly onNavigateToAuthorTarget: (target: AuthorNavigationTarget) => void;
   readonly onTransitionToRoute: (route: RendererRouteId) => Promise<boolean>;
   readonly onCloseSettings: () => void;
@@ -119,7 +124,15 @@ export function AppShellPages(props: AppShellPagesProps) {
           onNavigate={props.onNavigate}
           onWritingAction={props.onNavigateToAuthorTarget}
           onOpenRecent={(projectId) => void props.onOpenRecent(projectId)}
-          onOpenRecovery={() => void props.onTransitionToRoute('recovery')}
+          onOpenRecovery={() => {
+            props.onDataToolsSectionChange('recovery');
+            void props.onTransitionToRoute('recovery');
+          }}
+          onOpenDelivery={() => {
+            props.onDataToolsSectionChange('import-export');
+            void props.onTransitionToRoute('recovery');
+          }}
+          onOpenResource={(route) => void props.onTransitionToRoute(route)}
           onOpenSelected={(recover) => void props.onOpenSelected(recover)}
           onRelocateRecent={(projectId) => void props.onRelocateRecent(projectId)}
           onRemoveRecent={(projectId) => void props.onRemoveRecent(projectId)}
@@ -139,6 +152,7 @@ export function AppShellPages(props: AppShellPagesProps) {
           providers={props.providers}
           settings={props.settings}
           aiReady={props.aiReadiness.status === 'ready'}
+          initialSection={props.settingsInitialSection ?? 'general'}
           onProvidersChanged={props.onProvidersChanged}
           onProviderConnectionVerified={props.onProviderConnectionVerified}
           onProviderInvalidated={props.onProviderInvalidated}

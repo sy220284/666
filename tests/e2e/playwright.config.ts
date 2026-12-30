@@ -21,6 +21,7 @@ const groups = [
     'visual-regression.spec.ts',
     'structure-recovery.spec.ts',
     'accessibility.spec.ts',
+    'workbench-navigation-experience.spec.ts',
     'm1-09-import-export.spec.ts',
     'candidate-undo.spec.ts',
     'm8-04-author-experience.spec.ts',

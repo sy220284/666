@@ -37,7 +37,7 @@ export function NarrativePlanningPanel({
   );
 
   return (
-    <section className="feature-card" data-narrative-planning-dialog>
+    <section className="feature-card canon-narrative-panel" data-narrative-planning-dialog>
       <div className="feature-card__heading">
         <div>
           <h2>伏笔生命周期与人物弧光</h2>
@@ -53,6 +53,7 @@ export function NarrativePlanningPanel({
       </div>
       <div className="filter-bar">
         <input
+          aria-label="搜索伏笔、弧光或节点"
           data-narrative-planning-query
           placeholder="搜索伏笔、弧光或节点"
           type="search"
@@ -60,6 +61,7 @@ export function NarrativePlanningPanel({
           onChange={(event) => setQuery(event.target.value)}
         />
         <ChapterNameSelect
+          aria-label="参考章节"
           data-narrative-reference-chapter
           emptyLabel="全部章节"
           references={references}
@@ -76,7 +78,7 @@ export function NarrativePlanningPanel({
           包含已结束记录
         </label>
       </div>
-      <p className="feature-status" data-narrative-planning-status>
+      <p className="feature-status" data-narrative-planning-status role="status">
         {resource.error
           ? `读取失败：${authorErrorSummary(resource.error)}`
           : resource.state === 'success'

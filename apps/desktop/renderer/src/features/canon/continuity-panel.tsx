@@ -44,7 +44,7 @@ export function ContinuityPanel({
   );
 
   return (
-    <section className="feature-card" data-continuity-dialog>
+    <section className="feature-card canon-continuity-panel" data-continuity-dialog>
       <div className="feature-card__heading">
         <div>
           <h2>动态状态、时间线与知情信息</h2>
@@ -86,7 +86,7 @@ export function ContinuityPanel({
           包含归档事件
         </label>
       </div>
-      <p className="feature-status" data-continuity-status>
+      <p className="feature-status" data-continuity-status role="status">
         {resource.error
           ? `读取失败：${authorErrorSummary(resource.error)}`
           : resource.state === 'success'

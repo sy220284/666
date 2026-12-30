@@ -467,15 +467,16 @@ export function JournalWorkbench({
 
   return (
     <section className="feature-workbench journal-workbench" data-testid="journal-workbench">
-      <header className="feature-header">
+      <header className="feature-heading">
         <div>
           <p className="eyebrow">长期项目复盘</p>
-          <h2>创作日志</h2>
-          <p>把写作、定稿、智能采用、设定变化和检查处理汇成可追溯时间线。</p>
+          <h1>创作日志</h1>
+          <p>回看写下的文字、做过的决定，留住下一次创作值得沿用的方法。</p>
           <small>日期窗口按作品时区 {projectTimeZone} 计算。</small>
         </div>
-        <div>
+        <div className="feature-heading__actions">
           <button
+            className="primary-button"
             type="button"
             disabled={readOnly || pending !== null}
             onClick={() => {
@@ -498,7 +499,9 @@ export function JournalWorkbench({
         </div>
       </header>
 
-      <p role="status">{notice}</p>
+      <p className="feature-status" role="status" aria-live="polite">
+        {notice}
+      </p>
 
       <div className="journal-toolbar">
         <label>
@@ -551,7 +554,14 @@ export function JournalWorkbench({
 
       {catalog === null ? <p className="empty-state">正在读取创作日志…</p> : null}
       {catalog?.entries.length === 0 ? (
-        <p className="empty-state">还没有日志。生成一次复盘后，这里会开始积累创作时间线。</p>
+        <div className="workbench-empty">
+          <span className="workbench-empty__mark" aria-hidden="true">
+            记
+          </span>
+          <h2>从今天的一笔开始</h2>
+          <p>还没有日志。生成一次复盘后，这里会开始积累创作时间线。</p>
+          <p>点击“今日复盘”，查看实际写作记录；无需配置智能连接。</p>
+        </div>
       ) : null}
 
       <ol className="journal-timeline">
@@ -560,17 +570,41 @@ export function JournalWorkbench({
           const expanded = expandedId === entry.id;
           return (
             <li key={entry.id} className="journal-entry">
-              <button type="button" onClick={() => setExpandedId(expanded ? null : entry.id)}>
+              <button
+                className="journal-entry__toggle"
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={expanded ? `journal-entry-${entry.id}` : undefined}
+                onClick={() => setExpandedId(expanded ? null : entry.id)}
+              >
                 <strong>{formatPeriod(entry, projectTimeZone)}</strong>
                 <small>{statusText(entry)}</small>
+                <span aria-hidden="true">{expanded ? '收起 −' : '展开 +'}</span>
               </button>
-              <p>
-                净字数 {summary.writing.netCharacters} · 写作会话 {summary.writing.sessions} · 定稿{' '}
-                {summary.versions.finalized} · 采用建议稿 {summary.generation.acceptedCandidates} ·
-                已处理检查 {summary.review.validationIssuesResolved}
-              </p>
+              <dl className="journal-entry__metrics">
+                <div>
+                  <dt>净字数</dt>
+                  <dd>{summary.writing.netCharacters}</dd>
+                </div>
+                <div>
+                  <dt>写作会话</dt>
+                  <dd>{summary.writing.sessions}</dd>
+                </div>
+                <div>
+                  <dt>定稿</dt>
+                  <dd>{summary.versions.finalized}</dd>
+                </div>
+                <div>
+                  <dt>采用建议稿</dt>
+                  <dd>{summary.generation.acceptedCandidates}</dd>
+                </div>
+                <div>
+                  <dt>已处理检查</dt>
+                  <dd>{summary.review.validationIssuesResolved}</dd>
+                </div>
+              </dl>
               {expanded ? (
-                <div className="journal-entry-detail">
+                <div className="journal-entry-detail" id={`journal-entry-${entry.id}`}>
                   <p>
                     活跃 {Math.round(summary.writing.activeSeconds / 60)} 分钟 · 涉及章节{' '}
                     {summary.writing.touchedChapters} · 灵感转换 {summary.ideas.converted} · 备份{' '}
@@ -583,7 +617,7 @@ export function JournalWorkbench({
                     {summary.knowledge.arcChanges}
                   </p>
                   {summary.navigationReferences.length > 0 ? (
-                    <div aria-label="本期相关内容">
+                    <div className="inline-actions" aria-label="本期相关内容">
                       {summary.navigationReferences.map((reference) => (
                         <button
                           type="button"
@@ -626,6 +660,7 @@ export function JournalWorkbench({
                     />
                   </label>
                   <button
+                    className="primary-button"
                     type="button"
                     disabled={readOnly || pending !== null}
                     onClick={() => void saveNote(entry)}

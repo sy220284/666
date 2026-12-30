@@ -29,12 +29,22 @@ describe('M3-08 React运行底座', () => {
 
   it('按责任域加载Base、Layout、Components与Theme样式层', async () => {
     const rendererRoot = path.join(process.cwd(), 'apps/desktop/renderer');
-    const [buildSource, htmlSource, baseStyles, layoutStyles, themeStyles] = await Promise.all([
+    const [
+      buildSource,
+      htmlSource,
+      baseStyles,
+      layoutStyles,
+      themeStyles,
+      shellStyles,
+      writingStyles,
+    ] = await Promise.all([
       readFile(path.join(rendererRoot, 'build-assets.mjs'), 'utf8'),
       readFile(path.join(rendererRoot, 'src/index.html'), 'utf8'),
       readFile(path.join(rendererRoot, 'src/styles/base.css'), 'utf8'),
       readFile(path.join(rendererRoot, 'src/styles/layout.css'), 'utf8'),
       readFile(path.join(rendererRoot, 'src/styles/themes.css'), 'utf8'),
+      readFile(path.join(rendererRoot, 'src/styles/components/01-shell.css'), 'utf8'),
+      readFile(path.join(rendererRoot, 'src/styles/components/05-writing.css'), 'utf8'),
     ]);
 
     for (const stylePath of [
@@ -51,8 +61,23 @@ describe('M3-08 React运行底座', () => {
     expect(layoutStyles).toContain('@layer layout');
     expect(themeStyles).toContain('@layer themes');
     expect(themeStyles).toContain('container-type: inline-size');
-    expect(themeStyles).toContain('@container author-main (max-width: 1120px)');
-    expect(themeStyles).toContain("body[data-visual-theme-variant='dark'] .worldforge-editor");
+    expect(themeStyles).toContain("body[data-visual-theme-variant='dark']");
+    expect(themeStyles).toContain("body[data-visual-theme-variant='eye-care']");
+    expect(themeStyles).toContain("body[data-visual-theme-variant='high-contrast']");
+    expect(themeStyles).not.toMatch(/\.writing-grid|\.worldforge-editor/u);
+    expect(writingStyles).toContain('@container writing-workbench (max-width: 70rem)');
+    expect(writingStyles).toContain('@container writing-workbench (max-width: 45rem)');
+    expect(writingStyles).toMatch(
+      /\.writing-grid\[data-outline-visible='false'\]\[data-context-visible='false'\]\s*\{\s*grid-template-columns: minmax\(0, 1fr\);/u,
+    );
+    expect(writingStyles).toContain("content: '已锁定'");
+    expect(shellStyles).toContain('var(--color-nav-selected-text)');
+    expect(shellStyles).toContain('--app-shell-nav-width');
+    expect(baseStyles).toContain('font-size: calc(16px * var(--ui-scale))');
+    expect(layoutStyles).toContain('height: 100dvh');
+    expect(layoutStyles).toMatch(/\.react-nav-toggle,\s*\.react-nav-scrim\s*\{\s*display: none;/u);
+    expect(layoutStyles).not.toContain('.workspace-frame {');
+    expect(shellStyles).not.toContain('.worldforge-editor {');
     for (const retiredStyle of ['styles.css', 'm3.css', 'm8-07.css']) {
       await expect(
         readFile(path.join(rendererRoot, 'src', retiredStyle), 'utf8'),

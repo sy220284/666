@@ -41,6 +41,7 @@ export function LongformAiSettingsPanel({
 }: LongformAiSettingsPanelProps) {
   const [settings, setSettings] = useState<LongformAiSettings | null>(null);
   const [digests, setDigests] = useState<readonly StoryDigest[]>([]);
+  const [digestsLoaded, setDigestsLoaded] = useState(false);
   const [structure, setStructure] = useState<ProjectStructure | null>(null);
   const [pending, setPending] = useState<string | null>('load');
   const [message, setMessage] = useState('正在读取这部作品的长篇创作设置…');
@@ -60,6 +61,7 @@ export function LongformAiSettingsPanel({
     clearDirty();
     setSettings(null);
     setDigests([]);
+    setDigestsLoaded(false);
     setStructure(null);
     setSampleSelection(null);
     setSceneName('');
@@ -91,7 +93,10 @@ export function LongformAiSettingsPanel({
     ]).then(([settingsOutcome, digestOutcome, structureOutcome]) => {
       if (controller.signal.aborted) return;
       if (settingsOutcome.state === 'success') setSettings(settingsOutcome.data);
-      if (digestOutcome.state === 'success') setDigests(digestOutcome.data.digests);
+      if (digestOutcome.state === 'success') {
+        setDigests(digestOutcome.data.digests);
+        setDigestsLoaded(true);
+      }
       if (structureOutcome.state === 'success') setStructure(structureOutcome.data);
       const failure = [settingsOutcome, digestOutcome, structureOutcome].find(
         (outcome) => outcome.state === 'failure',
@@ -185,6 +190,7 @@ export function LongformAiSettingsPanel({
       setPending(null);
       if (digestOutcome.state === 'success') {
         setDigests(digestOutcome.data.digests);
+        setDigestsLoaded(true);
         setMessage(
           `长篇记忆已更新，共整理 ${outcome.data.rebuilt.length} 项；${outcome.data.skippedUnfinalizedChapters} 章尚未定稿，未纳入记忆。`,
         );
@@ -373,6 +379,11 @@ export function LongformAiSettingsPanel({
           ”整理已定稿正文的长期记忆，并按任务选择已有智能连接。正文、人物和设定仍是最终依据。
         </p>
       </header>
+      <nav className="longform-section-links" aria-label="长篇创作分区">
+        <a href="#longform-memory-title">长篇记忆</a>
+        <a href="#longform-style-title">文风档案</a>
+        <a href="#longform-routing-title">智能任务分配</a>
+      </nav>
       {readOnly ? (
         <p className="react-safety-banner">当前作品为只读模式，只能查看这些设置。</p>
       ) : null}
@@ -384,10 +395,18 @@ export function LongformAiSettingsPanel({
         <div className="longform-ai-card__heading">
           <div>
             <h3 id="longform-memory-title">长篇记忆</h3>
-            <p>
-              已整理 {memoryCounts.chapters} 章、{memoryCounts.volumes} 卷
-              {memoryCounts.project ? '和全书脉络' : ''}；有 {memoryCounts.stale} 项等待更新。
-            </p>
+            {!digestsLoaded ? (
+              <p>
+                {pending === 'load'
+                  ? '正在读取已定稿内容的记忆状态…'
+                  : '记忆状态尚未读取，请核对上方提示。'}
+              </p>
+            ) : (
+              <p>
+                已整理 {memoryCounts.chapters} 章、{memoryCounts.volumes} 卷
+                {memoryCounts.project ? '和全书脉络' : ''}；有 {memoryCounts.stale} 项等待更新。
+              </p>
+            )}
           </div>
           <button
             className="quiet-button"
@@ -420,9 +439,9 @@ export function LongformAiSettingsPanel({
               </li>
             ))}
           </ul>
-        ) : (
+        ) : digestsLoaded ? (
           <p className="longform-ai-empty">尚无长篇记忆。章节定稿后会自动整理，也可手动重建。</p>
-        )}
+        ) : null}
       </section>
 
       <section className="longform-ai-card" aria-labelledby="longform-style-title">

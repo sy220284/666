@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 
 import type { ProjectStructure, SearchResultItem } from '@worldforge/contracts';
 
@@ -58,6 +58,7 @@ export function CommandPalette({
   onNavigateTarget,
 }: CommandPaletteProps) {
   const input = useRef<HTMLInputElement>(null);
+  const resultsId = useId();
   const [query, setQuery] = useState('');
   const [structure, setStructure] = useState<ProjectStructure | null>(null);
   const [foreshadowingItems, setForeshadowingItems] = useState<readonly PaletteItem[]>([]);
@@ -284,17 +285,42 @@ export function CommandPalette({
           <input
             ref={input}
             aria-label="搜索章节、人物、设定、伏笔、版本或命令"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls={resultsId}
+            aria-expanded="true"
+            aria-activedescendant={selected ? `${resultsId}-${selectedIndex}` : undefined}
             placeholder="搜索章节、人物、设定、伏笔、版本或命令"
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <kbd>Esc</kbd>
+          <button
+            className="command-palette__close quiet-button"
+            type="button"
+            aria-label="关闭搜索与命令"
+            onClick={close}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+            }}
+          >
+            <kbd>Esc</kbd>
+          </button>
         </header>
-        <div aria-label="搜索与命令结果" className="command-palette__results" role="listbox">
+        <div className="command-palette__scope">
+          <span>{projectId ? '当前作品与应用命令' : '应用命令'}</span>
+          <span>{items.length} 个匹配项</span>
+        </div>
+        <div
+          id={resultsId}
+          aria-label="搜索与命令结果"
+          className="command-palette__results"
+          role="listbox"
+        >
           {items.map((item, index) => (
             <button
               aria-selected={index === selectedIndex}
+              id={`${resultsId}-${index}`}
               className="command-palette__result"
               data-command-kind={item.kind}
               key={item.id}
@@ -302,6 +328,7 @@ export function CommandPalette({
               type="button"
               onClick={() => execute(item)}
               onMouseEnter={() => setSelectedIndex(index)}
+              onFocus={() => setSelectedIndex(index)}
             >
               <span>
                 <strong>{item.kind === 'command' ? item.command.label : item.label}</strong>
@@ -312,9 +339,18 @@ export function CommandPalette({
               <em>{paletteKindLabel(item)}</em>
             </button>
           ))}
-          {!items.length ? <p className="command-palette__empty">没有匹配项。</p> : null}
+          {!items.length ? (
+            <p className="command-palette__empty">
+              没有匹配项。试试人物名、章节名，或“生成”“设置”等命令。
+            </p>
+          ) : null}
         </div>
-        <footer role="status">{status}</footer>
+        <footer>
+          <span role="status">{status}</span>
+          <span className="command-palette__keys" aria-hidden="true">
+            ↑ ↓ 选择 · Enter 打开
+          </span>
+        </footer>
       </section>
     </div>
   );

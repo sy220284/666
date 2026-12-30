@@ -116,7 +116,7 @@ export function CandidateReviewDisplay(props: CandidateReviewDisplayProps) {
 
   return (
     <>
-      <div className="filter-bar">
+      <div className="filter-bar candidate-review-filter">
         <select
           aria-label="选择建议稿"
           data-candidate-preview-select
@@ -287,6 +287,10 @@ export function CandidateReviewDisplay(props: CandidateReviewDisplayProps) {
             marker="candidate"
           />
           <div className="candidate-apply-panel" data-candidate-apply-panel>
+            <div className="candidate-apply-panel__heading">
+              <h3>确认采用</h3>
+              <p>按段落或场景挑选，也可以采用整稿。锁定段落会继续受到保护。</p>
+            </div>
             <label>
               采用范围
               <select

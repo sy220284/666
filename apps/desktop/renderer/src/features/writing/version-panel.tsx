@@ -218,23 +218,36 @@ export function VersionPanel({
       <header className="feature-card__heading">
         <div>
           <h2>历史版本与比较</h2>
-          <p>
-            历史版本不可变；左侧为当前已保存正文，右侧为选中的历史版本。恢复前会自动留档当前稿。
-          </p>
+          <p>对照当前稿查看修改，选择一版定稿或恢复。恢复前会自动留档当前稿。</p>
         </div>
         <button data-close-versions type="button" disabled={pending} onClick={onClose}>
-          返回正文
+          结束比较
         </button>
       </header>
       <form className="version-create-grid" onSubmit={(event) => void create(event)}>
-        <input data-version-title name="title" maxLength={240} placeholder="版本标题" required />
-        <input data-version-label name="label" maxLength={120} placeholder="标签（可选）" />
-        <input
-          data-version-description
-          name="description"
-          maxLength={2000}
-          placeholder="说明（可选）"
-        />
+        <label>
+          版本标题
+          <input
+            data-version-title
+            name="title"
+            maxLength={240}
+            placeholder="如：结尾修改前"
+            required
+          />
+        </label>
+        <label>
+          标签（可选）
+          <input data-version-label name="label" maxLength={120} placeholder="如：第一稿" />
+        </label>
+        <label>
+          说明（可选）
+          <input
+            data-version-description
+            name="description"
+            maxLength={2000}
+            placeholder="记录本次保留的内容或修改思路"
+          />
+        </label>
         <button
           className="primary-button"
           data-confirm-version
@@ -257,6 +270,7 @@ export function VersionPanel({
                 className="version-row"
                 data-version-id={version.versionId}
                 data-version-row
+                data-selected={selected?.versionId === version.versionId}
                 key={version.versionId}
               >
                 <div>

@@ -88,9 +88,9 @@ export function PlanningWorkbench({
           onStatus={setStatus}
         />
 
-        <main className="planning-center">
+        <div className="planning-center">
           {briefSkipped ? (
-            <section className="feature-card" data-brief-skipped>
+            <section className="feature-card" id="planning-core" tabIndex={-1} data-brief-skipped>
               <h2>作品核心已暂时收起</h2>
               <p>可继续自由规划；恢复后仍从本地服务读取已保存内容。</p>
               <button
@@ -114,7 +114,7 @@ export function PlanningWorkbench({
             />
           )}
 
-          <section className="feature-card outline-card">
+          <section className="feature-card outline-card" id="planning-outline" tabIndex={-1}>
             <div className="feature-card__heading">
               <div>
                 <h2>故事大纲</h2>
@@ -161,12 +161,16 @@ export function PlanningWorkbench({
               onStatus={setStatus}
             />
           ) : (
-            <section className="feature-card">
+            <section
+              className="feature-card planning-scene-empty"
+              id="planning-scenes"
+              tabIndex={-1}
+            >
               <h2>章节与场景</h2>
-              <p>从左侧选择章节后编辑场景。</p>
+              <p>先在卷章目录选择一章，再安排这章的目标、冲突与结果。</p>
             </section>
           )}
-        </main>
+        </div>
 
         <PlanningContextPanel entities={entities.data?.entities ?? []} narrative={narrative.data} />
       </div>

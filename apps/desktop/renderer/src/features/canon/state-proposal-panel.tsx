@@ -208,7 +208,11 @@ export function StateProposalPanel({
   };
 
   return (
-    <section className="feature-card" data-ai-review-dialog data-state-proposal-dialog>
+    <section
+      className="feature-card canon-review-panel"
+      data-ai-review-dialog
+      data-state-proposal-dialog
+    >
       <div className="feature-card__heading">
         <div>
           <h2>智能审阅与章节状态</h2>
@@ -293,7 +297,7 @@ export function StateProposalPanel({
           ? `作品：${projectName} · 待确认 ${reviewCatalog?.summary.pending ?? 0} · 已处理 ${reviewCatalog?.summary.resolved ?? 0} · 来源变化 ${reviewCatalog?.summary.stale ?? 0}`
           : `作品：${projectName} · 审阅汇总读取中…`}
       </p>
-      <p className="feature-status" data-state-proposal-status>
+      <p className="feature-status" data-state-proposal-status role="status">
         {command.error
           ? `处理失败：${authorErrorSummary(command.error)}`
           : resource.error

@@ -163,7 +163,7 @@ export function SceneBeatPanel({
   };
 
   return (
-    <section className="feature-card">
+    <section className="feature-card planning-scenes-card" id="planning-scenes" tabIndex={-1}>
       <div className="feature-card__heading">
         <div>
           <h2>章节与场景</h2>

@@ -325,6 +325,14 @@ test('renders only persisted recent projects and restores general settings after
   await firstWindow.waitForFunction(() => document.body.dataset.rendererReady === 'true');
   await expect(firstWindow.locator('[data-recent-empty]')).toBeVisible();
   await expect(firstWindow.locator('[data-recent-card]')).toHaveCount(0);
+  // Seed a real persisted legacy preference, then reopen the renderer as an upgraded author would.
+  const legacySettings = await firstWindow.evaluate(async () => {
+    const bridge = (globalThis as unknown as { readonly worldforge: WorldforgeBridge }).worldforge;
+    return bridge.settings.set({ themeId: 'theme-b' });
+  });
+  expect(legacySettings).toMatchObject({ ok: true, data: { settings: { themeId: 'theme-b' } } });
+  await firstWindow.reload();
+  await firstWindow.waitForFunction(() => document.body.dataset.rendererReady === 'true');
   await firstWindow.locator('[data-open-settings]').click();
   await expect(firstWindow.locator('[data-settings-dialog]')).toBeVisible();
   await firstWindow.locator('[data-default-mode]').selectOption('professional');
@@ -343,7 +351,7 @@ test('renders only persisted recent projects and restores general settings after
     data: { settings: { defaultMode: 'professional' } },
   });
   await firstWindow.locator('[data-settings-navigation="appearance"]').click();
-  await firstWindow.locator('[data-theme-id]').selectOption('theme-b');
+  await expect(firstWindow.locator('[data-theme-id]')).toHaveCount(0);
   await firstWindow.locator('[data-theme-variant]').selectOption('dark');
   await firstWindow.locator('[data-reduce-motion]').check();
   await firstWindow.locator('[data-save-settings]').click();
@@ -397,7 +405,8 @@ test('renders only persisted recent projects and restores general settings after
     await page.locator('[data-open-settings]').click();
     await expect(page.locator('[data-default-mode]')).toHaveValue('professional');
     await page.locator('[data-settings-navigation="appearance"]').click();
-    await expect(page.locator('[data-theme-id]')).toHaveValue('theme-b');
+    await expect(page.locator('[data-theme-id]')).toHaveCount(0);
+    await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-b');
     await expect(page.locator('[data-theme-variant]')).toHaveValue('dark');
     await expect(page.locator('[data-reduce-motion]')).toBeChecked();
     await page.locator('[data-close-settings]').click();
@@ -960,8 +969,8 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
       });
       expect(layout.mode).toBe(scenario.mode);
       expect(layout.horizontalOverflow).toBeLessThanOrEqual(1);
-      expect(layout.homeWidth).toBeGreaterThan(500);
-      expect(layout.homeWidth).toBeLessThanOrEqual(1_181);
+      expect(layout.homeWidth).toBeGreaterThanOrEqual(1_400);
+      expect(layout.homeWidth).toBeLessThanOrEqual(1_481);
       expect(layout.homeLeft).toBeGreaterThanOrEqual(layout.mainLeft - 1);
       expect(layout.homeRight).toBeLessThanOrEqual(layout.mainRight + 1);
       expect(layout.topRight).toBeLessThanOrEqual(layout.innerWidth + 1);
@@ -1076,7 +1085,7 @@ test('uses real Chromium device scaling for the 2560×1440 DPI matrix', async ()
       expect(displayScaleFactor).toBeCloseTo(scenario.scaleFactor, 2);
       expect(rendererMetrics.horizontalOverflow).toBeLessThanOrEqual(1);
       expect(rendererMetrics.homeRight).toBeLessThanOrEqual(rendererMetrics.innerWidth + 1);
-      expect(rendererMetrics.homeWidth).toBeLessThanOrEqual(1_181);
+      expect(rendererMetrics.homeWidth).toBeLessThanOrEqual(1_481);
       expect(rendererMetrics.navWidth).toBeGreaterThanOrEqual(220);
       await captureMatrixScreenshot(page, screenshotDirectory, scenario.name, 2_560, 1_440);
     } finally {
@@ -1121,7 +1130,6 @@ test('creates immutable Versions, finalizes one, and restores it as a new Draft'
       return draft.ok ? draft.data.draftId : null;
     });
 
-    await openDetails(page, 'details.writing-more-menu');
     await page.locator('[data-create-version]').click();
     await page.locator('[data-version-title]').fill('首稿');
     await page.locator('[data-version-label]').fill('第一阶段');
@@ -1141,7 +1149,6 @@ test('creates immutable Versions, finalizes one, and restores it as a new Draft'
     await expect(page.locator('[data-draft-state]')).toHaveText(/^自动保存完成$/u, {
       timeout: 3_000,
     });
-    await openDetails(page, 'details.writing-more-menu');
     await page.locator('[data-open-versions]').click();
     await page.locator('[data-version-action="restore"]').click();
     await expect(page.locator('[data-draft-state]')).toHaveText('已从只读历史版本恢复为新当前稿。');
@@ -1195,7 +1202,6 @@ test('creates a verified recovery point, restores a new project and exports a Ve
     await expect(page.locator('[data-draft-state]')).toHaveText(/^自动保存完成$/u, {
       timeout: 3_000,
     });
-    await openDetails(page, 'details.writing-more-menu');
     await page.locator('[data-create-version]').click();
     await page.locator('[data-version-title]').fill('恢复导出版本');
     await page.locator('[data-confirm-version]').click();

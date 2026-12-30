@@ -511,7 +511,7 @@ export function CandidateReviewPanel({
       <header className="feature-card__heading">
         <div>
           <h2>智能创作与建议稿工作台</h2>
-          <p>生成只读取已保存的权威数据；骨架与正文候选使用独立的审阅、采用规则。</p>
+          <p>先确定创作方向，再审阅建议稿。只有你选择采用的内容才会进入当前稿。</p>
         </div>
       </header>
       <GenerationStudio

@@ -46,7 +46,13 @@ class FocusTarget {
 }
 
 let previousFocus: FocusTarget;
-let keydown: ((event: { readonly key: string; preventDefault(): void }) => void) | null = null;
+let keydown:
+  | ((event: {
+      readonly key: string;
+      readonly isComposing?: boolean;
+      preventDefault(): void;
+    }) => void)
+  | null = null;
 let activeRenderer: TestRenderer | null = null;
 const focusedControls: FocusTarget[] = [];
 
@@ -178,6 +184,127 @@ describe('M12-04 author interaction convergence', () => {
     expect(authorGenerationStageLabel('completed', 'succeeded')).toBe('已完成');
     expect(authorGenerationStageLabel('completed', 'failed')).toBe('失败');
     expect(authorGenerationStageLabel('completed', 'cancelled')).toBe('已取消');
+  });
+
+  it('contains Tab navigation in the dialog without intercepting intermediate controls', async () => {
+    if (!activeRenderer) throw new Error('AUTHOR_DIALOG_HOST_NOT_MOUNTED');
+    await act(async () => {
+      void authorPrompt({ title: '填写章节名称' });
+    });
+    const modal = activeRenderer.root.findAll((item) => item.props.role === 'dialog')[0];
+    const onKeyDown = modal?.props.onKeyDown;
+    if (typeof onKeyDown !== 'function') throw new Error('MISSING_DIALOG_FOCUS_CONTAINMENT');
+    const control = () => ({
+      focus: vi.fn(),
+      tabIndex: 0,
+      matches: () => false,
+      closest: () => null,
+      getClientRects: () => [{}],
+    });
+    const first = control();
+    const middle = control();
+    const last = control();
+    const disabled = { ...control(), matches: () => true };
+    const hidden = { ...control(), getClientRects: () => [] };
+    const negativeTab = { ...control(), tabIndex: -1 };
+    const inert = { ...control(), closest: () => ({}) };
+    const ownerDocument = { activeElement: last };
+    const dialog = {
+      ownerDocument,
+      querySelectorAll: () => [negativeTab, hidden, first, middle, last, disabled, inert],
+      contains: (candidate: unknown) => [first, middle, last].some((item) => item === candidate),
+      focus: vi.fn(),
+    };
+    const preventDefault = vi.fn();
+    onKeyDown({ key: 'Tab', shiftKey: false, currentTarget: dialog, preventDefault });
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(first.focus).toHaveBeenCalledOnce();
+    expect(disabled.focus).not.toHaveBeenCalled();
+    expect(hidden.focus).not.toHaveBeenCalled();
+
+    preventDefault.mockClear();
+    ownerDocument.activeElement = first;
+    onKeyDown({ key: 'Tab', shiftKey: true, currentTarget: dialog, preventDefault });
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(last.focus).toHaveBeenCalledOnce();
+
+    preventDefault.mockClear();
+    ownerDocument.activeElement = middle;
+    onKeyDown({ key: 'Tab', shiftKey: false, currentTarget: dialog, preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('returns focus to the modal when controls are absent or focus escaped outside', async () => {
+    if (!activeRenderer) throw new Error('AUTHOR_DIALOG_HOST_NOT_MOUNTED');
+    await act(async () => {
+      void authorConfirm({ title: '继续操作' });
+    });
+    const modal = activeRenderer.root.findAll((item) => item.props.role === 'dialog')[0];
+    const onKeyDown = modal?.props.onKeyDown;
+    if (typeof onKeyDown !== 'function') throw new Error('MISSING_DIALOG_FOCUS_CONTAINMENT');
+    const focus = vi.fn();
+    const first = {
+      focus: vi.fn(),
+      tabIndex: 0,
+      matches: () => false,
+      closest: () => null,
+      getClientRects: () => [{}],
+    };
+    const preventDefault = vi.fn();
+    const dialog = {
+      ownerDocument: { activeElement: null },
+      querySelectorAll: () => [first],
+      contains: () => false,
+      focus,
+    };
+    onKeyDown({ key: 'Tab', shiftKey: false, currentTarget: dialog, preventDefault });
+    expect(first.focus).toHaveBeenCalledOnce();
+    onKeyDown({
+      key: 'Tab',
+      shiftKey: false,
+      currentTarget: { ...dialog, querySelectorAll: () => [] },
+      preventDefault,
+    });
+    expect(focus).toHaveBeenCalledOnce();
+    expect(preventDefault).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not submit or cancel while the author is composing Chinese text', async () => {
+    if (!activeRenderer) throw new Error('AUTHOR_DIALOG_HOST_NOT_MOUNTED');
+    let text!: Promise<string | null>;
+    await act(async () => {
+      text = authorPrompt({ title: '填写章节名称' });
+    });
+    const onKeyDown = node(activeRenderer.root, 'data-author-dialog-input').props.onKeyDown;
+    if (typeof onKeyDown !== 'function') throw new Error('MISSING_AUTHOR_INPUT_KEY_HANDLER');
+    await act(async () => {
+      onKeyDown({ key: 'Enter', nativeEvent: { isComposing: true } });
+      keydown?.({ key: 'Escape', isComposing: true, preventDefault: vi.fn() });
+    });
+    expect(activeRenderer.root.findAll((item) => item.props.role === 'dialog')).toHaveLength(1);
+    await change(activeRenderer.root, '新章节');
+    const updatedKeyDown = node(activeRenderer.root, 'data-author-dialog-input').props.onKeyDown;
+    if (typeof updatedKeyDown !== 'function') throw new Error('MISSING_AUTHOR_INPUT_KEY_HANDLER');
+    await act(async () => {
+      updatedKeyDown({ key: 'Enter', nativeEvent: { isComposing: false } });
+    });
+    expect(await text).toBe('新章节');
+
+    let deletion!: Promise<boolean>;
+    await act(async () => {
+      deletion = authorConfirmName({ title: '确认删除', expectedName: '第一章' });
+    });
+    await change(activeRenderer.root, '第一章');
+    const nameKeyDown = node(activeRenderer.root, 'data-author-dialog-input').props.onKeyDown;
+    if (typeof nameKeyDown !== 'function') throw new Error('MISSING_AUTHOR_NAME_KEY_HANDLER');
+    await act(async () => {
+      nameKeyDown({ key: 'Enter', nativeEvent: { isComposing: true } });
+    });
+    expect(activeRenderer.root.findAll((item) => item.props.role === 'dialog')).toHaveLength(1);
+    await act(async () => {
+      nameKeyDown({ key: 'Enter', nativeEvent: { isComposing: false } });
+    });
+    expect(await deletion).toBe(true);
   });
 
   it('leaves native confirmation only in the documented synchronous shutdown safeguard', async () => {

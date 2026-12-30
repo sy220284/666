@@ -260,7 +260,7 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
     if (['validation-open', 'search-failed', 'search-stale'].includes(globalStatus.id))
       return { label: '打开检查', run: () => void navigation.transitionToRoute('checks') };
     if (globalStatus.id === 'ai-readiness')
-      return { label: '检查智能连接', run: () => navigation.navigate('settings') };
+      return { label: '检查智能连接', run: () => navigation.navigate('settings', 'providers') };
     return undefined;
   }, [failure, globalStatus, navigation, refreshWorkspace]);
 
@@ -341,6 +341,7 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
         selection={navigation.selection}
         navigationQuery={navigation.navigationQuery}
         navigationGenerationMode={navigation.navigationGenerationMode}
+        settingsInitialSection={navigation.settingsInitialSection}
         onCreateFromOnboarding={actions.createFromOnboarding}
         onCloseProject={projectController.closeProject}
         onMoveProject={projectController.moveProject}

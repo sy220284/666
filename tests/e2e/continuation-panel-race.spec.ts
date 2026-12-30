@@ -94,7 +94,6 @@ test('persists the final editor panel after a rapid versions round trip and rest
       .poll(() => continuationPanel(path.join(workspace, 'project.sqlite')), { timeout: 5_000 })
       .toBe('editor');
 
-    await page.locator('.writing-more-menu > summary').click();
     await page.locator('[data-open-versions]').click();
     await page.locator('[data-close-versions]').click();
 

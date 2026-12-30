@@ -15,8 +15,7 @@ import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
 
-type ThemeId = 'theme-a' | 'theme-b';
-type ThemeVariant = 'light' | 'dark';
+type ThemeVariant = 'light' | 'dark' | 'eye-care' | 'high-contrast';
 
 async function launch(userDataPath: string, createParent: string): Promise<ElectronApplication> {
   const args: string[] = [];
@@ -56,18 +55,17 @@ async function setViewport(
   );
 }
 
-async function applyTheme(page: Page, themeId: ThemeId, variant: ThemeVariant): Promise<void> {
+async function applyTheme(page: Page, variant: ThemeVariant): Promise<void> {
   await page.locator('[data-open-settings]').click();
   await expect(page.locator('[data-settings-dialog]')).toBeVisible();
   await page.locator('[data-settings-navigation="appearance"]').click();
-  await page.locator('[data-theme-id]').selectOption(themeId);
+  await expect(page.locator('[data-theme-id]')).toHaveCount(0);
   await page.locator('[data-theme-variant]').selectOption(variant);
   await page.locator('[data-save-settings]').click();
   await expect(page.locator('[data-settings-status]')).toHaveText('显示设置已保存到应用数据库。');
-  await expect(page.locator('body')).toHaveAttribute('data-theme', themeId);
   await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', variant);
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(
-    variant,
+    variant === 'dark' ? 'dark' : 'light',
   );
   await page.locator('[data-close-settings]').click();
   await expect(page.locator('[data-writing-workbench]')).toBeVisible();
@@ -201,24 +199,12 @@ test('M8-07中文作者体验视觉与QHD布局矩阵', async () => {
     await expect(page.locator('[data-draft-state]')).not.toContainText('保存序号');
     await page.locator('[data-draft-more-actions] > summary').click();
 
-    await expectResponsiveWritingLayout(page);
-    await expectReadableTheme(page);
-    await captureAcceptanceScreenshot(page, 'M8-07', 'theme-a-light-2560x1440.png');
-
-    await applyTheme(page, 'theme-a', 'dark');
-    await expectResponsiveWritingLayout(page);
-    await expectReadableTheme(page);
-    await captureAcceptanceScreenshot(page, 'M8-07', 'theme-a-dark-2560x1440.png');
-
-    await applyTheme(page, 'theme-b', 'light');
-    await expectResponsiveWritingLayout(page);
-    await expectReadableTheme(page);
-    await captureAcceptanceScreenshot(page, 'M8-07', 'theme-b-light-2560x1440.png');
-
-    await applyTheme(page, 'theme-b', 'dark');
-    await expectResponsiveWritingLayout(page);
-    await expectReadableTheme(page);
-    await captureAcceptanceScreenshot(page, 'M8-07', 'theme-b-dark-2560x1440.png');
+    for (const variant of ['light', 'dark', 'eye-care', 'high-contrast'] as const) {
+      await applyTheme(page, variant);
+      await expectResponsiveWritingLayout(page);
+      await expectReadableTheme(page);
+      await captureAcceptanceScreenshot(page, 'M8-07', `workbench-${variant}-2560x1440.png`);
+    }
   } finally {
     await closeGracefully(application);
   }

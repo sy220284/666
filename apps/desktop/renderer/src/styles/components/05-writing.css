@@ -123,7 +123,7 @@
     }
   }
 
-  @media (max-width: 1180px) {
+  @container author-main (max-width: 1040px) {
     .planning-grid,
     .canon-grid {
       grid-template-columns: minmax(210px, 0.75fr) minmax(0, 1.6fr);
@@ -140,7 +140,7 @@
     }
   }
 
-  @media (max-width: 760px) {
+  @container author-main (max-width: 680px) {
     .planning-grid,
     .canon-grid,
     .text-io-grid,
@@ -201,9 +201,9 @@
   .writing-editor-card {
     min-width: 0;
     min-height: 38rem;
-    border: 1px solid var(--border, rgba(120, 120, 120, 0.28));
+    border: 1px solid var(--color-border-subtle);
     border-radius: 0.9rem;
-    background: var(--surface, rgba(255, 255, 255, 0.04));
+    background: var(--color-bg-paper);
     overflow: hidden;
   }
 
@@ -226,7 +226,7 @@
   .draft-state {
     margin: 0;
     padding: 0.65rem 0.85rem;
-    border-bottom: 1px solid var(--border, rgba(120, 120, 120, 0.22));
+    border-bottom: 1px solid var(--color-border-subtle);
   }
 
   .draft-metrics span,
@@ -234,7 +234,7 @@
   .relationship-summary span {
     padding: 0.2rem 0.5rem;
     border-radius: 999px;
-    background: var(--surface-muted, rgba(120, 120, 120, 0.12));
+    background: var(--color-bg-panel);
     font-size: 0.82rem;
   }
 
@@ -262,7 +262,7 @@
 
   .writing-assistance__sections > section {
     padding-top: 0.75rem;
-    border-top: 1px solid var(--border, rgba(120, 120, 120, 0.22));
+    border-top: 1px solid var(--color-border-subtle);
   }
 
   .writing-assistance__sections h3 {
@@ -279,7 +279,7 @@
   .writing-assistance__item {
     padding: 0.65rem;
     border-radius: 0.65rem;
-    background: var(--surface-muted, rgba(120, 120, 120, 0.1));
+    background: var(--color-bg-panel);
   }
 
   .writing-assistance blockquote {
@@ -347,7 +347,7 @@
     justify-content: space-between;
     gap: 1rem;
     padding: 0.75rem;
-    border-block-end: 1px solid var(--border, rgba(120, 120, 120, 0.2));
+    border-block-end: 1px solid var(--color-border-subtle);
   }
 
   .version-row > div:first-child {
@@ -377,9 +377,9 @@
     overflow: auto;
     margin: 0;
     padding: 1rem;
-    border: 1px solid var(--border, rgba(120, 120, 120, 0.25));
+    border: 1px solid var(--color-border-subtle);
     border-radius: 0.7rem;
-    background: var(--surface-muted, rgba(120, 120, 120, 0.07));
+    background: var(--color-bg-panel);
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -389,7 +389,7 @@
     gap: 0.8rem;
     margin-top: 1rem;
     padding: 1rem;
-    border: 1px solid var(--border, rgba(120, 120, 120, 0.25));
+    border: 1px solid var(--color-border-subtle);
     border-radius: 0.75rem;
   }
 
@@ -399,9 +399,9 @@
     gap: 0.8rem;
     margin-block: 1rem;
     padding: 1rem;
-    border: 1px solid var(--border, rgba(120, 120, 120, 0.25));
+    border: 1px solid var(--color-border-subtle);
     border-radius: 0.75rem;
-    background: var(--surface-muted, rgba(120, 120, 120, 0.05));
+    background: var(--color-bg-panel);
   }
 
   .generation-studio > header,
@@ -501,11 +501,11 @@
     min-width: 0;
     padding: 0.55rem;
     border-radius: 0.5rem;
-    background: var(--surface-muted, rgba(120, 120, 120, 0.08));
+    background: var(--color-bg-panel);
   }
 
   .generation-provenance dt {
-    font-size: 0.76rem;
+    font-size: var(--type-caption);
     opacity: 0.72;
   }
 

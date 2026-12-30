@@ -61,6 +61,7 @@ export const VersionSummarySchema = z.strictObject({
   contentHash: DraftContentHashValueSchema,
   createdAt: z.iso.datetime(),
   finalized: z.boolean(),
+  digestUpdateFailed: z.literal(true).optional(),
 });
 
 export const VersionDocumentSchema = VersionSummarySchema.extend({

@@ -102,17 +102,31 @@ function makeSource(input: {
   });
 }
 
-function allSources(value: ConstraintPackage): ConstraintSource[] {
+function allSources(value: Pick<ConstraintPackage, 'sections'>): ConstraintSource[] {
   return PRIORITIES.flatMap((priority) => value.sections[priority]);
 }
 
-function deduplicate(sources: readonly ConstraintSource[]): ConstraintSource[] {
+function deduplicateSources(sources: readonly ConstraintSource[]): ConstraintSource[] {
   const byId = new Map<string, ConstraintSource>();
   for (const source of sources) {
-    const current = byId.get(source.id);
-    if (!current || source.relevance > current.relevance) byId.set(source.id, source);
+    const existing = byId.get(source.id);
+    if (!existing || source.relevance > existing.relevance) byId.set(source.id, source);
   }
-  return [...byId.values()];
+  const values = [...byId.values()];
+  const authoritativeHashes = new Set(
+    values
+      .filter((source) => source.sourceType !== 'supplemental_search')
+      .map((source) => source.contentHash),
+  );
+  const supplementalHashes = new Set<string>();
+  return values.filter((source) => {
+    if (source.sourceType !== 'supplemental_search') return true;
+    if (authoritativeHashes.has(source.contentHash) || supplementalHashes.has(source.contentHash)) {
+      return false;
+    }
+    supplementalHashes.add(source.contentHash);
+    return true;
+  });
 }
 
 function conflictsFor(sources: readonly ConstraintSource[]): ConstraintConflict[] {
@@ -157,7 +171,7 @@ function roleStatus(role: string | null): string {
 function loadProjection(
   workspace: ProjectWorkspaceService,
   input: ConstraintPackageBuildInput,
-  packageValue: ConstraintPackage,
+  packageValue: ConstraintInput,
 ): AuthorityProjection {
   const foreshadowingIds = allSources(packageValue)
     .filter((source) => source.sourceType === 'foreshadowing')
@@ -336,10 +350,15 @@ function archivedSources(projection: AuthorityProjection): ConstraintSource[] {
   return result;
 }
 
+export type ConstraintInput = Pick<
+  ConstraintPackage,
+  'projectId' | 'chapterId' | 'taskType' | 'snapshotSource' | 'sections' | 'budget' | 'trimLog'
+>;
+
 export function applyConstraintAuthorityPolicy(
   workspace: ProjectWorkspaceService,
   input: ConstraintPackageBuildInput,
-  packageValue: ConstraintPackage,
+  packageValue: ConstraintInput,
 ): ConstraintPackage {
   const projection = loadProjection(workspace, input, packageValue);
   const excludeCurrentDraft = input.taskType === 'validate' || input.taskType === 'state_extract';
@@ -348,7 +367,15 @@ export function applyConstraintAuthorityPolicy(
     .map((source) => projectArcSource(projectForeshadowingSource(source, projection), projection));
   sources.push(...archivedSources(projection));
 
-  const unique = deduplicate(sources);
+  return finalizeConstraints(packageValue, sources);
+}
+
+export function finalizeConstraints(
+  packageValue: ConstraintInput,
+  sources = allSources(packageValue),
+): ConstraintPackage {
+  const input = packageValue;
+  const unique = deduplicateSources(sources);
   const trimmed = trimConstraints(unique, packageValue.budget.usableTokens);
   const sections = Object.fromEntries(
     PRIORITIES.map((priority) => [

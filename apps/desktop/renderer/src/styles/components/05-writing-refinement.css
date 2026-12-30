@@ -87,7 +87,7 @@
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md, 0.65rem);
     background: var(--color-bg-elevated);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+    box-shadow: var(--shadow-popover);
   }
 
   .draft-tools-menu .draft-toolbar {
@@ -109,7 +109,7 @@
     align-items: center;
     gap: 0.45rem;
     padding: 0.5rem 0.7rem;
-    border-bottom: 1px solid var(--border, rgba(120, 120, 120, 0.18));
+    border-bottom: 1px solid var(--color-border-subtle);
     background: color-mix(in srgb, var(--color-bg-panel) 92%, transparent);
   }
 
@@ -121,8 +121,8 @@
   .draft-find {
     margin: 0;
     padding: 0.6rem 0.8rem;
-    border-bottom: 1px solid var(--border, rgba(120, 120, 120, 0.18));
-    background: var(--surface-muted, rgba(120, 120, 120, 0.04));
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-bg-panel);
   }
 
   .draft-editor-host {
@@ -138,8 +138,8 @@
     justify-content: space-between;
     gap: 0.8rem;
     padding: 0.45rem 0.8rem;
-    border-top: 1px solid var(--border, rgba(120, 120, 120, 0.18));
-    background: var(--surface-muted, rgba(120, 120, 120, 0.04));
+    border-top: 1px solid var(--color-border-subtle);
+    background: var(--color-bg-panel);
   }
 
   .draft-statusbar .draft-metrics {
@@ -156,7 +156,7 @@
     padding: 0;
     background: transparent;
     color: var(--color-text-secondary);
-    font-size: 0.78rem;
+    font-size: var(--type-caption);
   }
 
   .draft-statusbar .draft-state {
@@ -165,7 +165,7 @@
     padding: 0;
     border: 0;
     color: var(--color-text-secondary);
-    font-size: 0.78rem;
+    font-size: var(--type-caption);
     text-align: right;
   }
 
@@ -203,7 +203,7 @@
 
   .writing-assistance__disclosure {
     padding-top: 0.75rem;
-    border-top: 1px solid var(--border, rgba(120, 120, 120, 0.2));
+    border-top: 1px solid var(--color-border-subtle);
   }
 
   .writing-assistance__disclosure > summary {

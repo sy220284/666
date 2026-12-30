@@ -153,8 +153,12 @@ export function VersionPanel({
         versionId,
       });
       if (outcome.state === 'success') {
-        setStatus(`已将“${outcome.data.title}”设为定稿。`);
         await refresh();
+        setStatus(
+          outcome.data.digestUpdateFailed
+            ? '定稿已保存，长篇记忆更新失败。请在设置中选择“根据定稿重建”。'
+            : `已将“${outcome.data.title}”设为定稿。`,
+        );
       } else if (outcome.state === 'failure') {
         setStatus(`定稿失败 · ${authorErrorSummary(outcome.error)}`);
       }

@@ -141,6 +141,24 @@ async function setAppearance(page: Page, appearance: AppearancePreferences): Pro
   await page.locator('[data-close-settings]').click();
 }
 
+// Alignment changes do not require resaving the unchanged editor preferences.
+async function setWorkspaceAlignment(
+  page: Page,
+  workspaceAlignment: AppearancePreferences['workspaceAlignment'],
+): Promise<void> {
+  await openPrimaryNavigation(page, 'settings');
+  await page.locator('[data-settings-navigation="appearance"]').click();
+  await page.locator('select[data-workspace-alignment]').selectOption(workspaceAlignment);
+  await page.locator('[data-save-appearance]').click();
+  await expect(page.locator('[data-settings-status]')).toHaveText('显示设置已保存到应用数据库。');
+  const stored = await page.evaluate(async () => {
+    const bridge = (globalThis as unknown as { readonly worldforge: WorldforgeBridge }).worldforge;
+    return bridge.app.getWindowPreferences();
+  });
+  expect(stored).toMatchObject({ ok: true, data: { ...defaultAppearance, workspaceAlignment } });
+  await page.locator('[data-close-settings]').click();
+}
+
 test.afterEach(async () => {
   await Promise.all(
     temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true })),
@@ -1007,7 +1025,6 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
     await page.keyboard.press('Escape');
     await expect(navToggle).toBeFocused();
 
-    await setAppearance(page, defaultAppearance);
     await page.locator('[data-create-project]').click();
     const dialogBounds = await page.locator('[data-create-project-dialog]').boundingBox();
     const viewport = await page.evaluate(() => ({
@@ -1026,7 +1043,7 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
     await setContentViewport(application, 3_440, 1_440);
     await page.waitForFunction(() => document.body.dataset.layoutMode === 'ultrawide');
     for (const workspaceAlignment of ['left', 'center', 'right'] as const) {
-      await setAppearance(page, { ...defaultAppearance, workspaceAlignment });
+      await setWorkspaceAlignment(page, workspaceAlignment);
       await page.waitForFunction(
         (alignment) => document.body.dataset.workspaceAlignment === alignment,
         workspaceAlignment,

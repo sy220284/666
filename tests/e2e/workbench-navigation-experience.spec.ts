@@ -380,6 +380,16 @@ test('窄窗与150%缩放下可用键盘导航、关闭抽屉和搜索命令，�
     await setViewport(application, 720, 900);
     await expect(page.locator('body')).toHaveAttribute('data-layout-mode', 'compact');
     await expectNoPageOverflow(page, '720px首页');
+    // Hovering must preserve the olive fill and the legible cream text.
+    const firstStep = page.locator('[data-home-workflow="inspiration"]');
+    await expect(firstStep).toBeEnabled();
+    await page.mouse.move(1, 1);
+    const idleFill = await firstStep.evaluate((node) => getComputedStyle(node).backgroundImage);
+    expect(idleFill).toContain('linear-gradient');
+    await firstStep.hover();
+    await expect(firstStep).toHaveCSS('background-image', idleFill);
+    await page.mouse.move(1, 1);
+
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-compact.png');
 
     const navToggle = page.getByRole('button', { name: '打开一级导航', exact: true });
@@ -558,6 +568,24 @@ test('实际界面缩放放大中文文字，中宽写作区四种目录与辅�
       expect(enlarged[target].overflow, target).toBeLessThanOrEqual(1);
     }
     await expectNoPageOverflow(page, '真实界面缩放150%首页');
+    const homeLayout = await page.locator('.home-reference-grid').evaluate((grid) => {
+      const main = grid.querySelector<HTMLElement>('.home-reference-main');
+      const team = grid.querySelector<HTMLElement>('.home-creative-tools');
+      if (!main || !team) throw new Error('WORKBENCH_HOME_LAYOUT_MISSING');
+      const labels = Array.from(team.querySelectorAll<HTMLElement>('.home-agent-copy strong'));
+      return {
+        mainBottom: main.getBoundingClientRect().bottom,
+        teamTop: team.getBoundingClientRect().top,
+        teamWidth: team.getBoundingClientRect().width,
+        mainWidth: main.getBoundingClientRect().width,
+        roleWidths: labels.map((label) => label.getBoundingClientRect().width),
+      };
+    });
+    expect(homeLayout.teamTop).toBeGreaterThanOrEqual(homeLayout.mainBottom - 1);
+    expect(homeLayout.teamWidth).toBeCloseTo(homeLayout.mainWidth, 0);
+    expect(homeLayout.roleWidths).toHaveLength(6);
+    for (const width of homeLayout.roleWidths) expect(width).toBeGreaterThan(145);
+
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-ui-scale150.png');
 
     await setUiScale(page, 100);

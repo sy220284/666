@@ -67,6 +67,8 @@
       calc(26px * var(--ui-scale))
     );
     letter-spacing: 0.025em;
+    max-width: calc(430px * var(--ui-scale));
+    text-wrap: balance;
     line-height: 1.45;
     margin: 5px 0 0;
   }
@@ -151,7 +153,7 @@
   }
   .home-reference-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 23.55%);
+    grid-template-columns: minmax(0, 1fr) minmax(calc(280px * var(--ui-scale)), 23.55%);
     gap: var(--home-reference-gap);
     align-items: stretch;
   }
@@ -190,6 +192,7 @@
   }
   .home-reference .home-section-heading > p {
     flex: 1;
+    text-align: left;
     color: var(--home-subtle);
     margin: 0;
     font-size: calc(14px * var(--ui-scale));
@@ -243,7 +246,14 @@
     border: 0;
     border-radius: 28px;
     clip-path: polygon(16% 0, 84% 0, 100% 50%, 84% 100%, 16% 100%, 0 50%);
-    background: linear-gradient(145deg, #8a9470 0%, #637046 35%, #5f6d45 68%, #9ca67c 100%);
+    --home-workflow-fill: linear-gradient(
+      145deg,
+      #8a9470 0%,
+      #637046 35%,
+      #5f6d45 68%,
+      #9ca67c 100%
+    );
+    background: var(--home-workflow-fill);
     color: #fffbe9;
     box-shadow:
       inset 0 1px 1px #ffffe5,
@@ -257,6 +267,7 @@
     opacity: 0.74;
   }
   .home-reference .home-workflow__steps button:hover:not(:disabled) {
+    background: var(--home-workflow-fill);
     filter: brightness(1.08);
     transform: translateY(-2px);
   }
@@ -265,7 +276,8 @@
   }
   .home-reference .home-workflow__steps li[data-workflow-tone='planning'] button,
   .home-reference .home-workflow__steps li[data-workflow-tone='review'] button {
-    background: linear-gradient(145deg, #fff1ce, #ecc487 42%, #ebc68d 75%, #fff1cd);
+    --home-workflow-fill: linear-gradient(145deg, #fff1ce, #ecc487 42%, #ebc68d 75%, #fff1cd);
+    background: var(--home-workflow-fill);
     color: #623b12;
     text-shadow: 0 1px 0 #fff3d2;
     box-shadow:
@@ -273,7 +285,8 @@
       inset 0 -2px 5px #b78a3d42;
   }
   .home-reference .home-workflow__steps li[data-workflow-tone='writing'] button {
-    background: linear-gradient(145deg, #cf7b55, #ae3f2c 42%, #a6402d 75%, #cf8060);
+    --home-workflow-fill: linear-gradient(145deg, #cf7b55, #ae3f2c 42%, #a6402d 75%, #cf8060);
+    background: var(--home-workflow-fill);
     color: #fff2d5;
     text-shadow: 0 1px 1px #642518;
   }
@@ -827,7 +840,8 @@
       width: 40%;
     }
   }
-  @media (max-width: 1180px) {
+  /* Available workspace width accounts for the scaled sidebar, not just the window. */
+  @container author-main (max-width: 1200px) {
     .home-reference-grid {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -835,7 +849,10 @@
       min-height: 0;
     }
     .home-agent-list {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, calc(315px * var(--ui-scale))), 1fr)
+      );
       gap: 16px;
     }
     .home-agent-status {
@@ -843,6 +860,7 @@
     }
     .home-reference .home-hero__content {
       left: 5%;
+      max-width: 48%;
       top: 70px;
     }
     .home-reference .home-hero__summary {
@@ -875,6 +893,7 @@
     .home-reference .home-hero__content {
       top: 76px;
       left: 25px;
+      max-width: calc(100% - 50px);
     }
     .home-reference .home-hero__summary {
       top: calc(185px * var(--ui-scale));

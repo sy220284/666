@@ -893,4 +893,4 @@ README 只描述当前产品能力；具体工程治理状态以任务索引和 
 
 ## License
 
-仓库根目录 [`LICENSE`](./LICENSE) 当前采用 **MIT License**。
+仓库自有部分采用 [`MIT-NC（MIT No Claude）`](./LICENSE)：MIT 基础条款之外，禁止 Claude 及 Anthropic 运营的模型、代理与服务使用本软件。第三方与非本权利人贡献依原许可；既有 MIT 授权保留，见 [`LICENSE-MIT-LEGACY`](./LICENSE-MIT-LEGACY)。

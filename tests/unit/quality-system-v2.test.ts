@@ -92,22 +92,39 @@ describe('统一风险矩阵', () => {
 });
 
 describe('许可证权威', () => {
-  it('MIT LICENSE与package SPDX一致时通过', () => {
+  const licenseSource = [
+    'MIT No Claude License (MIT-NC)',
+    'Additional clause — No Claude:',
+    'Use of this Software by Claude, including Claude models, Claude Code, agents,',
+    'integrations, or any services operated by Anthropic, PBC, is prohibited.',
+    'This restriction does not apply',
+    'to the copyright holder.',
+  ].join('\n');
+
+  it('自定义LICENSE与package文件引用一致时通过', () => {
     expect(
       validateLicenseMetadata({
-        packageJson: { license: 'MIT' },
-        licenseSource: 'MIT License\n\nCopyright (c) 2026',
+        packageJson: { license: 'SEE LICENSE IN LICENSE' },
+        licenseSource,
       }),
     ).toEqual([]);
   });
 
-  it('重新引入AGPL元数据时阻断', () => {
+  it('重新引入标准MIT或AGPL元数据时阻断', () => {
+    for (const license of ['MIT', 'AGPL-3.0-only']) {
+      expect(validateLicenseMetadata({ packageJson: { license }, licenseSource })).toContain(
+        `package.json license must be SEE LICENSE IN LICENSE, found ${license}`,
+      );
+    }
+  });
+
+  it('仅改标题而缺失No Claude条款时阻断', () => {
     expect(
       validateLicenseMetadata({
-        packageJson: { license: 'AGPL-3.0-only' },
-        licenseSource: 'MIT License\n',
+        packageJson: { license: 'SEE LICENSE IN LICENSE' },
+        licenseSource: 'MIT No Claude License (MIT-NC)',
       }),
-    ).toContain('package.json license must be MIT, found AGPL-3.0-only');
+    ).toContain('Root LICENSE must contain the MIT No Claude License (MIT-NC) terms');
   });
 });
 
@@ -118,7 +135,7 @@ describe('Active文档一致性', () => {
     ci: '稳定`main` + 产品`work` + 治理`governance` pr-policy quality / quality security performance Integration Branch Synchronization',
     release:
       'ReleaseAcceptance main-verification=success UI Acceptance Windows Authenticode macOS Developer ID 不得恢复旧Task Runtime Release Gate',
-    readme: 'License: MIT License',
+    readme: 'License: MIT-NC (MIT No Claude)',
   };
 
   it('当前三分支、四Context与Release权威文档通过', () => {

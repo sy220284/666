@@ -349,11 +349,11 @@ scripts/governance-self-check.mjs
 
 ## 12. License权威
 
-根`LICENSE`与`package.json`必须统一为MIT：
+根`LICENSE`与`package.json`统一声明自定义 MIT-NC（No Claude）许可；独立贡献和历史授权见 `LICENSE-MIT-LEGACY`：
 
 ```text
-LICENSE = MIT License text
-package.json license = MIT
+LICENSE = MIT No Claude License (MIT-NC)
+package.json license = SEE LICENSE IN LICENSE
 ```
 
 机器入口：

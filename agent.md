@@ -1,6 +1,6 @@
 # WorldForge 开发代理快速入口
 
-> `AGENTS.md` 是仓库级完整且唯一的权威指令。本文件只保留高频执行路径；冲突或缺项时立即返回 `AGENTS.md`、机器授权和任务卡。
+> `AGENTS.md` 是仓库级完整且唯一的权威指令。本文件只保留高频执行路径；冲突或缺项时立即返回 `AGENTS.md`、机器授权和当前PR需求。
 
 ## 必读顺序
 
@@ -8,9 +8,7 @@
 AGENTS.md
 → docs/PROJECT_EXECUTION_ENTRY.md
 → docs/tasks/TASK_AUTHORIZATION.json
-→ docs/tasks/TASK_INDEX.md
-→ 产品任务时读取当前Schema 2 Runtime
-→ 当前任务卡与专项文档
+→ 当前PR需求、验收标准、验证证据与专项文档
 → 真实代码、测试、Migration、契约和最近提交
 ```
 
@@ -28,7 +26,6 @@ AGENTS.md
 → 四项永久门禁
 → Controlled Merge（Squash）
 → Main Verification
-→ task-verification/<TASK-ID>
 → Integration Branch Synchronization
 → Branch Inventory/Hygiene
 → 下一任务
@@ -55,9 +52,9 @@ AGENTS.md
 - 每条集成lane最多一个开放PR；`work`与`governance`可并行准备，main写入始终串行。
 - 禁止直接向`main`提交。
 - 四项永久门禁为`pr-policy`、`quality / quality`、`security`、`performance`。
-- 产品Runtime固定`executionBranch: work`；治理PR不得伪造产品Runtime或任务验证证据。
+- 任务卡、Runtime、marker和历史验证仅为档案，不再强制新建或恢复；PR必须给出当次需求、验收标准和验证证据。
 - Main Verification成功后来源lane受控同步；另一条lane空闲且仅落后main时自动fast-forward，有开放PR时明确保留，存在无PR分叉时fail-closed。
-- `Implemented`不能充当`Verified`；有效Verified由Runtime、来源PR、来源Head、main SHA和任务提交状态共同确认。
+- 验收绑定当前受检PR、四门禁及 main-verification。
 
 ## 最短可靠工作路径
 
@@ -69,7 +66,7 @@ AGENTS.md
 → 完成最小完整纵向实现
 → 验证主路径、边界、失败、取消、冲突和恢复
 → 执行关联回归
-→ 同步契约、Migration、文档、任务状态与验证证据（治理维护按实际范围）
+→ 同步契约、Migration、文档、验证证据（治理维护按实际范围）
 → 运行Fresh永久门禁
 → 受控合并与Main Verification
 → 重新读取main、work、governance后再声明完成
@@ -107,6 +104,6 @@ AGENTS.md
 - 同时检查应用界面、Preload、Main、本地服务、Repository、SQLite及任务、契约、验证记录链路。
 - 禁止无关重构、未经批准的生产依赖、TODO、空实现、固定成功、演示假数据、吞错和并行真源。
 - 修复必须复验原问题；新增必须验证主路径、边界路径、失败路径和用户可操作闭环。
-- 必须运行任务卡要求的真实命令；Runner成功、PR可合并或Artifact上传不能单独证明完成。
+- 必须运行当前PR验收所需的真实命令；Runner成功、PR可合并或Artifact上传不能单独证明完成。
 - 正式中文名称以 `docs/product/AUTHOR_LANGUAGE_GLOSSARY.md` 为业务语言真源。
 - 人工提交、PR标题、描述和评论使用中文。

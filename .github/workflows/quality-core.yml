@@ -73,8 +73,8 @@ jobs:
       - name: Assert clean working tree before static checks
         run: node .github/governance/assert-clean-tree.mjs
       - run: pnpm install --frozen-lockfile --prefer-offline
-      - name: Validate active task and mirror
-        run: pnpm task:validate
+      - name: Validate integration lane authorization
+        run: node scripts/evidence-policy-entry.mjs validate-lanes
       - run: pnpm check:workspaces
       - run: pnpm check:boundaries
       - name: Check formatting

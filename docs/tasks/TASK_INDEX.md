@@ -1,28 +1,13 @@
 # WorldForge 任务索引
 
-> 状态：Active  
+> 状态：历史档案（Archive）
 > 基线：WorldForge V6.5  
 > 独立任务体系：M0—M3、M4-01—M4-04、M8-02、M8-04—M8-09、M9-00—M9-03、M10-01—M10-22、M11-01—M11-07、M12-01—M12-04及M13-01，共79张独立任务卡。
 > M9-04—M9-14为被M9-03吸收的冻结工作包别名，不参与独立任务解析。
 
-## 1. 状态读取规则
+## 1. 档案读取规则
 
-本索引记录任务的静态声明状态。最终有效状态必须结合Runtime与各任务来源合并提交的GitHub Commit Status计算：
-
-```text
-Runtime IMPLEMENTED
-+ 来源PR对应主线提交上的task-verification/<TASK-ID>=success
-→ 有效VERIFIED
-```
-
-当前main的`main-verification`只证明当前主线提交可用，不能替代历史任务自己的任务Context。任务依赖、Evidence全量扫描和下一任务启动统一使用`.github/governance/effective-task-status.mjs`。Release不再从任务Runtime推导产品资格，统一使用`scripts/release-acceptance.mjs`。
-
-固定入口：
-
-1. [`TASK_AUTHORIZATION.json`](TASK_AUTHORIZATION.json)：分支、PR与main串行写入形态约束，不承担任务预授权。
-2. [`runtime/`](runtime/)：静态状态、边界、验证命令和任务Context绑定。
-3. [`../PROJECT_EXECUTION_ENTRY.md`](../PROJECT_EXECUTION_ENTRY.md)：动态状态解析与闭环条件。
-4. 任务卡：范围、验收和回退依据。
+下列任务状态、来源绑定及历史Evidence如实保留。该索引及历史Runtime、历史Context不再是当前开发、合并、发布或同步门禁；状态缺失不补造。新工作采用 [当前PR验收与治理规则](../PROJECT_EXECUTION_ENTRY.md)，无需新建任务卡。
 
 ## 2. 独立任务
 

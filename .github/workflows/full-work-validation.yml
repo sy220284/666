@@ -65,19 +65,19 @@ jobs:
           echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
       - name: Audit permanent automation inventory
         run: node .github/governance/automation-layout-policy.mjs
-      - name: Validate Schema 2 task authorization
-        run: pnpm task:validate
+      - name: Validate integration lane authorization
+        run: node scripts/evidence-policy-entry.mjs validate-lanes
       - name: Validate workflow and CI policies
         run: pnpm ci:policy
-      - name: Validate changed task evidence documents
+      - name: Validate current pull request evidence
         if: ${{ github.event_name == 'pull_request' }}
         env:
           EVIDENCE_BASE_SHA: ${{ steps.validation.outputs.base_sha }}
           EVIDENCE_HEAD_SHA: ${{ steps.validation.outputs.head_sha }}
-        run: node scripts/evidence-policy.mjs
-      - name: Validate all Verified task evidence documents
-        if: ${{ github.event_name != 'pull_request' }}
-        run: node scripts/verified-evidence-scan.mjs
+          EVIDENCE_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          EVIDENCE_PR_BODY: ${{ github.event.pull_request.body || '' }}
+          EVIDENCE_FINAL: ${{ github.event.pull_request.draft == false }}
+        run: node scripts/evidence-policy-entry.mjs verify-pr
       - name: Self-test main verification wait behavior
         run: node .github/governance/main-verification-wait.self-test.mjs
       - name: Audit native main-branch protection

@@ -1,3 +1,4 @@
+import { assertPullEvidence } from './evidence-policy-entry.mjs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -374,6 +375,7 @@ async function main() {
     if (refreshed.behind_by > 0 || (await blockedByReview(token, owner, repo, number, config)))
       continue;
 
+    assertPullEvidence(pull.body);
     const merged = await api(token, `/repos/${owner}/${repo}/pulls/${number}/merge`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },

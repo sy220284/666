@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { baseGateAction } from '../../.github/governance/automerge-base-gate.mjs';
 import { waitForSynchronizedIntegrationRef } from '../../.github/governance/work-synchronization.mjs';
 import {
-  evidenceEntryDecision,
-  requiresHistoricalScan,
+  assertPullEvidence,
+  verifyCurrentPrEvidence,
 } from '../../scripts/evidence-policy-entry.mjs';
 import { riskPlan, securityPerformanceRoute } from '../../scripts/ci-risk-policy.mjs';
 import { fullQualityRunPassed, taskIdFromPullBody } from '../../scripts/ready-closure-route.mjs';
@@ -34,65 +34,85 @@ describe('自动化恢复效率', () => {
   });
 });
 
-describe('维护PR的Evidence路由', () => {
-  it('纯治理维护Ready无需制造任务Evidence', () => {
-    expect(
-      evidenceEntryDecision({
-        final: true,
-        pullBody: '',
-        files: ['.github/workflows/quality.yml', 'scripts/ready-closure-route.mjs'],
-      }),
-    ).toMatchObject({ action: 'maintenance' });
+describe('当前PR独立验收', () => {
+  const body =
+    '## 需求\n修复当前正文编辑撤销时数据不一致。\n## 验收标准\n撤销后正文恢复到原始内容且版本不变。\n## 验证证据\n执行 pnpm test:unit，测试通过。';
+  it('无任务卡的产品和治理PR使用同一证据规则', () => {
+    expect(assertPullEvidence(body).requirements).toContain('正文');
+    expect(assertPullEvidence('<!-- worldforge-task: M13-01 -->\n' + body)).toEqual(
+      assertPullEvidence(body),
+    );
   });
-
-  it('governance分支允许治理源码和授权文件，不要求任务Evidence', () => {
-    expect(
-      evidenceEntryDecision({
-        final: true,
-        pullBody: '',
-        headRef: 'governance',
-        files: ['docs/tasks/TASK_AUTHORIZATION.json', 'packages/core-service/src/index.ts'],
-      }),
-    ).toMatchObject({ action: 'maintenance' });
+  it('拒绝空正文、仅旧marker、占位字段或空泛验证证据', () => {
+    for (const invalid of [
+      '',
+      '<!-- worldforge-task: M13-01 -->',
+      body.replace('执行 pnpm test:unit，测试通过。', '全部通过'),
+      body.replace('执行 pnpm test:unit，测试通过。', '经过充分验证所有项目成功'),
+    ]) {
+      expect(() => assertPullEvidence(invalid)).toThrow();
+    }
   });
-
-  it('governance分支仍不能绕过任务Runtime或Evidence约束', () => {
-    expect(
-      evidenceEntryDecision({
-        final: true,
-        pullBody: '',
-        headRef: 'governance',
-        files: ['docs/tasks/runtime/M11-03.json'],
-      }),
-    ).toMatchObject({ action: 'reject' });
-    expect(
-      evidenceEntryDecision({
-        final: true,
-        pullBody: '',
-        headRef: 'governance',
-        files: ['docs/test-evidence/M11-03/summary.md'],
-      }),
-    ).toMatchObject({ action: 'reject' });
+  it('真实Git差异允许无任务卡产品PR，并拒绝治理越界及删除重命名', async () => {
+    const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const { execFileSync } = await import('node:child_process');
+    const repositoryRoot = await mkdtemp(path.join(tmpdir(), 'worldforge-pr-evidence-'));
+    const git = (...args: string[]) =>
+      execFileSync('git', args, {
+        cwd: repositoryRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+    try {
+      git('init');
+      git('config', 'user.name', 'Test');
+      git('config', 'user.email', 'test@example.com');
+      await mkdir(path.join(repositoryRoot, 'packages'), { recursive: true });
+      await mkdir(path.join(repositoryRoot, 'scripts'), { recursive: true });
+      await writeFile(path.join(repositoryRoot, 'packages', 'product.ts'), 'export const x=1;');
+      git('add', '.');
+      git('commit', '-m', 'base');
+      const baseSha = git('rev-parse', 'HEAD');
+      await writeFile(path.join(repositoryRoot, 'packages', 'product.ts'), 'export const x=2;');
+      git('add', '.');
+      git('commit', '-m', 'change');
+      const headSha = git('rev-parse', 'HEAD');
+      const input = { repositoryRoot, baseSha, headSha, pullBody: body, final: true };
+      await expect(verifyCurrentPrEvidence({ ...input, headRef: 'work' })).resolves.toEqual([
+        'packages/product.ts',
+      ]);
+      await expect(verifyCurrentPrEvidence({ ...input, headRef: 'governance' })).rejects.toThrow(
+        'Governance branch cannot change product path',
+      );
+      await expect(
+        verifyCurrentPrEvidence({ ...input, headRef: 'work', pullBody: '' }),
+      ).rejects.toThrow('PR 需求');
+      git('mv', 'packages/product.ts', 'scripts/product.ts');
+      git('commit', '-m', 'rename');
+      await expect(
+        verifyCurrentPrEvidence({
+          ...input,
+          baseSha: headSha,
+          headSha: git('rev-parse', 'HEAD'),
+          headRef: 'governance',
+        }),
+      ).rejects.toThrow('packages/product.ts');
+    } finally {
+      await rm(repositoryRoot, { recursive: true, force: true });
+    }
   });
-
-  it('产品改动无任务标记时仍然拒绝', () => {
-    expect(
-      evidenceEntryDecision({
+  it('校验必须绑定真实PR checkout和base', async () => {
+    await expect(
+      verifyCurrentPrEvidence({
+        baseSha: 'a'.repeat(40),
+        headSha: 'b'.repeat(40),
+        headRef: 'work',
+        pullBody: body,
         final: true,
-        pullBody: '',
-        files: ['packages/core-service/src/core.ts'],
       }),
-    ).toMatchObject({ action: 'reject' });
-  });
-
-  it('带任务标记继续走严格Evidence闭包', () => {
-    expect(
-      evidenceEntryDecision({
-        final: true,
-        pullBody: '<!-- worldforge-task: M10-23 -->',
-        files: ['packages/core-service/src/core.ts'],
-      }),
-    ).toMatchObject({ action: 'delegate' });
+    ).rejects.toThrow('checkout SHA mismatch');
   });
 });
 
@@ -223,22 +243,16 @@ describe('Evidence收口复用完整Quality', () => {
   });
 });
 
-it('纯治理维护独立审计历史，任务、证据和未知范围继续严格核验', () => {
-  const maintenance = {
-    headRef: 'governance',
-    pullBody: '',
-    files: ['.github/workflows/quality.yml'],
-  };
-  expect(requiresHistoricalScan(maintenance)).toBe(false);
-  for (const change of [
-    { headRef: 'work' },
-    { pullBody: '<!-- worldforge-task: M10-03 -->' },
-    { files: [] },
-    { files: ['docs/tasks/TASK_INDEX.md'] },
-    { files: ['docs/test-evidence/M10-03/README.md'] },
-    { files: ['apps/desktop/main.ts'] },
-  ])
-    expect(requiresHistoricalScan({ ...maintenance, ...change })).toBe(true);
+it('当前Quality与独立验证不读取历史状态', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const quality = await readFile('.github/workflows/quality.yml', 'utf8');
+  expect(quality).toContain('scripts/evidence-policy-entry.mjs verify-pr');
+  expect(quality).not.toContain('scripts/verified-evidence-scan.mjs');
+  expect(quality).not.toContain('scripts/ready-closure-route.mjs');
+  const main = await readFile('scripts/main-verification.mjs', 'utf8');
+  const publish = main.slice(main.indexOf('async function publishStatus()'));
+  expect(publish).not.toContain('validateTaskVerificationBinding');
+  expect(publish).not.toContain('taskVerificationStatusPayload');
 });
 
 it('自动主线验证只请求一次独立同步，不授予分支写权限', async () => {

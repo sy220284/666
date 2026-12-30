@@ -268,7 +268,7 @@ export async function validateTaskEvidence(taskId, repositoryRoot = root, option
   }
 
   let finalEvidence = options.final === true;
-  if (!finalEvidence) {
+  if (!finalEvidence && options.archiveOnly !== true) {
     try {
       const taskIndex = await readFile(
         path.join(repositoryRoot, 'docs', 'tasks', 'TASK_INDEX.md'),

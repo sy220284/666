@@ -57,6 +57,21 @@ describe('workflow structure policy', () => {
     expect(validateWorkflowStructure('quality.yml', source)).toEqual([]);
   });
 
+  it('rejects missing current PR evidence validation and legacy historical gating', async () => {
+    const source = await readFile('.github/workflows/quality.yml', 'utf8');
+    expect(
+      validateWorkflowStructure(
+        'quality.yml',
+        source.replace(
+          'node scripts/evidence-policy-entry.mjs verify-pr',
+          'node scripts/verified-evidence-scan.mjs',
+        ),
+      ),
+    ).toContain(
+      'quality.yml: every PR must bind current requirements and evidence to base/head before risk routing',
+    );
+  });
+
   it('keeps Reliability enabled and Linux platform reuse disabled by default in Quality Core', async () => {
     const source = await readFile('.github/workflows/quality-core.yml', 'utf8');
     const workflow = parseWorkflowDocument('quality-core.yml', source);

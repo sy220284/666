@@ -707,6 +707,98 @@ describe('M12-01 JournalWorkbench interaction coverage', () => {
     await act(async () => renderer.unmount());
   });
 
+  it('opens the requested journal entry even when it is not in the recent page', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const target = catalog().entries[1]!;
+    const list = vi.fn().mockResolvedValue({ ok: true, data: { ...catalog(), entries: [target] } });
+    const catchUp = vi.fn().mockResolvedValue({ ok: true, data: catalog() });
+    installWindow({ list, catchUp });
+    let renderer!: TestRenderer;
+    await act(async () => {
+      renderer = create(
+        createElement(JournalWorkbench, {
+          bridge: createBridge().bridge,
+          projectId,
+          readOnly: false,
+          onNavigate: vi.fn(),
+          selectedEntryId: target.id,
+        }),
+      );
+      await flushPromises();
+    });
+    expect(list).toHaveBeenCalledWith({ projectId, limit: 30, before: null, entryId: target.id });
+    expect(catchUp).not.toHaveBeenCalled();
+    expect(textContent(renderer.root)).toContain('本周节奏稳定，第一章已定稿。');
+    expect(controlByLabel(renderer.root, '作者备注').props.value).toBe('');
+    await act(async () => renderer.unmount());
+  });
+  it('a late receipt from the closed journal cannot clear another project’s unsaved note', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const base = catalog();
+    let resolveSave!: (result: unknown) => void;
+    const updateNote = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    installWindow({
+      catchUp: vi.fn().mockResolvedValue({ ok: true, data: base }),
+      list: vi.fn().mockResolvedValue({ ok: true, data: base }),
+      updateNote,
+    });
+    const { bridge } = createBridge();
+    const old = await renderWorkbench(bridge);
+    await act(async () => invoke(buttonContaining(old.root, '确定性复盘'), 'onClick'));
+    await act(async () =>
+      invoke(controlByLabel(old.root, '作者备注'), 'onChange', { target: { value: '旧作品备注' } }),
+    );
+    await act(async () => {
+      invoke(buttonContaining(old.root, '保存备注'), 'onClick');
+      await flushPromises();
+    });
+    await act(async () => old.unmount());
+    let current!: TestRenderer;
+    const otherProject = '33333333-3333-4333-8333-333333333333';
+    const newer = {
+      ...base,
+      projectId: otherProject,
+      entries: base.entries.map((item) => ({
+        ...item,
+        projectId: otherProject,
+        authorNote: '新项目原备注',
+      })),
+      preferences: { ...base.preferences, projectId: otherProject },
+    };
+    installWindow({
+      catchUp: vi.fn().mockResolvedValue({ ok: true, data: newer }),
+      list: vi.fn().mockResolvedValue({ ok: true, data: newer }),
+    });
+    await act(async () => {
+      current = create(
+        createElement(JournalWorkbench, {
+          bridge,
+          projectId: otherProject,
+          readOnly: false,
+          onNavigate: vi.fn(),
+        }),
+      );
+      await flushPromises();
+    });
+    await act(async () => invoke(buttonContaining(current.root, '确定性复盘'), 'onClick'));
+    await act(async () =>
+      invoke(controlByLabel(current.root, '作者备注'), 'onChange', {
+        target: { value: '新项目尚未保存' },
+      }),
+    );
+    await act(async () => {
+      resolveSave({ ok: true, data: base });
+      await flushPromises();
+    });
+    expect(controlByLabel(current.root, '作者备注').props.value).toBe('新项目尚未保存');
+    expect(registeredUnsavedChangeLabels()).toContain('创作日志备注');
+    await act(async () => current.unmount());
+  });
   it('reattaches a persisted Journal AI run and blocks a duplicate model start', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const pendingCatalog = catalog({ includePending: true });

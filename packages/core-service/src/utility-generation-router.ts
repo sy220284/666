@@ -1,5 +1,8 @@
+import type { ModelEvaluationService } from './model-evaluation-service.js';
+import { memoryRecallWorkflow } from './memory-recall-workflow.js';
 import { buildChapterContext } from './chapter-context.js';
-import { generationConstraintBudget, outputLimit, retrievalHint } from './generation-limits.js';
+import { assertChapterWorkflowProvider } from './generation/chapter-workflow-record.js';
+import { generationConstraintBudget, retrievalHint } from './generation-limits.js';
 import { createHash, randomUUID } from 'node:crypto';
 
 import {
@@ -20,6 +23,7 @@ import {
   type GenerationRunType,
   type ModelSupportProfile,
   type PromptOutputMode,
+  type ProviderConfig,
 } from '@worldforge/contracts';
 import {
   candidateReviewPrompt,
@@ -45,12 +49,18 @@ import {
   GenerationSourceResolverError,
   type GenerationSourceResolver,
 } from './generation-source-resolver.js';
+import type { LongformAiService } from './longform-ai-service.js';
+import {
+  resolveTaskGenerationParameters,
+  type TaskGenerationParameters,
+} from './task-generation-parameters.js';
 import type { JournalService } from './journal-service.js';
 import { createProviderAdapter } from './provider-adapter-runtime.js';
 import type { StateProposalService } from './state-proposal.js';
 import type { ValidationService } from './validation.js';
 
 export interface UtilityGenerationServices {
+  readonly modelEvaluation?: ModelEvaluationService;
   readonly constraints: HardenedConstraintPackageService;
   readonly runs: GenerationRunService;
   readonly runtime: GenerationRuntime;
@@ -58,6 +68,7 @@ export interface UtilityGenerationServices {
   readonly stateProposals: StateProposalService;
   readonly validation: ValidationService;
   readonly journal: JournalService;
+  readonly longform: LongformAiService;
 }
 
 type StartOperation = Extract<
@@ -73,6 +84,7 @@ interface GenerationWorkflowContext {
   readonly services: UtilityGenerationServices;
   readonly requestId: string;
   readonly operation: StartOperation;
+  readonly parameters: TaskGenerationParameters | undefined;
 }
 
 type GenerationWorkflowHandler = (context: GenerationWorkflowContext) => Promise<unknown>;
@@ -138,6 +150,7 @@ function modelSupport(
   input: {
     readonly projectId: string;
     readonly providerId: string;
+    readonly providerUpdatedAt: string;
     readonly model: string;
     readonly taskType: GenerationRunType;
     readonly promptId: string;
@@ -149,7 +162,7 @@ function modelSupport(
 
 function request(
   runId: string,
-  model: string,
+  provider: ProviderConfig,
   bundle: {
     readonly system: string;
     readonly messages: readonly { readonly role: 'user' | 'assistant'; readonly content: string }[];
@@ -165,13 +178,14 @@ function request(
     };
   },
   maxOutputTokens: number,
+  parameters: TaskGenerationParameters | undefined,
 ) {
   return GenerationRequestSchema.parse({
     runId,
-    model,
+    model: provider.model,
     systemPrompt: bundle.system,
     messages: bundle.messages,
-    maxOutputTokens: outputLimit(maxOutputTokens),
+    ...resolveTaskGenerationParameters(provider, parameters, maxOutputTokens),
     ...(bundle.structuredOutput ? { structuredOutput: bundle.structuredOutput } : {}),
     metadata: bundle.metadata,
   });
@@ -200,7 +214,9 @@ function runSettings(
   constraints: ReturnType<HardenedConstraintPackageService['build']>,
   inputSources: NonNullable<Parameters<GenerationRunService['create']>[1]['inputSources']>,
 ) {
+  assertChapterWorkflowProvider(input.chapterWorkflow, operation.provider);
   return {
+    ...(input.chapterWorkflow ? { chapterWorkflow: input.chapterWorkflow } : {}),
     projectId: input.projectId,
     scopeType: input.scopeType,
     scopeId: requireScopeId(input.scopeId),
@@ -220,7 +236,12 @@ function runSettings(
   };
 }
 
-async function skeletonWorkflow({ services, requestId, operation }: GenerationWorkflowContext) {
+async function skeletonWorkflow({
+  services,
+  requestId,
+  operation,
+  parameters,
+}: GenerationWorkflowContext) {
   const input = operation.input;
   if (input.intent.runType !== 'skeleton') {
     return workflowMismatch('skeleton', input.intent.runType);
@@ -239,15 +260,21 @@ async function skeletonWorkflow({ services, requestId, operation }: GenerationWo
     projectId: input.projectId,
     chapterId,
     taskType: 'skeleton',
-    ...generationConstraintBudget(operation.provider, intent.candidateCount * 4_096, {
-      intent,
-      requiredBeats: resolved.requiredBeats,
-    }),
+    ...generationConstraintBudget(
+      operation.provider,
+      intent.candidateCount * 4_096,
+      {
+        intent,
+        requiredBeats: resolved.requiredBeats,
+      },
+      parameters,
+    ),
     query: retrievalHint(intent.chapterGoal),
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,
+    providerUpdatedAt: operation.provider.updatedAt,
     model: operation.provider.model,
     taskType: 'skeleton',
     promptId: skeletonPrompt.promptId,
@@ -276,7 +303,7 @@ async function skeletonWorkflow({ services, requestId, operation }: GenerationWo
     ),
     provider,
     requestFor: (runId) =>
-      request(runId, operation.provider.model, bundle, intent.candidateCount * 4_096),
+      request(runId, operation.provider, bundle, intent.candidateCount * 4_096, parameters),
     partialOnFailure: false,
     complete: async (runId, raw, usage) => {
       const output = parseStructured(skeletonPrompt.outputSchema, raw);
@@ -315,7 +342,12 @@ async function skeletonWorkflow({ services, requestId, operation }: GenerationWo
   });
 }
 
-async function chapterWorkflow({ services, requestId, operation }: GenerationWorkflowContext) {
+async function chapterWorkflow({
+  services,
+  requestId,
+  operation,
+  parameters,
+}: GenerationWorkflowContext) {
   const input = operation.input;
   if (input.intent.runType !== 'chapter') return workflowMismatch('chapter', input.intent.runType);
   const intent = input.intent;
@@ -367,10 +399,12 @@ async function chapterWorkflow({ services, requestId, operation }: GenerationWor
       ? undefined
       : operation.provider.options.contextWindowTokens,
     continuation?.receivedText,
+    parameters?.maxOutputTokens,
   );
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,
+    providerUpdatedAt: operation.provider.updatedAt,
     model: operation.provider.model,
     taskType: 'chapter',
     promptId: chapterPrompt.promptId,
@@ -408,7 +442,7 @@ async function chapterWorkflow({ services, requestId, operation }: GenerationWor
       run: baseRun,
       provider,
       requestFor: (runId) =>
-        request(runId, operation.provider.model, bundle, intent.targetCharacters * 1.5),
+        request(runId, operation.provider, bundle, intent.targetCharacters * 1.5, parameters),
       candidate: {
         title: continuation ? '继续生成候选' : '章节生成候选',
         candidateType: 'full',
@@ -436,7 +470,7 @@ async function chapterWorkflow({ services, requestId, operation }: GenerationWor
     run: baseRun,
     provider,
     requestFor: (runId) =>
-      request(runId, operation.provider.model, bundle, intent.targetCharacters * 1.5),
+      request(runId, operation.provider, bundle, intent.targetCharacters * 1.5, parameters),
     partialOnFailure: true,
     complete: async (runId, raw, usage) => {
       const output = parseStructured(ChapterCandidateOutputSchema, raw);
@@ -471,7 +505,12 @@ async function chapterWorkflow({ services, requestId, operation }: GenerationWor
   });
 }
 
-async function rewriteWorkflow({ services, requestId, operation }: GenerationWorkflowContext) {
+async function rewriteWorkflow({
+  services,
+  requestId,
+  operation,
+  parameters,
+}: GenerationWorkflowContext) {
   const input = operation.input;
   if (input.intent.runType !== 'rewrite') return workflowMismatch('rewrite', input.intent.runType);
   const intent = input.intent;
@@ -489,15 +528,21 @@ async function rewriteWorkflow({ services, requestId, operation }: GenerationWor
     projectId: input.projectId,
     chapterId,
     taskType: 'rewrite',
-    ...generationConstraintBudget(operation.provider, resolved.sourceText.length * 2, {
-      instruction: intent.instruction,
-      sourceText: resolved.sourceText,
-    }),
+    ...generationConstraintBudget(
+      operation.provider,
+      resolved.sourceText.length * 2,
+      {
+        instruction: intent.instruction,
+        sourceText: resolved.sourceText,
+      },
+      parameters,
+    ),
     query: retrievalHint(intent.instruction),
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,
+    providerUpdatedAt: operation.provider.updatedAt,
     model: operation.provider.model,
     taskType: 'rewrite',
     promptId: rewritePrompt.promptId,
@@ -524,7 +569,7 @@ async function rewriteWorkflow({ services, requestId, operation }: GenerationWor
     ),
     provider,
     requestFor: (runId) =>
-      request(runId, operation.provider.model, bundle, resolved.sourceText.length * 2),
+      request(runId, operation.provider, bundle, resolved.sourceText.length * 2, parameters),
     partialOnFailure: intent.scope.scopeType !== 'candidate_selection',
     complete: async (runId, raw, usage) => {
       const output = parseStructured(RewriteOutputSchema, raw);
@@ -550,7 +595,12 @@ async function rewriteWorkflow({ services, requestId, operation }: GenerationWor
   });
 }
 
-async function mergeWorkflow({ services, requestId, operation }: GenerationWorkflowContext) {
+async function mergeWorkflow({
+  services,
+  requestId,
+  operation,
+  parameters,
+}: GenerationWorkflowContext) {
   const input = operation.input;
   if (input.intent.runType !== 'merge') return workflowMismatch('merge', input.intent.runType);
   const intent = input.intent;
@@ -566,12 +616,14 @@ async function mergeWorkflow({ services, requestId, operation }: GenerationWorkf
       operation.provider,
       resolved.sources.reduce((total, source) => total + source.text.length, 0) * 1.5,
       { instruction: intent.instruction, sources: resolved.sources },
+      parameters,
     ),
     query: retrievalHint(intent.instruction ?? '融合作者选定的来源单元'),
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,
+    providerUpdatedAt: operation.provider.updatedAt,
     model: operation.provider.model,
     taskType: 'merge',
     promptId: mergePrompt.promptId,
@@ -600,9 +652,10 @@ async function mergeWorkflow({ services, requestId, operation }: GenerationWorkf
     requestFor: (runId) =>
       request(
         runId,
-        operation.provider.model,
+        operation.provider,
         bundle,
         resolved.sources.reduce((total, source) => total + source.text.length, 0) * 1.5,
+        parameters,
       ),
     partialOnFailure: true,
     complete: async (runId, raw, usage) => {
@@ -626,7 +679,12 @@ async function mergeWorkflow({ services, requestId, operation }: GenerationWorkf
   });
 }
 
-async function stateExtractWorkflow({ services, requestId, operation }: GenerationWorkflowContext) {
+async function stateExtractWorkflow({
+  services,
+  requestId,
+  operation,
+  parameters,
+}: GenerationWorkflowContext) {
   const input = operation.input;
   if (input.intent.runType !== 'state_extract') {
     return workflowMismatch('state_extract', input.intent.runType);
@@ -647,12 +705,14 @@ async function stateExtractWorkflow({ services, requestId, operation }: Generati
       operation.provider,
       Math.max(2_048, resolved.blocks.length * 256),
       resolved.blocks,
+      parameters,
     ),
     query: '从当前定稿提取需要作者确认的实体状态和人物弧光变化',
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,
+    providerUpdatedAt: operation.provider.updatedAt,
     model: operation.provider.model,
     taskType: 'state_extract',
     promptId: stateExtractPrompt.promptId,
@@ -683,9 +743,10 @@ async function stateExtractWorkflow({ services, requestId, operation }: Generati
     requestFor: (runId) =>
       request(
         runId,
-        operation.provider.model,
+        operation.provider,
         bundle,
         Math.max(2_048, resolved.blocks.length * 256),
+        parameters,
       ),
     partialOnFailure: false,
     complete: async (runId, raw, usage) => {
@@ -705,7 +766,7 @@ async function stateExtractWorkflow({ services, requestId, operation }: Generati
 }
 
 async function candidateReviewWorkflow(
-  { services, requestId, operation }: GenerationWorkflowContext,
+  { services, requestId, operation, parameters }: GenerationWorkflowContext,
   candidateId: string,
   candidateHash: string,
 ) {
@@ -732,15 +793,21 @@ async function candidateReviewWorkflow(
     projectId: input.projectId,
     chapterId,
     taskType: 'validate',
-    ...generationConstraintBudget(operation.provider, outputTokens, {
-      blocks,
-      selectedPlans: resolved.selectedPlans,
-    }),
+    ...generationConstraintBudget(
+      operation.provider,
+      outputTokens,
+      {
+        blocks,
+        selectedPlans: resolved.selectedPlans,
+      },
+      parameters,
+    ),
     query: '核对候选稿人物意图、因果条件、连续性、知情、伏笔、世界规则、剧情兑现和文风',
   });
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,
+    providerUpdatedAt: operation.provider.updatedAt,
     model: operation.provider.model,
     taskType: 'validate',
     promptId: candidateReviewPrompt.promptId,
@@ -775,7 +842,7 @@ async function candidateReviewWorkflow(
       ],
     ),
     provider: createProviderAdapter(operation.provider, operation.credential),
-    requestFor: (runId) => request(runId, operation.provider.model, bundle, outputTokens),
+    requestFor: (runId) => request(runId, operation.provider, bundle, outputTokens, parameters),
     partialOnFailure: false,
     complete: async (runId, raw, usage) => {
       const output = parseStructured(CandidateReviewOutputSchema, raw);
@@ -797,14 +864,20 @@ async function candidateReviewWorkflow(
   });
 }
 
-async function validateWorkflow({ services, requestId, operation }: GenerationWorkflowContext) {
+async function validateWorkflow({
+  services,
+  requestId,
+  operation,
+  parameters,
+}: GenerationWorkflowContext) {
   const input = operation.input;
   if (input.intent.runType !== 'validate')
     return workflowMismatch('validate', input.intent.runType);
   const intent = input.intent;
+  if (intent.memoryRecall) return memoryRecallWorkflow({ services, requestId, operation });
   if (intent.sourceCandidateId && intent.expectedCandidateHash) {
     return candidateReviewWorkflow(
-      { services, requestId, operation },
+      { services, requestId, operation, parameters },
       intent.sourceCandidateId,
       intent.expectedCandidateHash,
     );
@@ -834,6 +907,7 @@ async function validateWorkflow({ services, requestId, operation }: GenerationWo
       operation.provider,
       Math.max(2_048, resolved.blocks.length * 256),
       resolved.blocks,
+      parameters,
     ),
     query:
       '核对当章目标、人物意图、因果条件、连续性、知情、伏笔、世界规则、兑现、悬念、文风和人物成长',
@@ -841,6 +915,7 @@ async function validateWorkflow({ services, requestId, operation }: GenerationWo
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,
+    providerUpdatedAt: operation.provider.updatedAt,
     model: operation.provider.model,
     taskType: 'validate',
     promptId: validatePrompt.promptId,
@@ -871,9 +946,10 @@ async function validateWorkflow({ services, requestId, operation }: GenerationWo
     requestFor: (runId) =>
       request(
         runId,
-        operation.provider.model,
+        operation.provider,
         bundle,
         Math.max(2_048, resolved.blocks.length * 256),
+        parameters,
       ),
     partialOnFailure: false,
     complete: async (runId, raw, usage) => {
@@ -892,7 +968,12 @@ async function validateWorkflow({ services, requestId, operation }: GenerationWo
   });
 }
 
-async function ideaExploreWorkflow({ services, requestId, operation }: GenerationWorkflowContext) {
+async function ideaExploreWorkflow({
+  services,
+  requestId,
+  operation,
+  parameters,
+}: GenerationWorkflowContext) {
   const input = operation.input;
   if (input.intent.runType !== 'idea_explore') {
     return workflowMismatch('idea_explore', input.intent.runType);
@@ -908,6 +989,7 @@ async function ideaExploreWorkflow({ services, requestId, operation }: Generatio
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,
+    providerUpdatedAt: operation.provider.updatedAt,
     model: operation.provider.model,
     taskType: 'idea_explore',
     promptId: ideaExplorePrompt.promptId,
@@ -949,7 +1031,7 @@ async function ideaExploreWorkflow({ services, requestId, operation }: Generatio
     },
     provider,
     requestFor: (runId) =>
-      request(runId, operation.provider.model, bundle, Math.max(2_048, intent.count * 2_048)),
+      request(runId, operation.provider, bundle, Math.max(2_048, intent.count * 2_048), parameters),
     partialOnFailure: false,
     complete: async (runId, raw, usage) => {
       const output = parseStructured(IdeaExploreOutputSchema, raw);
@@ -982,6 +1064,7 @@ async function journalSummarizeWorkflow({
   services,
   requestId,
   operation,
+  parameters,
 }: GenerationWorkflowContext) {
   const input = operation.input;
   if (input.intent.runType !== 'journal_summarize') {
@@ -999,6 +1082,7 @@ async function journalSummarizeWorkflow({
   const profile = modelSupport(services, {
     projectId: input.projectId,
     providerId: operation.provider.id,
+    providerUpdatedAt: operation.provider.updatedAt,
     model: operation.provider.model,
     taskType: 'journal_summarize',
     promptId: journalSummaryPrompt.promptId,
@@ -1035,7 +1119,7 @@ async function journalSummarizeWorkflow({
       researchReferences: input.researchReferences,
     },
     provider,
-    requestFor: (runId) => request(runId, operation.provider.model, bundle, 4_096),
+    requestFor: (runId) => request(runId, operation.provider, bundle, 4_096, parameters),
     partialOnFailure: false,
     onFailure: async (runId) => {
       await services.journal.markAiFailed(randomUUID(), {
@@ -1086,7 +1170,12 @@ async function startGeneration(
   operation: StartOperation,
 ) {
   const runType = operation.input.intent.runType;
-  return GenerationWorkflowHandlers[runType]({ services, requestId, operation });
+  const parameters = services.longform
+    .getSettings(operation.input.projectId)
+    .taskRoutes.find((route) => route.taskType === runType)?.parameters;
+  // Validate against the actual selected/fallback connection before creating a run.
+  resolveTaskGenerationParameters(operation.provider, parameters, 512);
+  return GenerationWorkflowHandlers[runType]({ services, requestId, operation, parameters });
 }
 
 export async function executeGenerationOperation(
@@ -1096,6 +1185,18 @@ export async function executeGenerationOperation(
 ): Promise<CoreGenerationResult> {
   try {
     switch (operation.operation) {
+      case GENERATION_COMMANDS.evaluateModel:
+        if (!services.modelEvaluation) throw new Error('Model evaluation service is unavailable.');
+        return CoreGenerationResultSchema.parse({
+          ok: true,
+          operation: operation.operation,
+          data: services.modelEvaluation.execute(
+            requestId,
+            operation.input,
+            operation.provider,
+            operation.credential,
+          ),
+        });
       case GENERATION_COMMANDS.start:
         return CoreGenerationResultSchema.parse({
           ok: true,

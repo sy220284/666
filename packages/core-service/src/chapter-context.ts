@@ -1,3 +1,4 @@
+import { memoryIntentKey } from '@worldforge/contracts';
 import type { GenerationIntent } from '@worldforge/contracts';
 import { constraintBudgetForCapacity, retrievalHint } from './generation-limits.js';
 import {
@@ -14,12 +15,19 @@ export function buildChapterContext(
   resolved: ResolvedChapterSource,
   capacity: number | undefined,
   continuation?: string,
+  outputTokens?: number,
 ) {
   return service.build({
     projectId,
     chapterId,
     taskType: 'chapter',
-    ...constraintBudgetForCapacity(capacity, intent.targetCharacters * 1.5, {
+    ...(intent.memoryRecallSelection
+      ? {
+          memoryRecallSelection: intent.memoryRecallSelection,
+          memoryIntentKey: memoryIntentKey(intent),
+        }
+      : {}),
+    ...constraintBudgetForCapacity(capacity, outputTokens ?? intent.targetCharacters * 1.5, {
       source: resolved.source,
       style: intent.styleInstructions,
       continuation,

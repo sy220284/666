@@ -218,6 +218,35 @@ describe('任务队列：实时任务与已保存记录', () => {
     });
     expect(records.find((record) => record.taskId === 'global')?.target).toBeNull();
   });
+  it('retains typed result identities from saved runs and live receipt updates', () => {
+    const persisted = run('done', {
+      resultRefs: [
+        { resultType: 'candidate', resultId: 'candidate-one', candidateKind: 'prose' },
+        { resultType: 'candidate', resultId: 'candidate-two', candidateKind: 'prose' },
+      ],
+    });
+    const [record] = buildReferenceTaskRecords({
+      projectId,
+      tasks: [
+        snapshot('done', {
+          status: 'succeeded',
+          resultRefs: [
+            { resultType: 'candidate', resultId: 'candidate-two', candidateKind: 'prose' },
+          ],
+        }),
+      ],
+      runs: [persisted],
+      observed: [],
+    });
+    expect(record?.target).toMatchObject({
+      runId: 'run-done',
+      promptId: 'chapter',
+      resultRefs: [
+        { resultType: 'candidate', resultId: 'candidate-one', candidateKind: 'prose' },
+        { resultType: 'candidate', resultId: 'candidate-two', candidateKind: 'prose' },
+      ],
+    });
+  });
   it('终态不被延迟的活动列表回滚，按真实序列采用事件快照', () => {
     const records = buildReferenceTaskRecords({
       projectId,

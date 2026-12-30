@@ -1,3 +1,4 @@
+import { selectedMemoryEvidence } from './semantic-memory.js';
 import {
   isCurrentSupplementalEvidence,
   recallStoryMemory,
@@ -925,8 +926,20 @@ export class ConstraintPackageService {
         relevance: 0.8,
       });
     }
-    for (const evidence of context.historicalEvidence) {
-      const anchor = `version:${evidence.versionId}:${evidence.blockId}`;
+    const selectedMemory = input.memoryRecallSelection;
+    const selectedEvidence = selectedMemory
+      ? this.#workspace.readProject(input.projectId, (db) =>
+          selectedMemoryEvidence(
+            db,
+            input.projectId,
+            input.chapterId,
+            input.memoryIntentKey,
+            selectedMemory,
+          ),
+        )
+      : [];
+    for (const evidence of [...context.historicalEvidence, ...selectedEvidence]) {
+      const anchor = `version:${evidence.versionId}:${evidence.blockId}${evidence.evidenceId ? `:${evidence.recallRunId}:${evidence.evidenceId}` : ''}`;
       add({
         priority: 'P3',
         sourceType: 'supplemental_search',
@@ -934,9 +947,12 @@ export class ConstraintPackageService {
         sourceVersionId: evidence.versionId,
         chapterId: evidence.chapterId,
         semanticKey: `supplemental:${anchor}`,
-        label: evidence.authorBound
-          ? `作者绑定的伏笔原文 ${evidence.chapterTitle}`
-          : `前文定稿原文 ${evidence.chapterTitle}`,
+        label: evidence.evidenceId
+          ? `作者选定前文 ${evidence.chapterTitle}`
+          : evidence.authorBound
+            ? `作者绑定的伏笔原文 ${evidence.chapterTitle}`
+            : `前文定稿原文 ${evidence.chapterTitle}`,
+        required: Boolean(evidence.evidenceId),
         content: evidence.excerpt,
         relevance: evidence.relevance,
         temporalStatus: 'historical',

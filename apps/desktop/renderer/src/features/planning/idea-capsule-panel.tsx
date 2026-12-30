@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
+  IdeaCardSchema,
   IdeaConversionApplyResultSchema,
   IdeaConversionPreviewSchema,
   IdeaDetailSchema,
@@ -31,6 +32,7 @@ interface IdeaCapsulePanelProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly selectedIdeaId?: string | null;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
 }
 
@@ -74,6 +76,7 @@ export function IdeaCapsulePanel({
   projectId,
   readOnly,
   onNavigate,
+  selectedIdeaId,
 }: IdeaCapsulePanelProps) {
   const [ideas, setIdeas] = useState<readonly IdeaCard[]>([]);
   const [nextCursor, setNextCursor] = useState<IdeaListCursor | null>(null);
@@ -96,6 +99,8 @@ export function IdeaCapsulePanel({
   const [preview, setPreview] = useState<IdeaConversionPreview | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailText, setDetailText] = useState<string | null>(null);
+
+  const [focusedIdea, setFocusedIdea] = useState<IdeaCard | null>(null);
 
   const chapters = useMemo(
     () => structure?.volumes.flatMap((volume) => volume.chapters) ?? [],
@@ -217,6 +222,44 @@ export function IdeaCapsulePanel({
     };
   }, [activeRunId, bridge, loadIdeas, projectId]);
 
+  useEffect(() => {
+    if (!selectedIdeaId) {
+      setFocusedIdea(null);
+      return;
+    }
+    let active = true;
+    setFocusedIdea(null);
+    void runIdeaCapsuleOperation(
+      { operation: 'idea.get', input: { projectId, ideaId: selectedIdeaId } },
+      { mode: 'share' },
+    ).then((outcome) => {
+      if (!active) return;
+      if (outcome.state === 'success') {
+        const parsed = IdeaDetailSchema.safeParse(outcome.data);
+        if (parsed.success && parsed.data.idea.id === selectedIdeaId) {
+          setFocusedIdea(parsed.data.idea);
+          setDetailId(selectedIdeaId);
+          setDetailText(
+            parsed.data.conversion
+              ? `${conversionTargetLabel(parsed.data.conversion.targetType)} · ${conversionStatusLabel(parsed.data.conversion.status)}`
+              : '尚未转换，可先预览将写入的目标对象。',
+          );
+          return;
+        }
+      }
+      setNotice('该次灵感已删除或不可用。');
+    });
+    return () => {
+      active = false;
+    };
+  }, [projectId, selectedIdeaId]);
+  const selectedIdea =
+    ideas.find((idea) => idea.id === selectedIdeaId) ??
+    (focusedIdea?.id === selectedIdeaId ? focusedIdea : null);
+  const displayedIdeas = selectedIdea
+    ? [selectedIdea, ...ideas.filter((idea) => idea.id !== selectedIdea.id)]
+    : ideas;
+
   const startExplore = async (sourceIdea?: IdeaCard): Promise<void> => {
     if (readOnly || !providerId) return;
     const sourceContext = sourceIdea?.sourceContext;
@@ -292,6 +335,8 @@ export function IdeaCapsulePanel({
             ? '已收藏。'
             : '已取消收藏。',
       );
+      const parsed = IdeaCardSchema.safeParse(outcome.data);
+      if (parsed.success && parsed.data.id === selectedIdeaId) setFocusedIdea(parsed.data);
       setPreview((current) => (current?.ideaId === idea.id ? null : current));
       await loadIdeas();
     } else if (outcome.state === 'failure') {
@@ -559,7 +604,7 @@ export function IdeaCapsulePanel({
       ) : null}
 
       <div className="idea-card-grid" data-idea-list>
-        {ideas.map((idea) => (
+        {displayedIdeas.map((idea) => (
           <article className="idea-direction-card" data-idea-card={idea.id} key={idea.id}>
             <div>
               <strong>{idea.title}</strong>

@@ -4,6 +4,8 @@ import type { ReactElement } from 'react';
 
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
 import type { AppShellPagesProps } from '../../apps/desktop/renderer/src/app/app-shell-pages.js';
+import { commandCatalogEntry } from '../../apps/desktop/renderer/src/features/command-palette/command-catalog.js';
+import { executeCatalogCommand } from '../../apps/desktop/renderer/src/features/command-palette/command-execution.js';
 import { PlanningWorkbench } from '../../apps/desktop/renderer/src/features/planning/planning-workbench.js';
 import { installRendererHookDispatcher } from '../testkit/renderer-hook-dispatcher.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
@@ -478,6 +480,39 @@ describe('M11-05 AppShell route coverage', () => {
     invoke(settings, 'onResetSettings');
     invoke(settings, 'onRestartCore');
     expect(settingsCallbacks.onResetSettings).toHaveBeenCalled();
+
+    const openDirectory = vi.fn(async (_route: AppShellPagesProps['route']) => true);
+    const directoryCommand = commandCatalogEntry('route.structure');
+    expect(directoryCommand).not.toBeNull();
+    expect(
+      executeCatalogCommand(directoryCommand!, {
+        projectId,
+        onTransitionToRoute: openDirectory,
+        onNavigate: vi.fn(),
+        onNavigateTarget: vi.fn(),
+      }),
+    ).toBe(true);
+    expect(openDirectory).toHaveBeenCalledWith('structure');
+    const directoryPage = activeChild(
+      renderAppShellPagesFixture(shellProps('structure', true)) as TestElement,
+    );
+    expect(directoryPage.type).toBe(PlanningWorkbench);
+    expect(directoryPage.props).toMatchObject({
+      disclosureMode: 'professional',
+      selectedVolumeId: null,
+    });
+    const volumeRoute = shellProps('structure', true);
+    const volumePage = activeChild(
+      renderAppShellPagesFixture({
+        ...volumeRoute,
+        selection: { ...volumeRoute.selection, volumeId: 'volume-selected' },
+      }) as TestElement,
+    );
+    expect(volumePage.type).toBe(PlanningWorkbench);
+    expect(volumePage.props).toMatchObject({
+      disclosureMode: 'professional',
+      selectedVolumeId: 'volume-selected',
+    });
 
     const planningCallbacks = callbackProps();
     const planning = activeChild(

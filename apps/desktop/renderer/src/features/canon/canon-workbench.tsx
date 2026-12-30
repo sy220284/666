@@ -9,6 +9,7 @@ import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { useRendererUiStore } from '../../state/ui-store.js';
 import { CanonWorkbench as CanonCoreWorkbench, type CanonSection } from './canon-core-workbench.js';
 import { ContinuityRelationshipEditor } from './continuity-relationship-editor.js';
+import { canonLinkedTarget } from './canon-link-target.js';
 import { NarrativeRelationshipEditor } from './narrative-relationship-editor.js';
 
 export type { CanonSection };
@@ -41,6 +42,14 @@ export function CanonWorkbench(props: CanonWorkbenchProps) {
   const selectedForeshadowingId = useRendererUiStore(
     (state) => state.filters['navigation.foreshadowingId'] ?? null,
   );
+  const linkedFilters = useRendererUiStore((state) => state.filters);
+  const linkedTarget = canonLinkedTarget(linkedFilters);
+  const stateProposalBatchId = linkedFilters['navigation.stateProposalBatchId'] ?? null;
+  const linkedSection = linkedTarget
+    ? linkedTarget.type === 'relationship' || linkedTarget.type === 'timeline'
+      ? 'continuity'
+      : 'narrative'
+    : null;
   const returnLocation = useRendererUiStore((state) => state.returnLocation);
   const [target, setTarget] = useState<ForeshadowingNavigationState>({ status: 'idle' });
   const loadHealth = useCallback(
@@ -55,6 +64,14 @@ export function CanonWorkbench(props: CanonWorkbenchProps) {
       onSectionChange('narrative');
     }
   }, [onSectionChange, section, selectedForeshadowingId]);
+
+  useEffect(() => {
+    if (stateProposalBatchId) onSectionChange('proposals');
+  }, [onSectionChange, stateProposalBatchId]);
+
+  useEffect(() => {
+    if (linkedSection) onSectionChange(linkedSection);
+  }, [linkedSection, linkedTarget?.id, onSectionChange]);
 
   useEffect(() => {
     if (!selectedForeshadowingId) {
@@ -130,7 +147,12 @@ export function CanonWorkbench(props: CanonWorkbenchProps) {
         </div>
       ) : null}
 
-      <CanonCoreWorkbench {...props} bridge={bridge} />
+      <CanonCoreWorkbench
+        {...props}
+        bridge={bridge}
+        linkedTarget={linkedTarget}
+        stateProposalBatchId={stateProposalBatchId}
+      />
 
       {props.section === 'continuity' ? (
         <ContinuityRelationshipEditor

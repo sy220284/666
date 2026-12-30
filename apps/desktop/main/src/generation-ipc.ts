@@ -6,6 +6,7 @@ import {
   GenerationCancelCommandSchema,
   GenerationDiscardPartialCommandSchema,
   GenerationGetModelSupportCommandSchema,
+  GenerationEvaluateModelCommandSchema,
   GenerationGetRunCommandSchema,
   GenerationListRunsCommandSchema,
   GenerationSavePartialCommandSchema,
@@ -25,12 +26,14 @@ import type { CredentialBroker } from './credential-broker.js';
 import { isChatGptPlan, type ChatGptPlanSessions } from './chatgpt-plan-sessions.js';
 import { registerIpcInvokeHandler } from './handler-guard.js';
 import type { PrivacyLogger } from './privacy-logger.js';
+import { ProviderOperationCoordinator } from './provider-operation-coordinator.js';
 
 export interface GenerationIpcOptions {
   readonly ipcMain: IpcMain;
   readonly supervisor: CoreSupervisor;
   readonly credentialBroker: CredentialBroker;
   readonly chatgptPlanSessions?: ChatGptPlanSessions;
+  readonly coordinator?: ProviderOperationCoordinator;
   readonly rendererUrl: string;
   readonly logger: PrivacyLogger;
 }
@@ -79,6 +82,7 @@ async function providerFor(
   options: GenerationIpcOptions,
   requestId: string,
   providerId: string,
+  expected?: { readonly model: string; readonly updatedAt: string },
 ): Promise<
   | { readonly ok: true; readonly config: ProviderConfig; readonly credential: string | null }
   | { readonly ok: false; readonly result: CommandFailure }
@@ -94,6 +98,12 @@ async function providerFor(
     return { ok: false, result: failure(requestId, 'AI_PROVIDER_NOT_CONFIGURED_001') };
   }
   const config = providerResult.data.provider;
+  if (
+    config.id !== providerId ||
+    (expected && (config.model !== expected.model || config.updatedAt !== expected.updatedAt))
+  ) {
+    return { ok: false, result: failure(requestId, 'COMMON_CONFLICT_003') };
+  }
   if (!config.credentialRef)
     return isChatGptPlan(config)
       ? { ok: false, result: failure(requestId, 'AI_CREDENTIAL_MISSING_002') }
@@ -113,6 +123,20 @@ async function providerFor(
 }
 
 export function registerGenerationIpc(options: GenerationIpcOptions): () => void {
+  const coordinator = options.coordinator ?? new ProviderOperationCoordinator();
+  // Production shares this coordinator with provider saves/removals. Lock order:
+  // provider transaction -> ChatGPT session. Hold through Core admission only,
+  // never through the background generation or six-sample evaluation itself.
+  const withSavedProvider = (
+    requestId: string,
+    providerId: string,
+    operation: (provider: ProviderConfig, credential: string | null) => Promise<unknown>,
+    expected?: { readonly model: string; readonly updatedAt: string },
+  ) =>
+    coordinator.runExclusive(providerId, async () => {
+      const resolved = await providerFor(options, requestId, providerId, expected);
+      return resolved.ok ? operation(resolved.config, resolved.credential) : resolved.result;
+    });
   const rejectUntrusted = (event: IpcMainInvokeEvent, raw: unknown): CommandFailure | null =>
     event.senderFrame?.url === options.rendererUrl
       ? null
@@ -125,32 +149,62 @@ export function registerGenerationIpc(options: GenerationIpcOptions): () => void
     if (rejected) return rejected;
     const command = GenerationStartCommandSchema.safeParse(raw);
     if (!command.success) return invalid(raw);
-    const resolved = await providerFor(
-      options,
+    return withSavedProvider(
       command.data.requestId,
       command.data.payload.providerId,
+      async (provider, credential) => {
+        const result = await options.supervisor.invokeGenerationOperation(command.data.requestId, {
+          operation: command.data.command,
+          input: command.data.payload,
+          provider,
+          credential,
+        });
+        if (!result.ok) return failure(command.data.requestId, result.errorCode);
+        if (result.operation !== command.data.command) {
+          return failure(command.data.requestId, 'COMMON_INTERNAL_999');
+        }
+        await options.logger.log('info', 'generation.started', {
+          requestId: command.data.requestId,
+          runId: result.data.run.runId,
+          taskId: result.data.taskId,
+          projectId: result.data.run.projectId,
+          providerId: result.data.run.providerId,
+          model: result.data.run.actualModel,
+        });
+        return success(command.data.requestId, result.data);
+      },
     );
-    if (!resolved.ok) return resolved.result;
-    const result = await options.supervisor.invokeGenerationOperation(command.data.requestId, {
-      operation: command.data.command,
-      input: command.data.payload,
-      provider: resolved.config,
-      credential: resolved.credential,
-    });
-    if (!result.ok) return failure(command.data.requestId, result.errorCode);
-    if (result.operation !== command.data.command) {
-      return failure(command.data.requestId, 'COMMON_INTERNAL_999');
-    }
-    await options.logger.log('info', 'generation.started', {
-      requestId: command.data.requestId,
-      runId: result.data.run.runId,
-      taskId: result.data.taskId,
-      projectId: result.data.run.projectId,
-      providerId: result.data.run.providerId,
-      model: result.data.run.actualModel,
-    });
-    return success(command.data.requestId, result.data);
   });
+
+  registerIpcInvokeHandler(
+    options.ipcMain,
+    GENERATION_IPC_CHANNELS.evaluateModel,
+    async (event, raw) => {
+      const rejected = rejectUntrusted(event, raw);
+      if (rejected) return rejected;
+      const command = GenerationEvaluateModelCommandSchema.safeParse(raw);
+      if (!command.success) return invalid(raw);
+      const input = command.data.payload;
+      const invoke = async (provider: ProviderConfig | null, credential: string | null) => {
+        const result = await options.supervisor.invokeGenerationOperation(command.data.requestId, {
+          operation: command.data.command,
+          input,
+          provider,
+          credential,
+        });
+        if (!result.ok) return failure(command.data.requestId, result.errorCode);
+        if (result.operation !== command.data.command)
+          return failure(command.data.requestId, 'COMMON_INTERNAL_999');
+        return success(command.data.requestId, result.data);
+      };
+      return input.action === 'start'
+        ? withSavedProvider(command.data.requestId, input.providerId, invoke, {
+            model: input.expectedModel,
+            updatedAt: input.expectedProviderUpdatedAt,
+          })
+        : invoke(null, null);
+    },
+  );
 
   const registrations = [
     {
@@ -202,6 +256,7 @@ export function registerGenerationIpc(options: GenerationIpcOptions): () => void
 
   return () => {
     options.ipcMain.removeHandler(GENERATION_IPC_CHANNELS.start);
+    options.ipcMain.removeHandler(GENERATION_IPC_CHANNELS.evaluateModel);
     for (const registration of registrations) options.ipcMain.removeHandler(registration.channel);
   };
 }

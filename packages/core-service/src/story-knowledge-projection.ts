@@ -1,3 +1,4 @@
+import { prepareMemoryRecall, readMemoryRecall } from './semantic-memory.js';
 import { characterKnowledge } from './story-knowledge-chapter-assist.js';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -555,6 +556,20 @@ export class StoryKnowledgeProjectionService {
         assertChapter(connection, input.projectId, input.chapterId);
       }
       switch (input.view) {
+        case 'memory_recall_preview':
+          return StoryKnowledgeProjectionSchema.parse({
+            view: input.view,
+            projectId: input.projectId,
+            bounded: true,
+            preview: prepareMemoryRecall(connection, input.projectId, input.chapterId, input.scope),
+          });
+        case 'memory_recall_result':
+          return StoryKnowledgeProjectionSchema.parse({
+            view: input.view,
+            projectId: input.projectId,
+            bounded: true,
+            result: readMemoryRecall(connection, input.projectId, input.chapterId, input.runId),
+          });
         case 'character_card': {
           const center = character(connection, input.projectId, input.characterId);
           const relationResult = relationships(

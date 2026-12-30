@@ -326,6 +326,37 @@ describe('JournalService', () => {
     ).rejects.toBeInstanceOf(JournalServiceError);
   });
 
+  it('reads the selected journal entry independently of its recent-list position', async () => {
+    const first = await service.generate(randomUUID(), {
+      projectId: PROJECT_ID,
+      periodType: 'manual',
+      periodStart: START,
+      periodEnd: END,
+    });
+    const target = first.entries[0]!;
+    await service.generate(randomUUID(), {
+      projectId: PROJECT_ID,
+      periodType: 'daily',
+      periodStart: START,
+      periodEnd: END,
+    });
+    const selected = service.list({
+      projectId: PROJECT_ID,
+      limit: 1,
+      before: null,
+      entryId: target.id,
+    });
+    expect(selected.entries.map((entry) => entry.id)).toEqual([target.id]);
+    expect(selected.nextCursor).toBeNull();
+    const missing = service.list({
+      projectId: PROJECT_ID,
+      limit: 1,
+      before: null,
+      entryId: randomUUID(),
+    });
+    expect(missing.entries).toEqual([]);
+  });
+
   it('uses a compound cursor so equal period ends are never skipped', async () => {
     await service.generate(randomUUID(), {
       projectId: PROJECT_ID,

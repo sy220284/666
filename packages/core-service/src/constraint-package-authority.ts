@@ -112,7 +112,10 @@ function deduplicateSources(sources: readonly ConstraintSource[]): ConstraintSou
     const existing = byId.get(source.id);
     if (!existing || source.relevance > existing.relevance) byId.set(source.id, source);
   }
-  const values = [...byId.values()];
+  // Explicit author references must survive an equivalent optional lexical hit.
+  const values = [...byId.values()].sort(
+    (left, right) => Number(right.required) - Number(left.required),
+  );
   const authoritativeHashes = new Set(
     values
       .filter((source) => source.sourceType !== 'supplemental_search')
@@ -121,9 +124,14 @@ function deduplicateSources(sources: readonly ConstraintSource[]): ConstraintSou
   const supplementalHashes = new Set<string>();
   return values.filter((source) => {
     if (source.sourceType !== 'supplemental_search') return true;
-    if (authoritativeHashes.has(source.contentHash) || supplementalHashes.has(source.contentHash)) {
+    if (
+      !source.required &&
+      (authoritativeHashes.has(source.contentHash) || supplementalHashes.has(source.contentHash))
+    ) {
       return false;
     }
+    // Distinct author-selected citations keep their individual provenance even when their
+    // quoted text is identical; only automatic optional duplicates are removed.
     supplementalHashes.add(source.contentHash);
     return true;
   });

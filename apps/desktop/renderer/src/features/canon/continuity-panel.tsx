@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
+import { focusContinuity, type CanonLinkedTarget } from './canon-link-target.js';
 import { useBridgeQuery } from '../../bridge/use-bridge-resource.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { ChapterNameSelect, type CanonAuthorReferences } from './canon-author-fields.js';
@@ -16,6 +17,7 @@ export function ContinuityPanel({
   onNavigate,
   readOnly,
   references,
+  linkedTarget,
 }: {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
@@ -23,11 +25,14 @@ export function ContinuityPanel({
   readonly projectName: string;
   readonly readOnly: boolean;
   readonly references: CanonAuthorReferences;
+  readonly linkedTarget?: CanonLinkedTarget | null;
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const focus = !showAll ? linkedTarget : null;
   const [query, setQuery] = useState('');
   const [effectiveChapter, setEffectiveChapter] = useState('');
   const [history, setHistory] = useState(true);
-  const [archived, setArchived] = useState(false);
+  const [archived, setArchived] = useState(Boolean(linkedTarget));
   const load = useCallback(
     () =>
       bridge.continuity.list(
@@ -97,7 +102,7 @@ export function ContinuityPanel({
             ? `项目：${projectName}`
             : '读取中…'}
       </p>
-      {resource.data && onNavigate && (
+      {resource.data && onNavigate && !focus && (
         <ContinuityComparison
           bridge={bridge}
           projectId={projectId}
@@ -105,7 +110,22 @@ export function ContinuityPanel({
           onNavigate={onNavigate}
         />
       )}
-      <ContinuityResults catalog={resource.data} references={references} />
+      {focus ? (
+        <div className="inline-actions" role="status" data-linked-target={focus.id}>
+          <span>
+            {resource.state === 'success' && resource.data && !focusContinuity(resource.data, focus)
+              ? '关联内容已删除或不可用。'
+              : '已定位关联内容。'}
+          </span>
+          <button type="button" onClick={() => setShowAll(true)}>
+            查看全部
+          </button>
+        </div>
+      ) : null}
+      <ContinuityResults
+        catalog={focus && resource.data ? focusContinuity(resource.data, focus) : resource.data}
+        references={references}
+      />
       <ContinuityEditors
         bridge={bridge}
         catalog={resource.data}

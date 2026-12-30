@@ -1,4 +1,4 @@
-import type { GenerationRun, TaskSnapshot } from '@worldforge/contracts';
+import type { GenerationResultRef, GenerationRun, TaskSnapshot } from '@worldforge/contracts';
 
 import { authorErrorMessage } from '../../presentation/author-error-message.js';
 import { authorStageLabel, authorTaskLabel } from '../../shell/task-bar-model.js';
@@ -11,6 +11,9 @@ export interface ReferenceTaskTarget {
   readonly projectId: string | null;
   readonly chapterId: string | null;
   readonly taskId: string;
+  readonly runId: string | null;
+  readonly promptId: string | null;
+  readonly resultRefs: readonly GenerationResultRef[];
   readonly route: ReferenceTaskRoute;
   readonly generationMode: 'skeleton' | 'chapter' | 'rewrite' | 'merge' | null;
 }
@@ -35,6 +38,7 @@ export interface ReferenceTaskRecord {
   readonly target: ReferenceTaskTarget | null;
   readonly cancellable: boolean;
   readonly model: string | null;
+  readonly memoryRecall?: boolean;
 }
 
 const GENERATION_LABELS: Readonly<Record<string, string>> = {
@@ -96,9 +100,14 @@ function target(
   taskId: string,
   projectId: string | null,
   chapterId: string | null,
+  runId: string | null,
+  promptId: string | null,
+  resultRefs: readonly GenerationResultRef[],
 ): ReferenceTaskTarget | null {
   const resolved = destination(taskType);
-  return resolved && projectId ? { ...resolved, taskId, projectId, chapterId } : null;
+  return resolved && projectId
+    ? { ...resolved, taskId, projectId, chapterId, runId, promptId, resultRefs }
+    : null;
 }
 
 function active(status: TaskSnapshot['status']): boolean {
@@ -116,7 +125,11 @@ function fromRun(run: GenerationRun): ReferenceTaskRecord {
     runId: run.runId,
     projectId: run.projectId,
     chapterId: run.chapterId,
-    label: GENERATION_LABELS[run.runType] ?? authorTaskLabel(run.runType),
+    label:
+      run.promptId === 'worldforge.memory-recall'
+        ? '前文查找'
+        : (GENERATION_LABELS[run.runType] ?? authorTaskLabel(run.runType)),
+    memoryRecall: run.promptId === 'worldforge.memory-recall',
     status: run.status,
     statusLabel: STATUS_LABELS[run.status],
     stageLabel: active(run.status)
@@ -129,7 +142,18 @@ function fromRun(run: GenerationRun): ReferenceTaskRecord {
     receivedChars: null,
     resultCount: run.resultRefs.length,
     partialAvailable: run.partialStatus === 'available',
-    target: target(run.runType, run.taskId, run.projectId, run.chapterId),
+    target:
+      run.promptId === 'worldforge.memory-recall'
+        ? null
+        : target(
+            run.runType,
+            run.taskId,
+            run.projectId,
+            run.chapterId,
+            run.runId,
+            run.promptId,
+            run.resultRefs,
+          ),
     cancellable: active(run.status),
     model: run.actualModel,
   };
@@ -140,13 +164,23 @@ function fromSnapshot(snapshot: TaskSnapshot, prior?: ReferenceTaskRecord): Refe
   if (prior && !active(prior.status) && active(snapshot.status)) return prior;
   const projectId = snapshot.projectId ?? null;
   const chapterId = prior?.chapterId ?? null;
+  const resultRefs = [...(prior?.target?.resultRefs ?? [])];
+  for (const ref of snapshot.resultRefs ?? []) {
+    const index = resultRefs.findIndex(
+      (item) => item.resultType === ref.resultType && item.resultId === ref.resultId,
+    );
+    if (index < 0) resultRefs.push(ref);
+  }
   return {
     taskId: snapshot.taskId,
     taskType: snapshot.taskType,
     projectId,
     chapterId,
     runId: prior?.runId ?? null,
-    label: GENERATION_LABELS[snapshot.taskType] ?? authorTaskLabel(snapshot.taskType),
+    label: prior?.memoryRecall
+      ? prior.label
+      : (GENERATION_LABELS[snapshot.taskType] ?? authorTaskLabel(snapshot.taskType)),
+    ...(prior?.memoryRecall ? { memoryRecall: true } : {}),
     status: snapshot.status,
     statusLabel: STATUS_LABELS[snapshot.status],
     stageLabel: active(snapshot.status)
@@ -162,10 +196,21 @@ function fromSnapshot(snapshot: TaskSnapshot, prior?: ReferenceTaskRecord): Refe
     resultCount: Math.max(
       snapshot.resultRefs?.length ?? snapshot.resultIds?.length ?? 0,
       prior?.resultCount ?? 0,
+      resultRefs.length,
     ),
     partialAvailable: prior?.partialAvailable ?? false,
-    target: target(snapshot.taskType, snapshot.taskId, projectId, chapterId),
-    cancellable: active(snapshot.status),
+    target: prior?.memoryRecall
+      ? null
+      : target(
+          snapshot.taskType,
+          snapshot.taskId,
+          projectId,
+          chapterId,
+          prior?.runId ?? null,
+          prior?.target?.promptId ?? null,
+          resultRefs,
+        ),
+    cancellable: active(snapshot.status) && snapshot.cancellable !== false,
     model: prior?.model ?? null,
   };
 }

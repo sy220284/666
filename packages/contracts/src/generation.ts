@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { ModelEvaluationInputSchema, ModelEvaluationReportSchema } from './model-evaluation.js';
+import { ChapterWorkflowRecordSchema } from './chapter-workflow.js';
+export { ChapterWorkflowRecordSchema, type ChapterWorkflowRecord } from './chapter-workflow.js';
+import { MemoryRecallRequestSchema, MemoryRecallSelectionSchema } from './semantic-memory.js';
 
 import {
   ModelSupportProfileSchema,
@@ -28,6 +32,7 @@ export const GENERATION_IPC_CHANNELS = {
   savePartial: 'worldforge:generation:save-partial',
   discardPartial: 'worldforge:generation:discard-partial',
   getModelSupport: 'worldforge:generation:get-model-support',
+  evaluateModel: 'worldforge:generation:evaluate-model',
 } as const;
 
 export const GENERATION_COMMANDS = {
@@ -38,6 +43,7 @@ export const GENERATION_COMMANDS = {
   savePartial: 'ai.savePartialCandidate',
   discardPartial: 'ai.discardPartial',
   getModelSupport: 'ai.getModelSupport',
+  evaluateModel: 'ai.evaluateModel',
 } as const;
 
 export const GenerationRunTypeSchema = PromptTaskTypeSchema;
@@ -193,6 +199,7 @@ const generationIntentSchemas = [
   }),
   z.strictObject({
     runType: z.literal('chapter'),
+    memoryRecallSelection: MemoryRecallSelectionSchema.optional(),
     source: ChapterGenerationSourceSchema,
     targetLanguage: z.string().min(2).max(32).default('zh-CN'),
     targetCharacters: z.number().int().min(100).max(200_000),
@@ -244,6 +251,7 @@ const generationIntentSchemas = [
   z
     .strictObject({
       runType: z.literal('validate'),
+      memoryRecall: MemoryRecallRequestSchema.optional(),
       sourceVersionId: DraftEntityIdSchema.optional(),
       sourceCandidateId: DraftEntityIdSchema.optional(),
       expectedCandidateHash: DraftContentHashValueSchema.optional(),
@@ -252,12 +260,19 @@ const generationIntentSchemas = [
       const final =
         intent.sourceVersionId !== undefined &&
         intent.sourceCandidateId === undefined &&
-        intent.expectedCandidateHash === undefined;
+        intent.expectedCandidateHash === undefined &&
+        intent.memoryRecall === undefined;
       const candidate =
         intent.sourceVersionId === undefined &&
         intent.sourceCandidateId !== undefined &&
-        intent.expectedCandidateHash !== undefined;
-      if (!final && !candidate) {
+        intent.expectedCandidateHash !== undefined &&
+        intent.memoryRecall === undefined;
+      const memory =
+        intent.memoryRecall !== undefined &&
+        intent.sourceVersionId === undefined &&
+        intent.sourceCandidateId === undefined &&
+        intent.expectedCandidateHash === undefined;
+      if (!final && !candidate && !memory) {
         context.addIssue({
           code: 'custom',
           message:
@@ -296,10 +311,32 @@ const GenerationStartInputBaseSchema = z.strictObject({
   continuationOfRunId: TaskIdSchema.nullable().default(null),
   researchReferences: ResearchReferencesSchema.default([]),
   intent: GenerationIntentSchema,
+  chapterWorkflow: ChapterWorkflowRecordSchema.optional(),
 });
 
 export const GenerationStartInputSchema = GenerationStartInputBaseSchema.superRefine(
   (input, context) => {
+    const flow = input.chapterWorkflow;
+    if (flow) {
+      const valid =
+        flow.providerBinding.updatedAt !== undefined &&
+        input.scopeType === 'chapter' &&
+        input.continuationOfRunId === null &&
+        ((flow.phase === 'chapter' && input.intent.runType === 'chapter') ||
+          (flow.phase === 'review' &&
+            input.intent.runType === 'validate' &&
+            input.intent.sourceCandidateId === flow.sourceCandidateId) ||
+          (flow.phase === 'repair' &&
+            input.intent.runType === 'rewrite' &&
+            input.intent.scope.scopeType === 'candidate_selection' &&
+            input.intent.scope.anchor.candidateId === flow.sourceCandidateId));
+      if (!valid)
+        context.addIssue({
+          code: 'custom',
+          path: ['chapterWorkflow'],
+          message: 'The authorized chapter workflow does not match its input.',
+        });
+    }
     const scopeId =
       input.scopeId ??
       (input.scopeType === 'chapter'
@@ -367,6 +404,7 @@ export const GenerationStartInputSchema = GenerationStartInputBaseSchema.superRe
 
 export const GenerationRunSchema = z.strictObject({
   runId: TaskIdSchema,
+  chapterWorkflow: ChapterWorkflowRecordSchema.optional(),
   requestId: TaskIdSchema,
   taskId: TaskIdSchema,
   projectId: ProjectIdSchema,
@@ -423,6 +461,7 @@ export const GenerationListRunsInputSchema = z
 export const GenerationCancelInputSchema = GenerationGetRunInputSchema;
 export const GenerationPartialInputSchema = GenerationGetRunInputSchema;
 export const GenerationModelSupportInputSchema = z.strictObject({
+  providerUpdatedAt: z.iso.datetime().optional(),
   projectId: ProjectIdSchema,
   providerId: ProviderConfigIdSchema,
   model: z.string().min(1).max(256),
@@ -466,6 +505,11 @@ export const GenerationDiscardPartialCommandSchema = z.strictObject({
   ...commandEnvelope,
   command: z.literal(GENERATION_COMMANDS.discardPartial),
   payload: GenerationPartialInputSchema,
+});
+export const GenerationEvaluateModelCommandSchema = z.strictObject({
+  ...commandEnvelope,
+  command: z.literal(GENERATION_COMMANDS.evaluateModel),
+  payload: ModelEvaluationInputSchema,
 });
 export const GenerationGetModelSupportCommandSchema = z.strictObject({
   ...commandEnvelope,
@@ -513,7 +557,15 @@ export const GenerationModelSupportEnvelopeSchema = resultSchema(
   GenerationModelSupportResultSchema,
 );
 
+export const ModelEvaluationEnvelopeSchema = resultSchema(ModelEvaluationReportSchema);
+
 export const CoreGenerationOperationSchema = z.discriminatedUnion('operation', [
+  z.strictObject({
+    operation: z.literal(GENERATION_COMMANDS.evaluateModel),
+    input: ModelEvaluationInputSchema,
+    provider: ProviderConfigSchema.nullable(),
+    credential: z.string().min(1).max(32_768).nullable(),
+  }),
   z.strictObject({
     operation: z.literal(GENERATION_COMMANDS.start),
     input: GenerationStartInputSchema,
@@ -547,6 +599,11 @@ export const CoreGenerationOperationSchema = z.discriminatedUnion('operation', [
 ]);
 
 export const CoreGenerationResultSchema = z.union([
+  z.strictObject({
+    ok: z.literal(true),
+    operation: z.literal(GENERATION_COMMANDS.evaluateModel),
+    data: ModelEvaluationReportSchema,
+  }),
   z.strictObject({
     ok: z.literal(true),
     operation: z.literal(GENERATION_COMMANDS.start),

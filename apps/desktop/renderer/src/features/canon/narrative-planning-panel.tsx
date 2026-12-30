@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
+import { focusNarrative, type CanonLinkedTarget } from './canon-link-target.js';
 import { useBridgeQuery } from '../../bridge/use-bridge-resource.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { ChapterNameSelect, type CanonAuthorReferences } from './canon-author-fields.js';
@@ -14,13 +15,17 @@ export function NarrativePlanningPanel({
   projectName,
   readOnly,
   references,
+  linkedTarget,
 }: {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly projectName: string;
   readonly readOnly: boolean;
   readonly references: CanonAuthorReferences;
+  readonly linkedTarget?: CanonLinkedTarget | null;
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const focus = !showAll ? linkedTarget : null;
   const [query, setQuery] = useState('');
   const [chapter, setChapter] = useState('');
   const [includeResolved, setIncludeResolved] = useState(true);
@@ -86,7 +91,22 @@ export function NarrativePlanningPanel({
             ? `项目：${projectName}`
             : '读取中…'}
       </p>
-      <NarrativePlanningResults catalog={resource.data} references={references} />
+      {focus ? (
+        <div className="inline-actions" role="status" data-linked-target={focus.id}>
+          <span>
+            {resource.state === 'success' && resource.data && !focusNarrative(resource.data, focus)
+              ? '关联内容已删除或不可用。'
+              : '已定位关联内容。'}
+          </span>
+          <button type="button" onClick={() => setShowAll(true)}>
+            查看全部
+          </button>
+        </div>
+      ) : null}
+      <NarrativePlanningResults
+        catalog={focus && resource.data ? focusNarrative(resource.data, focus) : resource.data}
+        references={references}
+      />
       {resource.data?.foreshadowings.some((item) => item.chapterLinks.length > 0) && (
         <details className="feature-card">
           <summary>伏笔原文证据</summary>

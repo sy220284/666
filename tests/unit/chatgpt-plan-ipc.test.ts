@@ -89,6 +89,9 @@ describe('ChatGPT plan provider settings entry point', () => {
     const handlers = new Map<string, (event: IpcMainInvokeEvent, raw: unknown) => unknown>();
     let saved: ProviderConfig | null = null;
     const ops: CoreProviderOperation[] = [];
+    let pauseCatalog = false;
+    let onCatalogOpened: (() => void) | undefined;
+    let finishCatalog: (() => void) | undefined;
     const invokeProviderOperation = vi.fn(
       async (_requestId: string, op: CoreProviderOperation): Promise<CoreProviderResult> => {
         ops.push(op);
@@ -106,6 +109,12 @@ describe('ChatGPT plan provider settings entry point', () => {
               data: { providers: saved ? [summarizeProviderConfig(saved)] : [] },
             };
           case PROVIDER_CORE_OPERATIONS.listModels:
+            if (pauseCatalog) {
+              onCatalogOpened?.();
+              await new Promise<void>((resolve) => {
+                finishCatalog = resolve;
+              });
+            }
             return {
               ok: true,
               operation: op.operation,
@@ -172,6 +181,34 @@ describe('ChatGPT plan provider settings entry point', () => {
     expect(saved).toBeNull();
     expect(ops.some((op) => op.operation === PROVIDER_CORE_OPERATIONS.upsert)).toBe(false);
     abandonBrowser = false;
+    pauseCatalog = true;
+    const catalogOpened = new Promise<void>((resolve) => {
+      onCatalogOpened = resolve;
+    });
+    const catalogAttempt = randomUUID();
+    const pendingCatalog = call(IPC_CHANNELS.providerSave, APP_COMMANDS.providerSave, {
+      config: input,
+      credential: { action: 'chatgpt_sign_in', attemptId: catalogAttempt },
+    });
+    await catalogOpened;
+    expect(
+      await call(IPC_CHANNELS.providerCancelSignIn, APP_COMMANDS.providerCancelSignIn, {
+        providerId: input.id,
+        attemptId: catalogAttempt,
+      }),
+    ).toMatchObject({ ok: true, data: { cancelled: true } });
+    const cancelledBeforeCatalog = await Promise.race([
+      pendingCatalog,
+      new Promise<string>((resolve) => setTimeout(() => resolve('catalog-still-waiting'), 200)),
+    ]);
+    finishCatalog?.();
+    await pendingCatalog;
+    expect(cancelledBeforeCatalog).toMatchObject({
+      ok: false,
+      error: { code: 'COMMON_CANCELLED_004' },
+    });
+    expect(saved).toBeNull();
+    pauseCatalog = false;
     const connected = await call(IPC_CHANNELS.providerSave, APP_COMMANDS.providerSave, {
       config: input,
       credential: { action: 'chatgpt_sign_in' },

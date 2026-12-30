@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MemoryRecallSelectionSchema } from './semantic-memory.js';
 
 import { SnapshotSourceSchema } from './state-proposal.js';
 import { ProjectIdSchema } from './task-protocol.js';
@@ -76,6 +77,8 @@ export const ConstraintPackageBuildInputSchema = z.strictObject({
   projectId: ProjectIdSchema,
   chapterId: z.uuid(),
   taskType: ConstraintTaskTypeSchema,
+  memoryRecallSelection: MemoryRecallSelectionSchema.optional(),
+  memoryIntentKey: z.string().min(1).max(600000).optional(),
   query: z.string().trim().min(1).max(500).optional(),
   maxInputTokens: z.number().int().min(512).max(262_144).default(32_768),
   safetyMarginTokens: z.number().int().min(0).max(65_536).default(2_048),

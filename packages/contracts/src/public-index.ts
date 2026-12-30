@@ -16,3 +16,4 @@ export * from './longform-ai.js';
 export * from './research.js';
 export * from './journal.js';
 export * from './renderer-shutdown.js';
+export * from './provider-parameters.js';

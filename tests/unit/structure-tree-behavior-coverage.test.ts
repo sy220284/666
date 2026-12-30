@@ -141,6 +141,29 @@ afterEach(async () => {
 });
 
 describe('StructureTree author behavior coverage', () => {
+  it('marks exactly the linked volume and reports a missing volume instead of guessing', async () => {
+    const renderer = await renderTree(baseProps({ selectedVolumeId: secondVolume.id }));
+    expect(
+      renderer.root.findAll(
+        (node) =>
+          node.props['data-volume-id'] === secondVolume.id &&
+          node.props['data-volume-selected'] === 'true',
+      ),
+    ).toHaveLength(1);
+    expect(
+      renderer.root.findAll(
+        (node) =>
+          node.props['data-volume-id'] === firstVolume.id &&
+          node.props['data-volume-selected'] === 'true',
+      ),
+    ).toHaveLength(0);
+    await act(async () =>
+      renderer.update(
+        createElement(StructureTree, baseProps({ selectedVolumeId: 'deleted-volume' })),
+      ),
+    );
+    expect(textContent(renderer.root)).toContain('目标卷已删除或不可用');
+  });
   it('shows loading, empty and recoverable error states and retries explicitly', async () => {
     const error: BridgeRequestError = {
       code: 'COMMON_TIMEOUT_005',

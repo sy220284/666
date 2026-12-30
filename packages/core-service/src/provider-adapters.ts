@@ -3,11 +3,14 @@ import {
   GenerationRequestSchema,
   ProviderEventSchema,
   ProviderModelIdSchema,
+  modelParameterSupport,
 } from '@worldforge/contracts';
 
+import { estimateConstraintTokens } from '@worldforge/domain';
 import { ProviderRuntimeError } from './provider-errors.js';
 import { assertGenerationContextFits } from './generation-limits.js';
 import {
+  anthropicOutputConfig,
   connectionProbeBudget,
   omitsSampling,
   openAiRequestBody,
@@ -290,6 +293,9 @@ async function* sseData(lease: ProviderResponseLease): AsyncGenerator<string> {
     );
   } finally {
     lease.signal.removeEventListener('abort', onAbort);
+    // Returning early (including a local budget stop) must close the upstream
+    // stream, not merely release the reader while the remote keeps producing.
+    void reader.cancel().catch(() => undefined);
     reader.releaseLock();
     lease.release();
   }
@@ -714,6 +720,13 @@ ${JSON.stringify(generation.structuredOutput.schema)}`
           model: generation.model,
           instructions,
           input: generation.messages,
+          ...(generation.reasoningEffort &&
+          modelParameterSupport({
+            ...this.config,
+            model: generation.model,
+          }).reasoningEfforts.includes(generation.reasoningEffort)
+            ? { reasoning: { effort: generation.reasoningEffort } }
+            : {}),
           store: false,
           stream: true,
         }),
@@ -723,6 +736,8 @@ ${JSON.stringify(generation.structuredOutput.schema)}`
     );
     await this.checkAdmission(lease);
     yield ProviderEventSchema.parse({ type: 'connected' });
+    let outputEstimate = 8;
+    let outputRemainder = '';
     for await (const data of sseData(lease)) {
       let value: JsonRecord | null;
       try {
@@ -732,7 +747,26 @@ ${JSON.stringify(generation.structuredOutput.schema)}`
       }
       if (value?.type === 'response.output_text.delta') {
         const text = string(value.delta);
-        if (text) yield ProviderEventSchema.parse({ type: 'delta', text });
+        if (text) {
+          yield ProviderEventSchema.parse({ type: 'delta', text });
+          if (generation.localOutputTokenLimit !== undefined) {
+            outputRemainder += text;
+            while (outputRemainder.length >= 1024) {
+              outputEstimate += estimateConstraintTokens(outputRemainder.slice(0, 1024)) - 8;
+              outputRemainder = outputRemainder.slice(1024);
+            }
+            if (
+              outputEstimate + estimateConstraintTokens(outputRemainder) - 8 >
+              generation.localOutputTokenLimit
+            ) {
+              throw new ProviderRuntimeError(
+                'AI_OUTPUT_BUDGET_REACHED_015',
+                '已达到本机输出预算，本次输出未完成。',
+                false,
+              );
+            }
+          }
+        }
       } else if (value?.type === 'response.completed') {
         const usage = object(object(value.response)?.usage);
         const inputTokens = integer(usage?.input_tokens);
@@ -799,16 +833,7 @@ class AnthropicProvider extends BaseProvider {
         ? { temperature: generation.temperature }
         : {}),
       stream,
-      ...(structured && generation.structuredOutput
-        ? {
-            output_config: {
-              format: {
-                type: 'json_schema',
-                schema: generation.structuredOutput.schema,
-              },
-            },
-          }
-        : {}),
+      ...anthropicOutputConfig(this.config, generation, structured),
     };
   }
 

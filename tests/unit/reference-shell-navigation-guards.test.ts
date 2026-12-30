@@ -50,6 +50,7 @@ const availability = {
 const mounted: TestRenderer[] = [];
 const flushWriting = vi.fn().mockResolvedValue(true);
 const setMessage = vi.fn();
+const setCanonEntities = vi.fn();
 
 async function renderNavigation(activeProjectId: string | null = 'project-a') {
   let current: Navigation | null = null;
@@ -60,7 +61,7 @@ async function renderNavigation(activeProjectId: string | null = 'project-a') {
       availability,
       flushWriting,
       refreshWorkspace: vi.fn().mockResolvedValue(undefined),
-      setCanonEntities: vi.fn(),
+      setCanonEntities,
       setFailure: vi.fn(),
       setMessage,
     });
@@ -81,6 +82,7 @@ beforeEach(() => {
   controls.confirm.mockReset().mockResolvedValue(true);
   flushWriting.mockReset().mockResolvedValue(true);
   setMessage.mockClear();
+  setCanonEntities.mockClear();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
 });
@@ -93,6 +95,28 @@ afterEach(async () => {
 });
 
 describe('reference navigation uses existing data-protection boundaries', () => {
+  it('opens the entity section for a linked character from the materials page', async () => {
+    controls.state = { ...controls.state, route: 'research' };
+    vi.stubGlobal('document', { activeElement: null });
+    vi.stubGlobal('HTMLElement', class {});
+    const navigation = await renderNavigation();
+    await act(async () =>
+      navigation().navigateToAuthorTarget({
+        type: 'research-link-target',
+        projectId: 'project-a',
+        targetType: 'entity',
+        targetId: 'character-a',
+      }),
+    );
+    expect(setCanonEntities).toHaveBeenCalledOnce();
+    expect(controls.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'apply-navigation',
+        route: 'canon',
+        selection: expect.objectContaining({ entityId: 'character-a' }),
+      }),
+    );
+  });
   it('blocks a switch between two knowledge subpages when the author keeps unsaved work', async () => {
     controls.state = {
       ...controls.state,

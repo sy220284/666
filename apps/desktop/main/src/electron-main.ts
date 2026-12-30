@@ -28,6 +28,7 @@ import { CredentialBroker } from './credential-broker.js';
 import { ChatGptOAuth } from './chatgpt-plan-auth.js';
 import { ChatGptPlanSessions } from './chatgpt-plan-sessions.js';
 import { registerIpcHandlers } from './ipc-handlers.js';
+import { ProviderOperationCoordinator } from './provider-operation-coordinator.js';
 import { registerNarrativePlanningIpc } from './narrative-planning-ipc.js';
 import { installNavigationPolicy, type NavigationWebContents } from './navigation-policy.js';
 import { createDiagnosticId, PrivacyLogger } from './privacy-logger.js';
@@ -378,7 +379,9 @@ async function bootstrap(): Promise<void> {
     });
     return result.response === 1;
   };
+  const providerOperationCoordinator = new ProviderOperationCoordinator();
   const unregisterBaseIpc = registerIpcHandlers({
+    coordinator: providerOperationCoordinator,
     ipcMain,
     supervisor,
     credentialBroker,
@@ -424,6 +427,7 @@ async function bootstrap(): Promise<void> {
   });
   const unregisterContinuityIpc = registerContinuityIpc({ ipcMain, supervisor, rendererUrl });
   const unregisterGenerationIpc = registerGenerationIpc({
+    coordinator: providerOperationCoordinator,
     ipcMain,
     supervisor,
     credentialBroker,

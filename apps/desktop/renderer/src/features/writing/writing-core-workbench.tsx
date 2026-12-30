@@ -34,6 +34,8 @@ interface WritingWorkbenchProps {
   readonly navigationVersionId?: string | null;
   readonly navigationQuery?: string | null;
   readonly navigationGenerationMode?: string | null;
+  readonly navigationCandidateId?: string | null;
+  readonly navigationCandidateReviewRunId?: string | null;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
   readonly onPanelChange: (panel: WritingPanel) => void;
   readonly onStatus: (message: string) => void;
@@ -55,6 +57,8 @@ export function WritingWorkbench({
   navigationVersionId,
   navigationQuery,
   navigationGenerationMode,
+  navigationCandidateId,
+  navigationCandidateReviewRunId,
   onNavigate,
   onPanelChange,
   onStatus,
@@ -225,6 +229,8 @@ export function WritingWorkbench({
       editorTools={editorTools}
       navigationVersionId={navigationVersionId}
       navigationGenerationMode={navigationGenerationMode}
+      navigationCandidateId={navigationCandidateId ?? null}
+      navigationCandidateReviewRunId={navigationCandidateReviewRunId ?? null}
       onNavigate={onNavigate}
       onPanelChange={onPanelChange}
       onStatus={onStatus}

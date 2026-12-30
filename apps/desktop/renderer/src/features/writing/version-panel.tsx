@@ -14,6 +14,8 @@ import { rendererCommandCoordinatorFor } from '../../runtime/command-coordinator
 import { interactionLocked } from '../../runtime/interaction-locks.js';
 import { nullableFormText } from './candidate-selection.js';
 import { ReviewDiffPanel } from './review-diff-panel.js';
+import { FinalMemoryStatus } from './final-memory-status.js';
+import { StateProposalPanel } from '../canon/state-proposal-panel.js';
 
 export function VersionPanel({
   bridge,
@@ -35,24 +37,29 @@ export function VersionPanel({
   readonly onDraftReplace: (draft: DraftDocument, message: string) => void;
 }) {
   const readOnly = project.databaseMode !== 'read-write';
+  const [finalVersionId, setFinalVersionId] = useState<string | null>(null);
   const [versions, setVersions] = useState<readonly VersionSummary[]>([]);
   const [selected, setSelected] = useState<VersionDocument | null>(null);
   const [status, setStatus] = useState(
     '历史版本只读不可变；恢复前会自动留档当前稿，再创建新的当前稿。',
   );
   const [pending, setPending] = useState(false);
+  const [analysisVersion, setAnalysisVersion] = useState<VersionSummary | null>(null);
+  const [analysisBusy, setAnalysisBusy] = useState(false);
   const previewGeneration = useRef(0);
   const versionCommands = rendererCommandCoordinatorFor(setPending);
   const operationKey = `version:${project.projectId}:${chapter.id}:operation`;
 
   const refresh = useCallback(async (): Promise<void> => {
     const outcome = await bridge.version.list(project.projectId, chapter.id, { mode: 'replace' });
-    if (outcome.state === 'success') setVersions(outcome.data.versions);
-    else if (outcome.state === 'failure')
+    if (outcome.state === 'success') {
+      setVersions(outcome.data.versions);
+      setFinalVersionId(outcome.data.finalVersionId ?? null);
+    } else if (outcome.state === 'failure')
       setStatus(`版本读取失败 · ${authorErrorSummary(outcome.error)}`);
   }, [bridge, chapter.id, project.projectId]);
 
-  const runVersionOperation = async (operation: () => Promise<void>): Promise<void> => {
+  const runVersionOperation = async <T,>(operation: () => Promise<T>): Promise<T | null> => {
     const outcome = await versionCommands.run({
       key: operationKey,
       policy: 'reject',
@@ -63,6 +70,7 @@ export function VersionPanel({
     } else if (outcome.state === 'failed') {
       setStatus('历史版本操作遇到异常，请重新读取当前状态后重试。');
     }
+    return outcome.state === 'completed' ? outcome.value : null;
   };
 
   useEffect(() => void refresh(), [refresh]);
@@ -144,9 +152,9 @@ export function VersionPanel({
       setStatus(`预览失败 · ${authorErrorSummary(outcome.error)}`);
   };
 
-  const finalize = async (versionId: string): Promise<void> => {
-    if (interactionLocked(readOnly, pending)) return;
-    await runVersionOperation(async () => {
+  const finalize = async (versionId: string): Promise<string | null> => {
+    if (interactionLocked(readOnly, pending)) return null;
+    return runVersionOperation(async () => {
       const outcome = await bridge.version.setFinal({
         projectId: project.projectId,
         chapterId: chapter.id,
@@ -154,14 +162,17 @@ export function VersionPanel({
       });
       if (outcome.state === 'success') {
         await refresh();
+        setFinalVersionId(outcome.data.versionId);
         setStatus(
           outcome.data.digestUpdateFailed
-            ? '定稿已保存，长篇记忆更新失败。请在设置中选择“根据定稿重建”。'
+            ? '定稿已保存，长篇记忆更新失败。可在下方重建本章记忆。'
             : `已将“${outcome.data.title}”设为定稿。`,
         );
+        return outcome.data.versionId;
       } else if (outcome.state === 'failure') {
         setStatus(`定稿失败 · ${authorErrorSummary(outcome.error)}`);
       }
+      return null;
     });
   };
 
@@ -220,7 +231,12 @@ export function VersionPanel({
           <h2>历史版本与比较</h2>
           <p>对照当前稿查看修改，选择一版定稿或恢复。恢复前会自动留档当前稿。</p>
         </div>
-        <button data-close-versions type="button" disabled={pending} onClick={onClose}>
+        <button
+          data-close-versions
+          type="button"
+          disabled={pending || analysisBusy}
+          onClick={onClose}
+        >
           结束比较
         </button>
       </header>
@@ -251,7 +267,7 @@ export function VersionPanel({
         <button
           className="primary-button"
           data-confirm-version
-          disabled={interactionLocked(readOnly, pending)}
+          disabled={interactionLocked(readOnly, pending, analysisBusy)}
           type="submit"
         >
           创建历史版本
@@ -260,6 +276,34 @@ export function VersionPanel({
       <p className="feature-status" data-version-status role="status">
         {status}
       </p>
+      {finalVersionId ? (
+        <FinalMemoryStatus
+          key={finalVersionId}
+          bridge={bridge}
+          projectId={project.projectId}
+          chapterId={chapter.id}
+          versionId={finalVersionId}
+          readOnly={readOnly}
+        />
+      ) : null}
+      {analysisVersion ? (
+        <section aria-label="定稿后分析">
+          <p>将“{analysisVersion.title}”设为定稿，并分析人物与剧情变化。</p>
+          <StateProposalPanel
+            key={`${chapter.id}:${analysisVersion.versionId}`}
+            bridge={bridge}
+            projectId={project.projectId}
+            projectName={project.name}
+            readOnly={readOnly}
+            initialChapterId={chapter.id}
+            prepareExtraction={() => finalize(analysisVersion.versionId)}
+            onExtractionActivityChange={setAnalysisBusy}
+          />
+          <button type="button" disabled={analysisBusy} onClick={() => setAnalysisVersion(null)}>
+            收起分析
+          </button>
+        </section>
+      ) : null}
       <div className="version-history-layout">
         <div className="version-list">
           {versions.length === 0 ? (
@@ -285,7 +329,7 @@ export function VersionPanel({
                   <button
                     data-version-action="compare"
                     type="button"
-                    disabled={pending}
+                    disabled={pending || analysisBusy}
                     onClick={() => void preview(version.versionId)}
                   >
                     比较
@@ -293,15 +337,23 @@ export function VersionPanel({
                   <button
                     data-version-action="final"
                     type="button"
-                    disabled={interactionLocked(readOnly, version.finalized, pending)}
+                    disabled={interactionLocked(readOnly, version.finalized, pending, analysisBusy)}
                     onClick={() => void finalize(version.versionId)}
                   >
                     设为定稿
                   </button>
                   <button
+                    data-version-action="final-analyze"
+                    type="button"
+                    disabled={interactionLocked(readOnly, pending, analysisBusy)}
+                    onClick={() => setAnalysisVersion(version)}
+                  >
+                    定稿并分析…
+                  </button>
+                  <button
                     data-version-action="restore"
                     type="button"
-                    disabled={interactionLocked(readOnly, pending)}
+                    disabled={interactionLocked(readOnly, pending, analysisBusy)}
                     onClick={() => void restore(version.versionId)}
                   >
                     恢复为新当前稿
@@ -309,7 +361,7 @@ export function VersionPanel({
                   <button
                     data-version-action="export"
                     type="button"
-                    disabled={pending}
+                    disabled={pending || analysisBusy}
                     onClick={() => void exportVersion(version.versionId)}
                   >
                     导出TXT

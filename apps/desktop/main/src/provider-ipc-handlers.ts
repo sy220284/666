@@ -256,6 +256,22 @@ interface SignInAttempt {
   committing: boolean;
 }
 
+/** Discard a late read-only model directory response when its sign-in was cancelled. */
+async function waitForSignInRead<T>(read: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return read;
+  let abort: (() => void) | undefined;
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    abort = () => reject(new Error('CHATGPT_SIGNIN_CANCELLED'));
+    if (signal.aborted) abort();
+    else signal.addEventListener('abort', abort, { once: true });
+  });
+  try {
+    return await Promise.race([read, cancelled]);
+  } finally {
+    if (abort) signal.removeEventListener('abort', abort);
+  }
+}
+
 async function changeChatGptPlan(
   options: ProviderIpcHandlerOptions,
   requestId: string,
@@ -314,17 +330,20 @@ async function changeChatGptPlan(
     let model = existing ? config.model : 'chatgpt-model-pending';
     const catalogWarnings: string[] = [];
     if (profile.status === 'enabled') {
-      const catalog = await options.supervisor.invokeProviderOperation(randomUUID(), {
-        operation: PROVIDER_CORE_OPERATIONS.listModels,
-        config: {
-          ...config,
-          credentialRef: previousRef,
-          options: { ...config.options, chatgptPlan: 'enabled' },
-          createdAt: now,
-          updatedAt: now,
-        },
-        credential: profile.accessToken,
-      });
+      const catalog = await waitForSignInRead(
+        options.supervisor.invokeProviderOperation(randomUUID(), {
+          operation: PROVIDER_CORE_OPERATIONS.listModels,
+          config: {
+            ...config,
+            credentialRef: previousRef,
+            options: { ...config.options, chatgptPlan: 'enabled' },
+            createdAt: now,
+            updatedAt: now,
+          },
+          credential: profile.accessToken,
+        }),
+        attempt?.controller.signal,
+      );
       if (
         catalog.ok &&
         catalog.operation === PROVIDER_CORE_OPERATIONS.listModels &&

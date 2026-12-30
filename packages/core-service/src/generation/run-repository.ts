@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
+import { readChapterWorkflow, assertChapterWorkflowSequence } from './chapter-workflow-record.js';
 import { type DatabaseSync } from 'node:sqlite';
 
 import {
   CandidateRewriteAnchorSchema,
+  type ChapterWorkflowRecord,
   type CandidateBlockInput,
   type CandidateDocument,
   type CandidateType,
@@ -67,6 +69,7 @@ export interface GenerationRunServiceOptions {
 }
 
 export interface GenerationRunCreateInput {
+  readonly chapterWorkflow?: ChapterWorkflowRecord;
   readonly projectId: string;
   readonly scopeType: GenerationScopeType;
   readonly scopeId: string;
@@ -274,15 +277,28 @@ export function resultRefs(database: DatabaseSync, runId: string): GenerationRes
     } else if (row.resultType === 'journal_entry') {
       refs.push({ resultType: 'journal_entry', resultId: row.resultId });
     } else if (row.resultType === 'candidate_semantic_review') {
-      refs.push({ resultType: 'candidate_semantic_review', resultId: row.resultId });
+      const review = sqliteResult<{ candidateId: string } | undefined>(
+        database
+          .prepare(
+            'SELECT candidate_id AS candidateId FROM candidate_semantic_reviews WHERE run_id = ?',
+          )
+          .get(row.resultId),
+      );
+      refs.push({
+        resultType: 'candidate_semantic_review',
+        resultId: row.resultId,
+        ...(review?.candidateId ? { candidateId: review.candidateId } : {}),
+      });
     }
   }
   return refs;
 }
 
 export function mapRun(database: DatabaseSync, row: GenerationRunRow): GenerationRun {
+  const chapterWorkflow = readChapterWorkflow(database, row.runId);
   return GenerationRunSchema.parse({
     runId: row.runId,
+    ...(chapterWorkflow ? { chapterWorkflow } : {}),
     requestId: row.requestId,
     taskId: row.taskId,
     projectId: row.projectId,
@@ -644,6 +660,9 @@ export function create(
     if (existing) return mapRun(database, existing);
 
     assertGenerationScope(database, input);
+    assertChapterWorkflowSequence(database, input, (message) => {
+      throw new GenerationRunServiceError('GENERATION_BASE_CONFLICT', message);
+    });
     if (input.promptId === CANDIDATE_REVIEW_PROMPT_ID) {
       const sources = (input.inputSources ?? []).filter(
         (source) => source.sourceType === 'candidate',

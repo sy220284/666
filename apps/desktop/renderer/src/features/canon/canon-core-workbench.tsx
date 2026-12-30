@@ -2,6 +2,7 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import { confirmRegisteredUnsavedChanges } from '../../runtime/unsaved-changes.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { useCanonAuthorReferences } from './canon-author-fields.js';
+import type { CanonLinkedTarget } from './canon-link-target.js';
 import { ContinuityPanel } from './continuity-panel.js';
 import { EntityCanonPanel } from './entity-canon-panel.js';
 import { NarrativePlanningPanel } from './narrative-planning-panel.js';
@@ -24,6 +25,8 @@ interface CanonWorkbenchProps {
   readonly projectName: string;
   readonly readOnly: boolean;
   readonly section: CanonSection;
+  readonly linkedTarget?: CanonLinkedTarget | null;
+  readonly stateProposalBatchId?: string | null;
   readonly selectedEntityId?: string | null;
   readonly selectedChapterId?: string | null;
   readonly onSectionChange: (section: CanonSection) => void;
@@ -36,6 +39,8 @@ export function CanonWorkbench({
   projectName,
   readOnly,
   section,
+  linkedTarget,
+  stateProposalBatchId,
   selectedEntityId,
   selectedChapterId,
   onSectionChange,
@@ -113,6 +118,12 @@ export function CanonWorkbench({
       ) : null}
       {section === 'continuity' ? (
         <ContinuityPanel
+          key={linkedTarget?.id ?? 'continuity'}
+          linkedTarget={
+            linkedTarget?.type === 'relationship' || linkedTarget?.type === 'timeline'
+              ? linkedTarget
+              : null
+          }
           onNavigate={onNavigate}
           bridge={bridge}
           projectId={projectId}
@@ -123,6 +134,10 @@ export function CanonWorkbench({
       ) : null}
       {section === 'narrative' ? (
         <NarrativePlanningPanel
+          key={linkedTarget?.id ?? 'narrative'}
+          linkedTarget={
+            linkedTarget?.type === 'arc' || linkedTarget?.type === 'milestone' ? linkedTarget : null
+          }
           bridge={bridge}
           projectId={projectId}
           projectName={projectName}
@@ -142,6 +157,9 @@ export function CanonWorkbench({
       ) : null}
       {section === 'proposals' ? (
         <StateProposalPanel
+          key={`${projectId}:${selectedChapterId ?? 'all'}:${stateProposalBatchId ?? 'proposals'}`}
+          selectedBatchId={stateProposalBatchId ?? null}
+          selectedChapterId={selectedChapterId ?? null}
           bridge={bridge}
           projectId={projectId}
           projectName={projectName}

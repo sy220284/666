@@ -16,6 +16,7 @@ interface PlanningWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly selectedVolumeId?: string | null;
   readonly disclosureMode: AppDisclosureMode;
   readonly onDisclosureModeChange: (mode: AppDisclosureMode) => void;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
@@ -39,6 +40,7 @@ type PlanningObjectNavigationState =
   | { readonly status: 'project-brief'; readonly brief: ProjectBrief };
 
 export function PlanningWorkbench(props: PlanningWorkbenchProps) {
+  const selectedIdeaId = useRendererUiStore((state) => state.filters['navigation.ideaId'] ?? null);
   const selectedChapterId = useRendererUiStore((state) => state.selection.chapterId);
   const selectedSceneBeatId = useRendererUiStore((state) => state.selection.sceneBeatId);
   const navigationPlotNodeId = useRendererUiStore(
@@ -207,6 +209,7 @@ export function PlanningWorkbench(props: PlanningWorkbenchProps) {
       ) : null}
 
       <PlanningModeWorkbench
+        selectedVolumeId={props.selectedVolumeId ?? null}
         bridge={props.bridge}
         projectId={props.projectId}
         readOnly={props.readOnly}
@@ -216,6 +219,7 @@ export function PlanningWorkbench(props: PlanningWorkbenchProps) {
       />
 
       <IdeaCapsulePanel
+        selectedIdeaId={selectedIdeaId}
         bridge={props.bridge}
         projectId={props.projectId}
         readOnly={props.readOnly}

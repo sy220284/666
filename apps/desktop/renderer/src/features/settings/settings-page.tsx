@@ -148,6 +148,7 @@ export function SettingsPage(props: SettingsPageProps) {
           {section === 'shortcuts' ? <ShortcutSettings {...props} /> : null}
           {section === 'providers' ? (
             <ProviderSettings
+              projectId={props.project?.projectId ?? null}
               bridge={props.bridge}
               onProviderConnectionVerified={props.onProviderConnectionVerified}
               onProviderInvalidated={props.onProviderInvalidated}

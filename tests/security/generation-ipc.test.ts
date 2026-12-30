@@ -124,6 +124,26 @@ function harness() {
       operation: CoreGenerationOperation,
     ): Promise<CoreGenerationResult> => {
       generationOperations.push(operation);
+      if (operation.operation === GENERATION_COMMANDS.evaluateModel) {
+        return {
+          ok: true,
+          operation: operation.operation,
+          data: {
+            evaluationId: requestId,
+            projectId,
+            providerId: provider.id,
+            model: provider.model,
+            providerUpdatedAt: now,
+            fixtureSetVersion: 'chapter-adaptation-v1',
+            promptId: 'worldforge.chapter',
+            promptVersion: 2,
+            state: operation.input.action === 'cancel' ? 'cancelled' : 'running',
+            startedAt: now,
+            total: 6,
+            samples: [],
+          },
+        };
+      }
       if (operation.operation === GENERATION_COMMANDS.start) {
         return { ok: true, operation: operation.operation, data: { run, taskId } };
       }
@@ -191,5 +211,74 @@ describe('M4-04 Generation IPC security boundary', () => {
     expect(JSON.stringify(result)).not.toContain(credentialRef);
     expect(JSON.stringify(subject.log.mock.calls)).not.toContain(secret);
     expect(JSON.stringify(subject.log.mock.calls)).not.toContain(credentialRef);
+  });
+});
+
+function evaluationCommand() {
+  return {
+    protocolVersion: PROTOCOL_VERSION,
+    requestId,
+    sentAt: now,
+    command: GENERATION_COMMANDS.evaluateModel,
+    payload: {
+      action: 'start',
+      projectId,
+      providerId: provider.id,
+      expectedModel: provider.model,
+      expectedProviderUpdatedAt: now,
+      consent: 'six-synthetic-writing-requests',
+    },
+  };
+}
+describe('author model evaluation IPC', () => {
+  it('requires trusted author consent before credential access and never exposes credentials', async () => {
+    const subject = harness();
+    const handler = subject.handlers.get(GENERATION_IPC_CHANNELS.evaluateModel)!;
+    await expect(handler(untrusted, evaluationCommand())).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'COMMON_INVALID_INPUT_001' },
+    });
+    const raw = evaluationCommand();
+    await expect(
+      handler(trusted, { ...raw, payload: { ...raw.payload, consent: 'automatic' } }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'COMMON_INVALID_INPUT_001' } });
+    await expect(
+      handler(trusted, { ...raw, payload: { ...raw.payload, credential: secret } }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'COMMON_INVALID_INPUT_001' } });
+    expect(subject.invokeProviderOperation).not.toHaveBeenCalled();
+    expect(subject.credentialBroker.resolveForProvider).not.toHaveBeenCalled();
+    const result = await handler(trusted, raw);
+    expect(result).toMatchObject({ ok: true, data: { state: 'running' } });
+    expect(subject.generationOperations[0]).toMatchObject({ provider, credential: secret });
+    expect(JSON.stringify(result)).not.toContain(secret);
+    expect(JSON.stringify(result)).not.toContain(credentialRef);
+    expect(subject.log).not.toHaveBeenCalled();
+  });
+  it('rejects stale model selections and handles read/cancel without retrieving credentials', async () => {
+    const subject = harness();
+    const handler = subject.handlers.get(GENERATION_IPC_CHANNELS.evaluateModel)!;
+    const raw = evaluationCommand();
+    await expect(
+      handler(trusted, { ...raw, payload: { ...raw.payload, expectedModel: 'old-model' } }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'COMMON_CONFLICT_003' } });
+    expect(subject.invokeGenerationOperation).not.toHaveBeenCalled();
+    expect(subject.credentialBroker.resolveForProvider).not.toHaveBeenCalled();
+    subject.invokeProviderOperation.mockClear();
+    vi.mocked(subject.credentialBroker.resolveForProvider).mockClear();
+    for (const action of ['read', 'cancel']) {
+      await expect(
+        handler(trusted, { ...raw, payload: { action, projectId, evaluationId: requestId } }),
+      ).resolves.toMatchObject({ ok: true });
+    }
+    expect(subject.invokeProviderOperation).not.toHaveBeenCalled();
+    expect(subject.credentialBroker.resolveForProvider).not.toHaveBeenCalled();
+    expect(
+      subject.generationOperations.every(
+        (operation) =>
+          operation.operation === GENERATION_COMMANDS.evaluateModel &&
+          operation.credential === null &&
+          operation.provider === null,
+      ),
+    ).toBe(true);
   });
 });

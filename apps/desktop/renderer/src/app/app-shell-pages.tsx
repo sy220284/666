@@ -53,6 +53,7 @@ import type { AppDisclosureMode, PrimaryNavigationId } from '../shell/app-shell-
 import type { AuthorNavigationTarget } from '../shell/navigation-target.js';
 import type { SettingsBasicSectionId } from '../shell/settings-navigation-model.js';
 import type { HomeHealthSignal } from '../shell/home-dashboard-model.js';
+import { useRendererUiStore } from '../state/ui-store.js';
 import type { RendererRouteId, RendererSelectionState } from '../state/ui-state-boundary.js';
 import { continuationRoute, isWritingRoute } from './app-shell-helpers.js';
 import type { WorkspaceAttention } from '../runtime/workspace-attention.js';
@@ -117,6 +118,7 @@ export interface AppShellPagesProps {
 }
 
 export function AppShellPages(props: AppShellPagesProps) {
+  const taskFilters = useRendererUiStore((state) => state.filters) ?? {};
   const readOnly = props.activeProject?.databaseMode === 'read-only';
   const projectId = props.activeProject?.projectId ?? null;
   const referenceMetrics = useReferenceHomeMetrics(
@@ -178,6 +180,17 @@ export function AppShellPages(props: AppShellPagesProps) {
   };
   const onOpenTask = (target: ReferenceTaskTarget) => {
     if (!projectId || (target.projectId && target.projectId !== projectId)) return;
+    const result = target.resultRefs[0];
+    if (result) {
+      props.onNavigateToAuthorTarget({
+        type: 'task-result',
+        projectId,
+        chapterId: target.chapterId,
+        result,
+        generationMode: target.generationMode,
+      });
+      return;
+    }
     if (target.generationMode) {
       openWriting(target.generationMode, target.chapterId);
     } else {
@@ -377,13 +390,20 @@ export function AppShellPages(props: AppShellPagesProps) {
         />
       ) : null}
 
-      {props.route === 'planning' && props.activeProject ? (
+      {(props.route === 'planning' || props.route === 'structure') && props.activeProject ? (
         <PlanningWorkbench
           bridge={props.bridge}
           projectId={props.activeProject.projectId}
           readOnly={readOnly}
-          disclosureMode={props.disclosureMode}
-          onDisclosureModeChange={(mode) => void props.onSaveSettings({ defaultMode: mode })}
+          disclosureMode={props.route === 'structure' ? 'professional' : props.disclosureMode}
+          selectedVolumeId={props.route === 'structure' ? props.selection.volumeId : null}
+          onDisclosureModeChange={(mode) => {
+            if (props.route === 'structure' && mode === 'beginner') {
+              void props.onTransitionToRoute('planning').then((changed) => {
+                if (changed) void props.onSaveSettings({ defaultMode: mode });
+              });
+            } else void props.onSaveSettings({ defaultMode: mode });
+          }}
           onNavigate={props.onNavigateToAuthorTarget}
           onClose={() => void props.onTransitionToRoute('writing')}
           onReturn={() => void props.onReturnToAuthorSource()}
@@ -429,6 +449,8 @@ export function AppShellPages(props: AppShellPagesProps) {
 
       {props.route === 'journal' && props.activeProject ? (
         <JournalWorkbench
+          key={projectId + ':' + (taskFilters['navigation.journalEntryId'] ?? '')}
+          selectedEntryId={taskFilters['navigation.journalEntryId'] ?? null}
           bridge={props.bridge}
           projectId={props.activeProject.projectId}
           readOnly={readOnly}
@@ -470,6 +492,8 @@ export function AppShellPages(props: AppShellPagesProps) {
           navigationVersionId={props.selection.versionId}
           navigationQuery={props.navigationQuery}
           navigationGenerationMode={props.navigationGenerationMode}
+          navigationCandidateId={taskFilters['navigation.candidateId'] ?? null}
+          navigationCandidateReviewRunId={taskFilters['navigation.candidateReviewRunId'] ?? null}
           onNavigate={props.onNavigateToAuthorTarget}
           onPanelChange={(panel) =>
             void props.onTransitionToRoute(
@@ -483,6 +507,9 @@ export function AppShellPages(props: AppShellPagesProps) {
 
       {props.route === 'checks' && props.activeProject ? (
         <ChecksWorkbench
+          key={projectId + ':' + (taskFilters['navigation.validationBatchId'] ?? '')}
+          selectedBatchId={taskFilters['navigation.validationBatchId'] ?? null}
+          selectedChapterId={props.selection.chapterId}
           bridge={props.bridge}
           projectId={props.activeProject.projectId}
           readOnly={readOnly}

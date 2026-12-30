@@ -276,7 +276,12 @@ async function runNextTimer(): Promise<void> {
   });
 }
 
-async function mount(api: RendererBridgeAdapter, readOnly = false, onNavigate = vi.fn()) {
+async function mount(
+  api: RendererBridgeAdapter,
+  readOnly = false,
+  onNavigate = vi.fn(),
+  selectedIdeaId?: string,
+) {
   vi.doMock('../../apps/desktop/renderer/src/bridge/idea-capsule-client.js', () => ({
     runIdeaCapsuleOperation: ideaClient.run,
     cancelIdeaCapsuleRequests: ideaClient.cancel,
@@ -286,7 +291,13 @@ async function mount(api: RendererBridgeAdapter, readOnly = false, onNavigate = 
   let renderer!: TestRenderer;
   await act(async () => {
     renderer = create(
-      createElement(IdeaCapsulePanel, { bridge: api, projectId, readOnly, onNavigate }),
+      createElement(IdeaCapsulePanel, {
+        bridge: api,
+        projectId,
+        readOnly,
+        onNavigate,
+        ...(selectedIdeaId ? { selectedIdeaId } : {}),
+      }),
     );
     await Promise.resolve();
     await Promise.resolve();
@@ -324,6 +335,23 @@ afterEach(() => {
 });
 
 describe('M11-05 灵感胶囊真实交互覆盖', () => {
+  it('loads older linked idea directly even when the first list page omits it', async () => {
+    const target = ideas[1]!;
+    ideaClient.run.mockImplementation(async (request: unknown) => {
+      if ((request as { operation: string }).operation === 'idea.list')
+        return success({ projectId, ideas: [ideas[0]], nextCursor: null });
+      return defaultOperation(request);
+    });
+    const { renderer } = await mount(bridge(), false, vi.fn(), target.id);
+    expect(ideaClient.run).toHaveBeenCalledWith(
+      { operation: 'idea.get', input: { projectId, ideaId: target.id } },
+      { mode: 'share' },
+    );
+    const rendered = ideaCard(renderer.root, target.id);
+    expect(textContent(rendered)).toContain(target.title);
+    await unmount(renderer);
+  });
+
   it('覆盖分页、筛选、空范围/空指令以及探索启动失败', async () => {
     const { renderer } = await mount(bridge());
     expect(renderer.root.findAll((node) => node.props['data-idea-card'])).toHaveLength(

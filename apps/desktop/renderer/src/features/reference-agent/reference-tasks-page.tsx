@@ -1,7 +1,9 @@
+import { MemoryRecallReceipt } from '../writing/memory-recall-receipt.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectWorkspaceSummary, TaskSnapshot } from '@worldforge/contracts';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
+import { authorSelect } from '../../runtime/author-dialog.js';
 import { WorkbenchIcon } from '../../components/workbench-icon.js';
 import type { CapabilityMatrix } from '../../runtime/capability-matrix.js';
 import {
@@ -165,6 +167,7 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
           <ReferenceTaskRow
             key={record.taskId}
             record={record}
+            bridge={props.bridge}
             pending={queue.pendingCancelIds.includes(record.taskId)}
             canAct={coreAvailable && (record.projectId === null || readable)}
             onCancel={() => void controller.current?.cancel(record)}
@@ -179,18 +182,38 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
 
 function ReferenceTaskRow({
   record,
+  bridge,
   pending,
   canAct,
   onCancel,
   onOpen,
 }: {
   readonly record: ReferenceTaskRecord;
+  readonly bridge: RendererBridgeAdapter;
   readonly pending: boolean;
   readonly canAct: boolean;
   readonly onCancel: () => void;
   readonly onOpen: (target: ReferenceTaskTarget) => void;
 }) {
   const retry = record.status === 'failed' || record.status === 'cancelled';
+  const needsChapter = record.target?.resultRefs.some((ref) =>
+    ['candidate', 'candidate_semantic_review', 'validation_batch', 'state_proposal_batch'].includes(
+      ref.resultType,
+    ),
+  );
+  const resultPending = Boolean(needsChapter && !record.chapterId);
+  const knownTypes = new Set([
+    'candidate',
+    'candidate_semantic_review',
+    'validation_batch',
+    'state_proposal_batch',
+    'idea_card',
+    'journal_entry',
+  ]);
+  const unknownResult =
+    record.resultCount > 0 &&
+    (!record.target?.resultRefs.length ||
+      record.target.resultRefs.some((ref) => !knownTypes.has(ref.resultType)));
   return (
     <li className="reference-task-item" data-status={record.status} data-task-id={record.taskId}>
       <span className="reference-task-item__icon">
@@ -217,6 +240,19 @@ function ReferenceTaskRow({
           {record.receivedChars !== null ? ` · 已接收 ${record.receivedChars} 字符` : ''}
           {record.resultCount > 0 ? ` · ${record.resultCount} 项结果` : ''}
         </p>
+        {record.memoryRecall &&
+        record.status === 'succeeded' &&
+        record.projectId &&
+        record.chapterId &&
+        record.runId &&
+        canAct ? (
+          <MemoryRecallReceipt
+            bridge={bridge}
+            projectId={record.projectId}
+            chapterId={record.chapterId}
+            runId={record.runId}
+          />
+        ) : null}
         {record.errorLabel && <p className="reference-task-error">{record.errorLabel}</p>}
         <details className="reference-task-details">
           <summary>任务详情</summary>
@@ -259,22 +295,45 @@ function ReferenceTaskRow({
             {pending ? '正在取消…' : '取消任务'}
           </button>
         )}
-        {record.target && (
+        {unknownResult || (!record.target && record.resultCount > 0) ? (
+          <span>结果已记录，暂无查看入口。</span>
+        ) : null}
+        {record.target && !unknownResult && (
           <button
             className="quiet-button"
             type="button"
-            disabled={!canAct}
+            disabled={!canAct || resultPending}
             onClick={() => {
-              if (record.target) onOpen(record.target);
+              const target = record.target;
+              if (!target) return;
+              if (target.resultRefs.length <= 1) {
+                onOpen(target);
+                return;
+              }
+              void authorSelect({
+                title: '选择本次任务结果',
+                message: '打开该任务生成的一项结果。',
+                options: target.resultRefs.map((ref, index) => ({
+                  value: String(index),
+                  label: `第 ${index + 1} 项`,
+                })),
+                initialValue: '0',
+                confirmLabel: '打开',
+              }).then((value) => {
+                const result = value === null ? undefined : target.resultRefs[Number(value)];
+                if (result) onOpen({ ...target, resultRefs: [result] });
+              });
             }}
           >
-            {record.partialAvailable
-              ? '查看未完成稿'
-              : retry
-                ? '返回重试'
-                : record.resultCount > 0
-                  ? '查看结果'
-                  : '打开工作区'}
+            {resultPending
+              ? '等待结果记录'
+              : record.partialAvailable
+                ? '查看未完成稿'
+                : retry
+                  ? '返回重试'
+                  : record.resultCount > 0
+                    ? '查看结果'
+                    : '打开工作区'}
             <WorkbenchIcon name="chevron" />
           </button>
         )}

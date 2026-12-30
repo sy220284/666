@@ -1,33 +1,36 @@
-import type { GenerationRequest, ProviderConfig } from '@worldforge/contracts';
+import {
+  modelParameterSupport,
+  officialProviderHost,
+  type GenerationRequest,
+  type ProviderConfig,
+} from '@worldforge/contracts';
 
 /**
  * Official service-specific request parameters. Do not assume a third party
  * compatible endpoint supports features solely because its model name matches.
  */
-function officialHost(config: ProviderConfig): string {
-  const url = new URL(config.baseUrl);
-  return url.protocol === 'https:' ? url.hostname : '';
-}
-
 export function usesOpenAiCompletionLimit(config: ProviderConfig, model: string): boolean {
-  return officialHost(config) === 'api.openai.com' && /^gpt-6(?:[.-]|$)/u.test(model);
-}
-
-function usesKimiCompletionLimit(config: ProviderConfig, model: string): boolean {
-  return officialHost(config) === 'api.moonshot.cn' && /^kimi-k3(?:[.-]|$)/u.test(model);
-}
-
-export function omitsSampling(config: ProviderConfig, model: string): boolean {
-  const host = officialHost(config);
   return (
-    usesOpenAiCompletionLimit(config, model) ||
-    (host === 'api.anthropic.com' && /^claude-(?:fable|opus|sonnet|haiku)-5(?:-|$)/u.test(model)) ||
-    usesKimiCompletionLimit(config, model)
+    config.protocol === 'openai_compatible' &&
+    officialProviderHost(config.baseUrl) === 'api.openai.com' &&
+    /^gpt-6(?:[.-]|$)/u.test(model)
   );
 }
 
+function usesKimiCompletionLimit(config: ProviderConfig, model: string): boolean {
+  return (
+    config.protocol === 'openai_compatible' &&
+    officialProviderHost(config.baseUrl) === 'api.moonshot.cn' &&
+    /^kimi-k3(?:[.-]|$)/u.test(model)
+  );
+}
+
+export function omitsSampling(config: ProviderConfig, model: string): boolean {
+  return modelParameterSupport({ ...config, model }).temperatureMax === null;
+}
+
 export function connectionProbeBudget(config: ProviderConfig): number {
-  const host = officialHost(config);
+  const host = officialProviderHost(config.baseUrl);
   return usesOpenAiCompletionLimit(config, config.model) ||
     omitsSampling(config, config.model) ||
     [
@@ -42,7 +45,7 @@ export function connectionProbeBudget(config: ProviderConfig): number {
 
 /** Direct DeepSeek and GLM Chat Completions support JSON object, not strict JSON Schema. */
 function usesJsonObject(config: ProviderConfig, model: string): boolean {
-  const host = officialHost(config);
+  const host = officialProviderHost(config.baseUrl);
   return (
     (host === 'api.deepseek.com' && /^(?:deepseek-flash|deepseek-v4-pro)(?:-|$)/u.test(model)) ||
     (host === 'open.bigmodel.cn' && /^glm-5\.[34](?:-|$)/u.test(model))
@@ -58,7 +61,7 @@ export function openAiRequestBody(
   generation: GenerationRequest,
   stream: boolean,
 ) {
-  const host = officialHost(config);
+  const host = officialProviderHost(config.baseUrl);
   const model = generation.model;
   const latestOpenAi = usesOpenAiCompletionLimit(config, model);
   const latestKimi = usesKimiCompletionLimit(config, model);
@@ -76,7 +79,8 @@ export function openAiRequestBody(
     ...(latestOpenAi
       ? {
           max_completion_tokens: generation.maxOutputTokens,
-          reasoning_effort: /^gpt-6\.1-terra(?:-|$)/u.test(model) ? 'none' : 'low',
+          reasoning_effort:
+            generation.reasoningEffort ?? (/^gpt-6\.1-terra(?:-|$)/u.test(model) ? 'none' : 'low'),
           store: false,
         }
       : latestKimi
@@ -104,4 +108,25 @@ export function openAiRequestBody(
         }
       : {}),
   };
+}
+
+/** The native effort field stays inside output_config alongside JSON formatting. */
+export function anthropicOutputConfig(
+  config: ProviderConfig,
+  generation: GenerationRequest,
+  structured: boolean,
+) {
+  const effort = generation.reasoningEffort;
+  const supported =
+    effort &&
+    modelParameterSupport({ ...config, model: generation.model }).reasoningEfforts.includes(effort);
+  const schema = structured ? generation.structuredOutput : undefined;
+  return supported || schema
+    ? {
+        output_config: {
+          ...(supported ? { effort } : {}),
+          ...(schema ? { format: { type: 'json_schema', schema: schema.schema } } : {}),
+        },
+      }
+    : {};
 }

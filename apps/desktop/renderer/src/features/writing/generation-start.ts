@@ -1,3 +1,4 @@
+import type { MemoryRecallSelection } from '@worldforge/contracts';
 import type {
   DraftDocument,
   GenerationIntent,
@@ -33,6 +34,7 @@ interface GenerationStartInput {
   readonly chapterGoal: string;
   readonly tendency: string;
   readonly generationInstruction: string;
+  readonly memoryRecallSelection?: MemoryRecallSelection | undefined;
   readonly targetCharacters: number;
   readonly candidateCount: number;
   readonly sceneBeats: readonly SceneBeat[];
@@ -246,6 +248,7 @@ export function buildChapterIntent(
     | 'sceneBeats'
     | 'targetCharacters'
     | 'generationInstruction'
+    | 'memoryRecallSelection'
   >,
 ): Extract<GenerationIntent, { runType: 'chapter' }> {
   const selectedSkeleton = input.skeletonCandidates?.find(
@@ -253,6 +256,7 @@ export function buildChapterIntent(
   );
   return {
     runType: 'chapter',
+    ...(input.memoryRecallSelection ? { memoryRecallSelection: input.memoryRecallSelection } : {}),
     source:
       input.chapterSource === 'skeleton_candidate'
         ? {

@@ -166,8 +166,8 @@ const AUTHOR_ERROR_MESSAGES: Readonly<Record<string, AuthorErrorMessage>> = {
   },
   AI_MODEL_UNSUPPORTED_010: {
     title: '当前模型不支持所需能力',
-    message: '该模型无法完成本次生成方式，正文没有被修改。',
-    suggestedAction: '请更换模型或选择其他生成方式。',
+    message: '当前模型不支持所选生成方式或生成设置，正文没有被修改。',
+    suggestedAction: '请在长篇创作设置中恢复自动，或选择支持所需能力的模型。',
   },
   AI_RUN_NOT_FOUND_011: {
     title: '生成任务已经不存在',
@@ -183,6 +183,11 @@ const AUTHOR_ERROR_MESSAGES: Readonly<Record<string, AuthorErrorMessage>> = {
     title: '智能服务地址不安全',
     message: '系统拒绝连接可能暴露本地环境或使用不安全协议的地址。',
     suggestedAction: '本机服务请使用localhost；远程服务请使用HTTPS。',
+  },
+  AI_OUTPUT_BUDGET_REACHED_015: {
+    title: '已达到本机输出预算',
+    message: '本次生成未完成。正文没有被修改。',
+    suggestedAction: '请提高本机输出预算、恢复自动或缩小生成范围。',
   },
   AI_RESPONSE_TOO_LARGE_014: {
     title: '智能模型返回内容超过安全上限',

@@ -183,3 +183,31 @@ Token预算只约束预期模型输出，不代替原始网络响应资源限制
 4. 记录兼容性变化和降级行为。
 5. 保持历史GenerationRun可按原Provider、Model、Prompt版本解释。
 6. 同步`ERROR_CODES.md`、`THREAT_MODEL.md`和`SECURITY_TEST_CASES.md`。
+
+## 按创作任务设置生成参数
+
+长篇创作设置中的八类任务均可展开「生成设置」。设置跟随作品保存在原有
+`longform.ai.taskRoutes[].parameters` 中，旧配置无须迁移。默认不附加参数，沿用原行为。
+「按任务推荐」是作者主动选择的起点，不会自行调用模型，也不是写作质量评测结果。
+
+- `temperature`：表达变化，按实际连接支持范围检查；原生 GPT-6、Claude 5、Kimi K3
+  及 ChatGPT 套餐不发送。第三方兼容端点不因模型同名而获得原生推理能力。原生能力判断统一使用规范化后的 HTTPS 默认端口地址；非默认端口按兼容协议处理。
+- `reasoningEffort`：仅已核对的原生模型提供低、中、高三档。OpenAI 使用
+  `reasoning_effort`，ChatGPT Responses 使用 `reasoning.effort`，Anthropic 使用
+  `output_config.effort`，与结构化输出格式并存。
+- `maxOutputTokens`：覆盖当前任务默认输出预算，同时调整上下文预留空间。
+  API 连接在适配器中映射到对应输出上限；ChatGPT 套餐只用于本机可见输出估算，
+  不发送 `max_output_tokens`、`temperature` 或本机预算字段。
+
+套餐达到本机预算后取消上游读取，返回 `AI_OUTPUT_BUDGET_REACHED_015`，按原有任务规则保存可恢复片段，不将截断结果记为成功。该码与不可调的资源安全上限 `AI_RESPONSE_TOO_LARGE_014` 区分。
+本机估算不包含远端隐藏推理，不能作为套餐或费用上限。只有作者明确保存预算才启用，
+未设置预算的旧流程保持原行为。
+
+实际执行链为：作品设置 → 当前任务参数快照 → 实际选中连接能力校验 → 输入预算 →
+`GenerationRequest` → 对应协议请求。切换连接后若已保存参数不被支持，生成前明确报错，
+不会静默忽略参数或自动换到付费连接。
+
+参数协议依据（核对日期 2026-12-30）：
+- OpenAI reasoning：<https://developers.openai.com/api/docs/guides/reasoning>
+- ChatGPT 套餐限制：<https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations>
+- Anthropic effort：<https://platform.claude.com/docs/en/build-with-claude/effort>

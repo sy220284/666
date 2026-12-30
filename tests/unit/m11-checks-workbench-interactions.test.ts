@@ -206,6 +206,50 @@ async function invoke(
 }
 
 describe('M11 内容检查工作台交互覆盖', () => {
+  it('renders only issues from the selected historical check batch', () => {
+    const otherBatch = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const otherIssue = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const selected = {
+      ...catalog,
+      batches: [...catalog.batches, { ...catalog.batches[0]!, batchId: otherBatch }],
+      issues: [
+        ...catalog.issues,
+        { ...catalog.issues[0]!, issueId: otherIssue, batchId: otherBatch },
+      ],
+    };
+    resetHooks([
+      structure,
+      selected,
+      [provider],
+      provider.id,
+      chapterId,
+      true,
+      false,
+      null,
+      '已就绪',
+      'all',
+      'all',
+      '',
+      '',
+      '',
+      new Set(),
+      'checks',
+      otherBatch,
+    ]);
+    const tree = ChecksWorkbench({
+      bridge: contractInput<RendererBridgeAdapter>({}),
+      projectId,
+      readOnly: false,
+      onNavigate: vi.fn(),
+      selectedChapterId: chapterId,
+      selectedBatchId: otherBatch,
+    });
+    const issueRows = elements(tree, 'article').filter(
+      (item) => item.props['data-validation-issue'] !== undefined,
+    );
+    expect(issueRows.map((item) => item.props['data-validation-issue'])).toEqual([otherIssue]);
+  });
+
   it('keeps four author sections mounted while switching the visible work area', async () => {
     const bridge = contractInput<RendererBridgeAdapter>({});
     resetHooks([

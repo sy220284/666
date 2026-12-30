@@ -28,3 +28,6 @@ export * from './import-export.js';
 export * from './protocol-registry.js';
 export * from './app-runtime-contracts.js';
 export * from './worldforge-bridge.js';
+
+export * from './model-evaluation.js';
+export * from './semantic-memory.js';

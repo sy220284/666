@@ -54,6 +54,7 @@ export const GenerationResultRefSchema = z.discriminatedUnion('resultType', [
   z.strictObject({
     resultType: z.literal('candidate_semantic_review'),
     resultId: z.uuid(),
+    candidateId: z.uuid().optional(),
   }),
 ]);
 
@@ -62,6 +63,8 @@ export const TaskSnapshotSchema = z.strictObject({
   taskType: TaskTypeSchema,
   projectId: ProjectIdSchema.optional(),
   status: TaskStatusSchema,
+  // Core owns cancellation capability; optional for snapshots from older sessions.
+  cancellable: z.boolean().optional(),
   stage: TaskStageSchema,
   lastSequence: z.number().int().nonnegative(),
   startedAt: z.iso.datetime(),

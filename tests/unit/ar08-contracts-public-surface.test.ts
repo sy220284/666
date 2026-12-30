@@ -18,6 +18,23 @@ type IsExact<A, B> =
 
 const bridgeSurfaceIsExact: IsExact<PublicWorldforgeBridge, InternalWorldforgeBridge> = true;
 const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
+  'MemoryRecallScopeSchema',
+  'MemoryRecallRequestSchema',
+  'MemoryRecallSelectionSchema',
+  'MemoryRecallPassageSchema',
+  'MemoryRecallPreviewSchema',
+  'MemoryRecallOutputSchema',
+  'MemoryRecallEvidenceSchema',
+  'MemoryRecallResultSchema',
+  'memoryIntentKey',
+  'ChapterWorkflowRecordSchema',
+  // Author-triggered bounded writing adaptation; no automatic quality verification.
+  'ModelEvaluationInputSchema',
+  'ModelEvaluationReportSchema',
+  'GenerationEvaluateModelCommandSchema',
+  'ModelEvaluationEnvelopeSchema',
+  'modelParameterSupport',
+  'officialProviderHost',
   // 2026-12-30 reference workflow preferences and read-only model directory.
   'ProjectCategorySchema',
   'WORKFLOW_STAGE_IDS',
@@ -258,7 +275,7 @@ const BASELINE = {
   protocolVersion: 1,
   ipcChannelCount: 99,
   appCommandCount: 98,
-  runtimeExportCount: 1067,
+  runtimeExportCount: 1083,
   legacySurfaceSha256: 'a841f0657b53bc59b45109093c89621e0b131c8a81ab7d4824942f608e7a5590',
 } as const;
 

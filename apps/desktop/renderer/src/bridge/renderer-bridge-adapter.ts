@@ -330,6 +330,7 @@ function generationStartIdentity(input: GenerationStartInput): string | null {
     providerId: input.providerId,
     continuationOfRunId: input.continuationOfRunId ?? null,
     intent: input.intent,
+    ...(input.chapterWorkflow ? { chapterWorkflow: input.chapterWorkflow } : {}),
     researchReferences: input.researchReferences ?? [],
   });
 }

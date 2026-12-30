@@ -26,6 +26,8 @@ interface ChecksWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly selectedBatchId?: string | null;
+  readonly selectedChapterId?: string | null;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
 }
 
@@ -40,12 +42,19 @@ const ISSUE_ACTIONS = [
 
 const TERMINAL_RUN_STATUSES = new Set(['succeeded', 'failed', 'cancelled']);
 
-export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: ChecksWorkbenchProps) {
+export function ChecksWorkbench({
+  bridge,
+  projectId,
+  readOnly,
+  onNavigate,
+  selectedBatchId,
+  selectedChapterId,
+}: ChecksWorkbenchProps) {
   const [structure, setStructure] = useState<ProjectStructure | null>(null);
   const [catalog, setCatalog] = useState<ValidationCatalog | null>(null);
   const [providers, setProviders] = useState<readonly ProviderSummary[]>([]);
   const [providerId, setProviderId] = useState('');
-  const [chapterId, setChapterId] = useState('');
+  const [chapterId, setChapterId] = useState(selectedChapterId ?? '');
   const [includeClosed, setIncludeClosed] = useState(true);
   const [pending, setPending] = useState(false);
   const immediateOperation = useRef(false);
@@ -67,6 +76,8 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
     'checks' | 'search' | 'rhythm' | 'review'
   >('checks');
 
+  const [batchFilter, setBatchFilter] = useState(selectedBatchId ?? null);
+
   const [issueFilters = emptyIssueFilters, setIssueFilters] = useState(emptyIssueFilters);
   const chapters = useMemo(
     () => structure?.volumes.flatMap((volume) => volume.chapters) ?? [],
@@ -78,6 +89,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
       (catalog?.issues ?? []).filter(
         (issue) =>
           (!chapterId || issue.anchor.chapterId === chapterId) &&
+          (!batchFilter || issue.batchId === batchFilter) &&
           (includeClosed || issue.status === 'open') &&
           (!issueFilters.severity || issue.severity === issueFilters.severity) &&
           (!issueFilters.kind || issue.issueType === issueFilters.kind) &&
@@ -87,7 +99,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
               value?.toLowerCase().includes(issueFilters.text.trim().toLowerCase()),
             )),
       ),
-    [catalog?.issues, chapterId, includeClosed, issueFilters],
+    [catalog?.issues, chapterId, includeClosed, issueFilters, batchFilter],
   );
   const issueById = useMemo(
     () => new Map((catalog?.issues ?? []).map((issue) => [issue.issueId, issue] as const)),
@@ -163,7 +175,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
     setCatalog(null);
     setProviders([]);
     setProviderId('');
-    setChapterId('');
+    setChapterId(selectedChapterId ?? '');
     setActiveRun(null);
     immediateOperation.current = false;
     setPending(false);
@@ -182,7 +194,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
         const firstFinal = structureOutcome.data.volumes
           .flatMap((volume) => volume.chapters)
           .find((item) => item.finalVersionId);
-        setChapterId(firstFinal?.id ?? '');
+        setChapterId(selectedBatchId ? (selectedChapterId ?? '') : (firstFinal?.id ?? ''));
       } else if (structureOutcome.state === 'failure') {
         failures.push(`章节读取失败：${authorErrorSummary(structureOutcome.error)}`);
       }
@@ -202,7 +214,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
     return () => {
       active = false;
     };
-  }, [bridge, projectId]);
+  }, [bridge, projectId, selectedBatchId, selectedChapterId]);
 
   useEffect(() => void refreshCatalog(), [refreshCatalog]);
 
@@ -287,6 +299,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
 
   const runRules = async (): Promise<void> => {
     if (!chapter?.finalVersionId || readOnly || !beginImmediateOperation()) return;
+    setBatchFilter(null);
     try {
       const outcome = await bridge.validation.runRules({
         projectId,
@@ -303,6 +316,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
 
   const runAi = async (): Promise<void> => {
     if (!chapter?.finalVersionId || !providerId || readOnly || !beginImmediateOperation()) return;
+    setBatchFilter(null);
     let started = false;
     try {
       const outcome = await bridge.generation.start({
@@ -616,7 +630,13 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
           <div className="filter-bar">
             <label>
               定稿章节
-              <select value={chapterId} onChange={(event) => setChapterId(event.target.value)}>
+              <select
+                value={chapterId}
+                onChange={(event) => {
+                  setChapterId(event.target.value);
+                  setBatchFilter(null);
+                }}
+              >
                 <option value="">选择章节</option>
                 {chapters.map((item) => (
                   <option disabled={!item.finalVersionId} key={item.id} value={item.id}>
@@ -676,8 +696,20 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
         <section className="feature-card">
           <div className="feature-card__heading">
             <h2>问题清单</h2>
+            {batchFilter ? (
+              <button type="button" onClick={() => setBatchFilter(null)}>
+                查看全部检查
+              </button>
+            ) : null}
             {catalog ? <span className="feature-count">{visibleIssues.length} 项</span> : null}
           </div>
+          {batchFilter && catalog ? (
+            batchById.has(batchFilter) ? (
+              <p role="status">已定位本次检查 · {batchById.get(batchFilter)?.issueCount ?? 0} 项</p>
+            ) : (
+              <p role="alert">该次检查结果已删除或不可用。</p>
+            )
+          ) : null}
           {catalog && (
             <IssueFilters
               issueFilters={issueFilters}
@@ -688,7 +720,9 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
           {catalog && visibleIssues.length === 0 ? (
             <div className="workbench-empty workbench-empty--compact">
               <h3>当前筛选范围没有检查问题。</h3>
-              <p>运行一次检查，或勾选“包含已处理问题”查看之前的处理记录。</p>
+              {!batchFilter ? (
+                <p>运行一次检查，或勾选“包含已处理问题”查看之前的处理记录。</p>
+              ) : null}
             </div>
           ) : (
             <div className="ledger-list">

@@ -1,3 +1,4 @@
+import { ModelEvaluationPanel } from './model-evaluation-panel.js';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import type {
@@ -35,6 +36,7 @@ import {
 import { useProviderModelCatalog } from './use-provider-model-catalog.js';
 
 export interface ProviderSettingsProps {
+  readonly projectId?: string | null;
   readonly bridge: RendererBridgeAdapter;
   readonly onProvidersChanged: (providers: readonly ProviderSummary[]) => void;
   readonly onProviderConnectionVerified: (result: ProviderConnectionTestResult) => void;
@@ -44,6 +46,7 @@ export interface ProviderSettingsProps {
 const EMPTY_CONFIG = applyProviderPreset(DEFAULT_PROVIDER_PRESET);
 
 export function ProviderSettings({
+  projectId = null,
   bridge,
   onProvidersChanged,
   onProviderConnectionVerified,
@@ -817,6 +820,14 @@ export function ProviderSettings({
           ))}
         </div>
       </div>
+      {savedProvider && savedProvider.protocol !== 'custom' ? (
+        <ModelEvaluationPanel
+          bridge={bridge}
+          projectId={projectId}
+          provider={savedProvider}
+          disabled={dirty || Boolean(pending)}
+        />
+      ) : null}
       {testResult ? (
         <dl className="react-diagnostic-list provider-test-result" data-provider-test-result>
           <div>

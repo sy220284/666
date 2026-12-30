@@ -17,6 +17,7 @@ interface PlanningWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly selectedVolumeId?: string | null;
   readonly onClose: () => void;
 }
 
@@ -24,6 +25,7 @@ export function PlanningWorkbench({
   bridge,
   projectId,
   readOnly,
+  selectedVolumeId,
   onClose,
 }: PlanningWorkbenchProps) {
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
@@ -86,6 +88,7 @@ export function PlanningWorkbench({
           projectId={projectId}
           readOnly={readOnly}
           selectedChapterId={selectedChapterId}
+          selectedVolumeId={selectedVolumeId ?? null}
           onSelectChapter={setSelectedChapterId}
           renderOverview={(structure, select) => (
             <details open={mapOpen} onToggle={(event) => setMapOpen(event.currentTarget.open)}>

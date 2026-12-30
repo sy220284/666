@@ -11,6 +11,7 @@ import type {
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
+import { TaskGenerationSettings } from './task-generation-settings.js';
 import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 
 const TASK_TYPES = [
@@ -21,6 +22,7 @@ const TASK_TYPES = [
   'validate',
   'state_extract',
   'idea_explore',
+  'journal_summarize',
 ] as const;
 
 type TaskType = (typeof TASK_TYPES)[number];
@@ -787,6 +789,15 @@ export function LongformAiSettingsPanel({
                       <option value="unverified">允许尚未验证</option>
                     </select>
                   </label>
+                  <TaskGenerationSettings
+                    taskType={taskType}
+                    parameters={route?.parameters}
+                    provider={credentialProviders.find(
+                      (provider) => provider.id === route?.primaryProviderId,
+                    )}
+                    disabled={!settings || readOnly || pending !== null}
+                    onChange={(parameters) => updateTaskRoute(taskType, { parameters })}
+                  />
                 </fieldset>
               );
             })}
@@ -864,6 +875,7 @@ function taskTypeLabel(taskType: TaskType): string {
     validate: '智能检查',
     state_extract: '提取故事状态',
     idea_explore: '探索创作方向',
+    journal_summarize: '写作复盘',
   }[taskType];
 }
 

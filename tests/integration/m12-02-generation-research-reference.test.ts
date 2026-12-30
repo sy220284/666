@@ -16,6 +16,7 @@ import {
 import { ProjectStructureService } from '../../packages/core-service/src/project-structure.js';
 import { ProjectWorkspaceService } from '../../packages/core-service/src/project-workspace.js';
 import { ResearchService } from '../../packages/core-service/src/research-service.js';
+import { StoryKnowledgeProjectionService } from '../../packages/core-service/src/story-knowledge-service.js';
 import { TaskProtocol } from '../../packages/core-service/src/task-protocol.js';
 
 const temporaryDirectories: string[] = [];
@@ -172,6 +173,33 @@ describe('M12-02 explicit research references in generation', () => {
       );
       const attachment = attachmentCatalog.attachments[0]!;
 
+      const preview = new StoryKnowledgeProjectionService(harness.workspace).project({
+        view: 'chapter_assist',
+        projectId: project.projectId,
+        chapterId: chapter.id,
+        limit: 20,
+        preview: {
+          intent: {
+            runType: 'chapter',
+            source: { sourceType: 'direct_chapter_goal', chapterGoal: '续写地理背景' },
+            targetCharacters: 1000,
+            targetLanguage: 'zh-CN',
+            styleInstructions: [],
+          },
+          researchReferences: [
+            { sourceType: 'note', sourceId: selectedNote.id },
+            { sourceType: 'attachment', sourceId: attachment.id },
+          ],
+        },
+      });
+      if (preview.view !== 'chapter_assist' || !preview.context) throw new Error('missing preview');
+      const previewMessage = preview.context.researchMessage;
+      expect(previewMessage).toContain(selectedNote.body);
+      expect(previewMessage).toContain(attachment.displayName);
+      expect(previewMessage).not.toContain(unselectedNote.body);
+      expect(
+        harness.runs.list({ projectId: project.projectId, chapterId: chapter.id }).runs,
+      ).toEqual([]);
       let messagesWithoutSelection: readonly string[] = [];
       const withoutSelection = await harness.runtime.startProse({
         requestId: randomUUID(),
@@ -231,6 +259,7 @@ describe('M12-02 explicit research references in generation', () => {
 
       expect(messagesWithSelection).toHaveLength(2);
       const researchMessage = messagesWithSelection[1]!;
+      expect(previewMessage).toBe(researchMessage);
       expect(researchMessage).toContain('【作者显式研究资料】');
       expect(researchMessage).toContain(selectedNote.title);
       expect(researchMessage).toContain(selectedNote.body);

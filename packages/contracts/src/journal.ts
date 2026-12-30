@@ -196,6 +196,7 @@ export const JournalCatalogSchema = z.strictObject({
 
 export const JournalListInputSchema = z.strictObject({
   projectId: ProjectIdSchema,
+  entryId: z.uuid().optional(),
   limit: z.number().int().min(1).max(100).default(30),
   before: JournalCursorSchema.nullable().default(null),
 });

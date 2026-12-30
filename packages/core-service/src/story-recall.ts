@@ -12,6 +12,8 @@ interface RecallTerm {
 }
 
 export interface HistoricalEvidence {
+  readonly evidenceId?: string;
+  readonly recallRunId?: string;
   readonly chapterId: string;
   readonly chapterTitle: string;
   readonly versionId: string;
@@ -227,7 +229,8 @@ function extractEvidenceRows(
         blockId: row.blockId,
         excerpt,
         relevance,
-        ...(row.pinned === 1 ? { authorBound: true } : {}),
+        // The production SQLite connection reads integers as bigint.
+        ...(row.pinned === 1n || row.pinned === 1 ? { authorBound: true } : {}),
       },
     ];
   });

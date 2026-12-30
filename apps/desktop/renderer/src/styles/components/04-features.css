@@ -173,6 +173,35 @@
     border-radius: var(--radius-sm);
   }
 
+  .task-generation-settings {
+    min-width: 0;
+    border-top: 1px solid var(--color-border-subtle);
+    padding-top: 10px;
+  }
+
+  .task-generation-settings summary {
+    cursor: pointer;
+    padding-block: 5px;
+    color: var(--color-text-secondary);
+  }
+
+  .task-generation-settings[open] > :not(summary) {
+    margin-top: 10px;
+  }
+
+  .task-generation-settings small {
+    display: block;
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .task-generation-settings .settings-inline-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
   .longform-route-list legend {
     padding-inline: 5px;
     color: var(--color-text-primary);

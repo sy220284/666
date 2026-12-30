@@ -86,6 +86,7 @@ function generationBridge(
     savePartial: vi.fn(unused),
     discardPartial: vi.fn(unused),
     getModelSupport: vi.fn(unused),
+    evaluateModel: vi.fn(unused),
   };
 }
 

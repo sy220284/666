@@ -176,6 +176,9 @@ describe('原图角色与任务页面可操作入口', () => {
       taskId: 'task-a',
       route: 'candidates',
       generationMode: 'chapter',
+      runId: run.runId,
+      promptId: run.promptId,
+      resultRefs: run.resultRefs ?? [],
     });
     await click(button(page.root, '已完成'));
     expect(content(page.root)).toContain('没有这类任务');

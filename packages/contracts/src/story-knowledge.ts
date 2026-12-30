@@ -1,3 +1,8 @@
+import {
+  MemoryRecallScopeSchema,
+  MemoryRecallPreviewSchema,
+  MemoryRecallResultSchema,
+} from './semantic-memory.js';
 import { z } from 'zod';
 
 import { ConstraintPackageSchema } from './constraint-package.js';
@@ -6,6 +11,7 @@ import { ErrorCodeSchema } from './error-codes.js';
 import { EntityStatusSchema, EntityTypeSchema } from './entity-canon.js';
 import { ProjectIdSchema, TASK_PROTOCOL_VERSION } from './task-protocol.js';
 import { storyKnowledgeHistoryMetadataShape } from './story-knowledge-history.js';
+import { ResearchReferencesSchema } from './research.js';
 import { StoryTodoSchema } from './validation.js';
 
 export const STORY_KNOWLEDGE_IPC_CHANNELS = {
@@ -20,6 +26,18 @@ const limit = z.number().int().min(1).max(100).default(50);
 const chapterId = z.uuid();
 
 export const StoryKnowledgeProjectionInputSchema = z.discriminatedUnion('view', [
+  z.strictObject({
+    view: z.literal('memory_recall_preview'),
+    projectId: ProjectIdSchema,
+    chapterId,
+    scope: MemoryRecallScopeSchema,
+  }),
+  z.strictObject({
+    view: z.literal('memory_recall_result'),
+    projectId: ProjectIdSchema,
+    chapterId,
+    runId: z.uuid(),
+  }),
   z.strictObject({
     view: z.literal('character_card'),
     projectId: ProjectIdSchema,
@@ -69,6 +87,7 @@ export const StoryKnowledgeProjectionInputSchema = z.discriminatedUnion('view', 
       .strictObject({
         intent: GenerationIntentSchema.refine((intent) => intent.runType === 'chapter'),
         capacity: z.number().int().min(4096).max(4194304).optional(),
+        researchReferences: ResearchReferencesSchema.optional(),
       })
       .optional(),
     projectId: ProjectIdSchema,
@@ -205,6 +224,16 @@ const projectionBase = {
 export const StoryKnowledgeProjectionSchema = z.discriminatedUnion('view', [
   z.strictObject({
     ...projectionBase,
+    view: z.literal('memory_recall_preview'),
+    preview: MemoryRecallPreviewSchema,
+  }),
+  z.strictObject({
+    ...projectionBase,
+    view: z.literal('memory_recall_result'),
+    result: MemoryRecallResultSchema.nullable(),
+  }),
+  z.strictObject({
+    ...projectionBase,
     view: z.literal('character_card'),
     character: StoryKnowledgeEntitySummarySchema,
     knowledge: z.array(StoryKnowledgeChapterKnowledgeSchema).max(100).optional(),
@@ -259,6 +288,7 @@ export const StoryKnowledgeProjectionSchema = z.discriminatedUnion('view', [
       .strictObject({
         constraints: ConstraintPackageSchema,
         source: z.string(),
+        researchMessage: z.string().max(80_000).optional(),
         chapters: z.array(
           z.strictObject({ id: z.uuid(), label: z.string(), finalVersionId: z.uuid().nullable() }),
         ),

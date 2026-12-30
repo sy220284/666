@@ -280,6 +280,7 @@ interface RendererLifecycleBridge {
 
 - 普通查询默认30秒以内；长任务返回taskId。
 - AI、导入、导出、备份、差异和索引重建支持取消或明确不可取消阶段。
+- `TaskSnapshot.cancellable` 由 Core 当前运行状态提供，任务栏与任务中心据此显示取消入口，不按阶段名称猜测。现有阶段事件触发重新读取快照；旧快照缺少该字段时保持原有活动任务行为，真正的取消仍由 Core 校验。
 - 取消只停止未来工作，不回滚已经原子提交的事务。
 - Generation取消必须先持久化`GenerationRun.cancelled`和可保存partial边界，再abort Provider、发布Task terminal，并等待真实execution completion。
 - Project Close/Move与Core Shutdown通过领域感知的Task Barrier等待Generation execution quiescent；TaskSnapshot显示terminal不能单独授权释放Project DB。
@@ -303,3 +304,16 @@ interface RendererLifecycleBridge {
 - Provider响应超限错误码通过IPC后保持稳定且不泄露原始响应。
 - 搜索、替换、词典和索引的请求代次隔离在Renderer单元与Electron端到端中验证。
 - 长篇智能契约覆盖摘要范围/来源/新鲜度、文风设置作者权限与并发冲突、精确Prompt版本模型回退、无可用连接拒绝，以及Renderer永不接收真实凭据。
+
+## 15. 作者主动模型试写
+
+`worldforge.generation.evaluateModel` 使用 `ai.evaluateModel` / `worldforge:generation:evaluate-model` 单一入口：
+
+- `start`：`projectId, providerId, expectedModel, expectedProviderUpdatedAt, consent: "six-synthetic-writing-requests"`。作者确认六次合成请求及可能费用后才发起；设置页加载、连接测试、普通写作不触发试写。Main重新读取连接和凭据，在读取凭据前拒绝过期选择。
+- `read/cancel`：`projectId, evaluationId`，不再次读取凭据。会话只允许对应作品读取；未知会话、已重启丢失的会话明确失败。
+- 回应：`ModelEvaluationReport`，包含状态、最多六个短样本、检查项及完成后的档案。每次样本最多返回1200字符，不返回连接凭据。
+- 执行使用六个内置公开合成场景和现行 `worldforge.chapter` Prompt。每次接口请求最多30秒，总时限180秒，最多六次，无自动重试；每次输出最多20000字符。支持输出额度的接口设置1600 Token 上限；账号接入仍遵循自身额度，不能承诺所有接口相同硬上限。
+- 执行注册为现有 `model_evaluation` Task。离开设置页、切换连接、作者停止、关闭作品及应用任务清退均取消后续模型调用。保存阶段等待既有原子事务完成。
+- 只将完成的聚合证据写入该作品的 `model_support_profiles`。取消、断流、超时和异常不覆盖上次完成档案；样本文本仅在当前会话展示，不写入作者正文、建议稿或设定。会话幂等限定于Core进程内有界缓存，不跨重启自动重放付费请求。
+- 档案始终为 `limited`，不会因短试写变成 `verified`。六种场景全部通过格式、最低长度与明确禁词检查后，正文才允许结构化输出；这不是文学质量、事实推理或长篇记忆评测。
+- `getModelSupport.providerUpdatedAt` 与任务候选 `providerUpdatedAt` 绑定当前保存的连接版本；Main将路由候选的模型/凭据状态/版本替换为当前保存值。路由和正文生成共用档案读取实现；连接、模型或Prompt版本变化后原试写不能启用新版本。

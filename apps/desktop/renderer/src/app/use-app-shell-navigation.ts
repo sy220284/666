@@ -252,7 +252,11 @@ export function useAppShellNavigation({
           scrollTop: Math.max(0, Math.round(mainContent.current?.scrollTop ?? 0)),
           focusKey: authorReturnFocusKey(document.activeElement),
         };
-        if (target.type === 'entity') setCanonEntities();
+        if (
+          target.type === 'entity' ||
+          (target.type === 'research-link-target' && target.targetType === 'entity')
+        )
+          setCanonEntities();
         dispatch({
           type: 'apply-navigation',
           route: resolution.route,

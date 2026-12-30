@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CoreSupervisor } from '../../apps/desktop/main/src/core-supervisor.js';
 import type { CredentialBroker } from '../../apps/desktop/main/src/credential-broker.js';
 import { registerIpcHandlers } from '../../apps/desktop/main/src/ipc-handlers.js';
+import { ProviderOperationCoordinator } from '../../apps/desktop/main/src/provider-operation-coordinator.js';
 import type { PrivacyLogger } from '../../apps/desktop/main/src/privacy-logger.js';
 
 const requestId = '550e8400-e29b-41d4-a716-446655440000';
@@ -59,7 +60,7 @@ const preferences: WindowPreferences = {
   contentWidth: 'normal',
 };
 
-function harness() {
+function harness(coordinator = new ProviderOperationCoordinator()) {
   const handlers = new Map<string, (event: IpcMainInvokeEvent, raw: unknown) => unknown>();
   const ipcMain = {
     handle: vi.fn(
@@ -143,6 +144,7 @@ function harness() {
   } as unknown as CredentialBroker;
   const log = vi.fn();
   registerIpcHandlers({
+    coordinator,
     ipcMain,
     supervisor,
     credentialBroker,
@@ -168,6 +170,23 @@ const untrusted = {
 } as unknown as IpcMainInvokeEvent;
 
 describe('M4-03 Provider IPC security boundary', () => {
+  it('forwards the production coordinator into provider mutations', async () => {
+    const coordinator = new ProviderOperationCoordinator();
+    const runMutation = vi.spyOn(coordinator, 'runMutation');
+    const subject = harness(coordinator);
+    await subject.handlers.get('worldforge:provider:save')!(trusted, {
+      ...base,
+      command: APP_COMMANDS.providerSave,
+      payload: { config: editable, credential: { action: 'replace', credential: secret } },
+    });
+    expect(runMutation).toHaveBeenCalledWith(
+      editable.id,
+      base.requestId,
+      'save',
+      expect.any(Function),
+    );
+  });
+
   it('rejects untrusted senders before touching credentials or Core', async () => {
     const subject = harness();
     const handler = subject.handlers.get('worldforge:provider:save');

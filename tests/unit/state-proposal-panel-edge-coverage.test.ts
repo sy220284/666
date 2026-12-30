@@ -10,6 +10,7 @@ import type { createElement as createReactElement, ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
+import type * as BridgeResourceModule from '../../apps/desktop/renderer/src/bridge/use-bridge-resource.js';
 import { StateProposalPanel } from '../../apps/desktop/renderer/src/features/canon/state-proposal-panel.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 
@@ -30,13 +31,18 @@ const controls = vi.hoisted(() => ({
   stopPolling: vi.fn(),
 }));
 
-vi.mock('../../apps/desktop/renderer/src/bridge/use-bridge-resource.js', () => ({
-  useBridgeQuery: (_key: string, load: () => Promise<unknown>) => {
-    controls.queryLoad = load;
-    return controls.resource;
-  },
-  useBridgeCommand: () => controls.command,
-}));
+vi.mock('../../apps/desktop/renderer/src/bridge/use-bridge-resource.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof BridgeResourceModule>();
+  return {
+    ...actual,
+    useBridgeQuery: (key: string, load: Parameters<typeof actual.useBridgeQuery>[1]) => {
+      if (key.startsWith('state-extraction-providers:')) return actual.useBridgeQuery(key, load);
+      controls.queryLoad = load;
+      return controls.resource;
+    },
+    useBridgeCommand: () => controls.command,
+  };
+});
 vi.mock('../../apps/desktop/renderer/src/runtime/single-flight-polling.js', () => ({
   startSingleFlightPolling: (options: Record<string, unknown>) => {
     controls.pollOptions = options;
@@ -213,7 +219,7 @@ function createBridge(
     );
   const generationGetRun = vi.fn().mockResolvedValue({
     state: 'success',
-    data: run('running', 'streaming'),
+    data: run('running', 'receiving_output'),
   });
   return {
     bridge: contractInput<RendererBridgeAdapter>({
@@ -224,7 +230,11 @@ function createBridge(
         readSnapshot,
         resolve: vi.fn(async () => ({ state: 'success', data: emptyCatalog() })),
       },
-      generation: { start: generationStart, getRun: generationGetRun },
+      generation: {
+        start: generationStart,
+        getRun: generationGetRun,
+        listRuns: async () => ({ state: 'success', data: { runs: [] } }),
+      },
     }),
     planningListStructure,
     providersList,
@@ -400,6 +410,9 @@ describe('StateProposalPanel edge coverage', () => {
       },
     });
     const failureRenderer = await render(failure.bridge);
+    await invoke(nodeWithProp(failureRenderer.root, 'data-state-extraction-provider'), 'onChange', {
+      target: { value: 'provider-a' },
+    });
     await invoke(button(failureRenderer.root, '分析定稿'), 'onClick');
     expect(textContent(failureRenderer.root)).toContain('本地服务遇到异常');
 
@@ -422,6 +435,9 @@ describe('StateProposalPanel edge coverage', () => {
 
     const success = createBridge();
     const successRenderer = await render(success.bridge);
+    await invoke(nodeWithProp(successRenderer.root, 'data-state-extraction-provider'), 'onChange', {
+      target: { value: 'provider-a' },
+    });
     await invoke(button(successRenderer.root, '分析定稿'), 'onClick');
     const polling = controls.pollOptions;
     if (!polling) throw new Error('Missing polling options.');

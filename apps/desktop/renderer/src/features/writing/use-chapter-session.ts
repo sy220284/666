@@ -172,6 +172,13 @@ export function useChapterSession(input: UseChapterSessionInput): ChapterSession
         const requestedChapter = input.navigationChapterId
           ? chapters.find((candidate) => candidate.id === input.navigationChapterId)
           : undefined;
+        if (input.navigationChapterId && !requestedChapter) {
+          handledNavigationKey.current = navigationKey(input);
+          const message = '目标章节已经删除或不可用，未打开其他章节。';
+          transition({ type: 'fail', message });
+          input.setStatus(message, true);
+          return;
+        }
         const continuedChapter =
           input.initialContinuation?.status === 'ready'
             ? chapters.find((candidate) => candidate.id === input.initialContinuation?.chapterId)
@@ -187,7 +194,7 @@ export function useChapterSession(input: UseChapterSessionInput): ChapterSession
     return () => {
       active = false;
     };
-  }, [input, openChapter]);
+  }, [input, openChapter, transition]);
 
   useEffect(() => {
     if (!input.navigationChapterId || !initialChapterRequested.current) return;

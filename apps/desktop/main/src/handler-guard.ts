@@ -1,5 +1,6 @@
 import { type CoreSupervisor } from './core-supervisor.js';
 import type { ChatGptPlanSessions } from './chatgpt-plan-sessions.js';
+import type { ProviderOperationCoordinator } from './provider-operation-coordinator.js';
 import { type CredentialBroker } from './credential-broker.js';
 import { coreOperationFailureSemantics, type CoreOperationKind } from './ipc-error-semantics.js';
 import { createDiagnosticId, type PrivacyLogger } from './privacy-logger.js';
@@ -22,6 +23,7 @@ export interface IpcHandlerOptions {
   readonly supervisor: CoreSupervisor;
   readonly credentialBroker: CredentialBroker;
   readonly chatgptPlanSessions?: ChatGptPlanSessions;
+  readonly coordinator?: ProviderOperationCoordinator;
   readonly rendererUrl: string;
   readonly version: string;
   readonly platform: string;

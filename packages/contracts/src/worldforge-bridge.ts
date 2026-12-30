@@ -1,3 +1,4 @@
+import type { ModelEvaluationInput, ModelEvaluationReport } from './model-evaluation.js';
 import type { ErrorCode } from './error-codes.js';
 import type { ModelSupportProfile } from './ai-output-protocol.js';
 import type { AppSettingsSnapshot, AppSettingsUpdate, RecentProject } from './app-data.js';
@@ -325,6 +326,9 @@ export interface WorldforgeBridge {
     ) => Promise<CommandResult<ProviderConnectionTestResult>>;
   };
   readonly generation: {
+    readonly evaluateModel: (
+      input: ModelEvaluationInput,
+    ) => Promise<CommandResult<ModelEvaluationReport>>;
     readonly start: (
       input: GenerationStartInput,
     ) => Promise<CommandResult<{ readonly run: GenerationRun; readonly taskId: string }>>;

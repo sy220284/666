@@ -1,3 +1,4 @@
+import { readModelSupport } from './generation/model-support-repository.js';
 import { storyExcerpt } from './story-excerpts.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -504,14 +505,17 @@ export class LongformAiService {
           rejectedProviderIds.push(providerId);
           continue;
         }
-        const support = this.#modelSupport(
-          database,
-          candidate.providerId,
-          candidate.model,
-          input.taskType,
-          prompt.promptId,
-          prompt.promptVersion,
-        );
+        const support = readModelSupport(database, {
+          projectId: input.projectId,
+          providerId: candidate.providerId,
+          model: candidate.model,
+          taskType: input.taskType,
+          promptId: prompt.promptId,
+          promptVersion: prompt.promptVersion,
+          ...(candidate.providerUpdatedAt
+            ? { providerUpdatedAt: candidate.providerUpdatedAt }
+            : {}),
+        }).status;
         if (route && supportRank(support) > supportRank(route.minimumSupport)) {
           rejectedProviderIds.push(providerId);
           continue;
@@ -588,29 +592,6 @@ export class LongformAiService {
       };
     });
     return LongformAiSettingsSchema.parse({ ...settings, styleProfiles: profiles });
-  }
-
-  #modelSupport(
-    database: ProjectDatabase,
-    providerId: string,
-    model: string,
-    taskType: string,
-    promptId: string,
-    promptVersion: number,
-  ): 'verified' | 'limited' | 'unverified' {
-    const row = database
-      .prepare(
-        `SELECT status
-           FROM model_support_profiles
-          WHERE provider_id = ? AND model = ? AND task_type = ?
-            AND prompt_id = ? AND prompt_version = ?
-          ORDER BY updated_at DESC
-          LIMIT 1`,
-      )
-      .get(providerId, model, taskType, promptId, promptVersion);
-    return row && ['verified', 'limited'].includes(String(row.status))
-      ? (String(row.status) as 'verified' | 'limited')
-      : 'unverified';
   }
 
   #rebuildChapter(

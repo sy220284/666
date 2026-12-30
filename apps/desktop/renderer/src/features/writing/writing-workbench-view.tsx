@@ -53,6 +53,8 @@ interface WritingWorkbenchViewProps {
   readonly writingStatus: ReturnType<typeof useWritingStatus>;
   readonly navigationVersionId: string | null | undefined;
   readonly navigationGenerationMode: string | null | undefined;
+  readonly navigationCandidateId?: string | null;
+  readonly navigationCandidateReviewRunId?: string | null;
   readonly editorHost: MutableRefObject<HTMLDivElement | null>;
   readonly editor: MutableRefObject<Editor | null>;
   readonly autosave: MutableRefObject<DraftAutosaveCoordinator | null>;
@@ -99,6 +101,8 @@ export function WritingWorkbenchView({
   writingStatus,
   navigationVersionId,
   navigationGenerationMode,
+  navigationCandidateId,
+  navigationCandidateReviewRunId,
   editorHost,
   editor,
   autosave,
@@ -478,6 +482,7 @@ export function WritingWorkbenchView({
 
           {panel === 'versions' && chapter && draft ? (
             <VersionPanel
+              key={`${project.projectId}:${chapter.id}`}
               bridge={bridge}
               chapter={chapter}
               draft={draft}
@@ -491,6 +496,8 @@ export function WritingWorkbenchView({
 
           {panel === 'candidates' && chapter && draft ? (
             <CandidateReviewPanel
+              initialCandidateId={navigationCandidateId ?? null}
+              initialReviewRunId={navigationCandidateReviewRunId ?? null}
               bridge={bridge}
               chapter={chapter}
               disclosureMode={disclosureMode}

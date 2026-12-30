@@ -563,6 +563,7 @@ export class TaskProtocol {
       taskType: task.taskType,
       ...(task.projectId ? { projectId: task.projectId } : {}),
       status: task.status,
+      cancellable: this.#isActive(task) && task.cancellable,
       stage: task.stage,
       lastSequence: task.sequence,
       startedAt: new Date(task.startedAtMs).toISOString(),

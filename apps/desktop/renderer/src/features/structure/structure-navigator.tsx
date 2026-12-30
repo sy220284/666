@@ -16,6 +16,7 @@ interface StructureNavigatorProps {
   readonly projectId: string;
   readonly readOnly: boolean;
   readonly selectedChapterId?: string | null;
+  readonly selectedVolumeId?: string | null;
   readonly onSelectChapter?: (chapterId: string) => void;
   readonly onOpenChapter?: (chapter: Chapter) => void;
   readonly onBeforeWrite?: () => Promise<boolean>;
@@ -38,6 +39,7 @@ export function StructureNavigator({
   projectId,
   readOnly,
   selectedChapterId,
+  selectedVolumeId,
   onSelectChapter,
   onOpenChapter,
   onBeforeWrite,
@@ -50,6 +52,12 @@ export function StructureNavigator({
     [bridge, projectId],
   );
   const resource = useBridgeQuery(`structure:${projectId}`, load);
+  const focusVolume = useCallback(
+    (element: HTMLElement | null) => {
+      if (element && selectedVolumeId) element.scrollIntoView?.({ block: 'nearest' });
+    },
+    [selectedVolumeId],
+  );
   const [editor, setEditor] = useState<StructureEditor | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
   const [internalSelectedChapterId, setInternalSelectedChapterId] = useState<string | null>(null);
@@ -63,14 +71,24 @@ export function StructureNavigator({
       chapters.some((chapter) => chapter.id === activeSelectedChapterId)
     )
       return;
-    const first = resource.data?.volumes[0]?.chapters[0];
+    const first = (
+      selectedVolumeId
+        ? resource.data?.volumes.find((volume) => volume.id === selectedVolumeId)
+        : resource.data?.volumes[0]
+    )?.chapters[0];
     if (!first) {
       if (selectedChapterId === undefined) setInternalSelectedChapterId(null);
       return;
     }
     if (onSelectChapter) onSelectChapter(first.id);
     else setInternalSelectedChapterId(first.id);
-  }, [activeSelectedChapterId, onSelectChapter, resource.data, selectedChapterId]);
+  }, [
+    activeSelectedChapterId,
+    onSelectChapter,
+    resource.data,
+    selectedChapterId,
+    selectedVolumeId,
+  ]);
 
   const openChapter = (chapter: Chapter): void => {
     if (selectedChapterId === undefined) setInternalSelectedChapterId(chapter.id);
@@ -123,6 +141,8 @@ export function StructureNavigator({
           </p>
           {resource.data && renderOverview?.(resource.data, openChapter)}
           <StructureTree
+            selectedVolumeId={selectedVolumeId ?? null}
+            onFocusVolume={focusVolume}
             activeSelectedChapterId={activeSelectedChapterId}
             commandPending={operations.command.pending}
             compact={compact}

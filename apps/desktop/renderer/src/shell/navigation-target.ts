@@ -1,8 +1,19 @@
-import type { ResearchTargetType, SearchResultItem } from '@worldforge/contracts';
+import type {
+  GenerationResultRef,
+  ResearchTargetType,
+  SearchResultItem,
+} from '@worldforge/contracts';
 
 import type { RendererRouteId, RendererSelectionState } from '../state/ui-state-boundary.js';
 
 export type AuthorNavigationTarget =
+  | {
+      readonly type: 'task-result';
+      readonly projectId: string;
+      readonly chapterId: string | null;
+      readonly result: GenerationResultRef;
+      readonly generationMode: 'skeleton' | 'chapter' | 'rewrite' | 'merge' | null;
+    }
   | {
       readonly type: 'writing-action';
       readonly projectId: string;
@@ -163,6 +174,62 @@ function researchLinkResolution(
 export function resolveAuthorNavigationTarget(
   target: AuthorNavigationTarget,
 ): AuthorNavigationResolution {
+  if (target.type === 'task-result') {
+    const result = target.result;
+    const selection = {
+      projectId: target.projectId,
+      chapterId: target.chapterId,
+      volumeId: null,
+      entityId: null,
+      researchNoteId: null,
+      logicalBlockId: null,
+      versionId: null,
+      sceneBeatId: null,
+      issueId: null,
+    };
+    switch (result.resultType) {
+      case 'candidate':
+        return {
+          route: 'candidates',
+          selection,
+          filters: {
+            'navigation.candidateId': result.resultId,
+            'navigation.generationMode': target.generationMode,
+          },
+        };
+      case 'candidate_semantic_review':
+        return {
+          route: 'candidates',
+          selection,
+          filters: {
+            'navigation.candidateId': result.candidateId ?? null,
+            'navigation.candidateReviewRunId': result.resultId,
+          },
+        };
+      case 'validation_batch':
+        return {
+          route: 'checks',
+          selection,
+          filters: { 'navigation.validationBatchId': result.resultId },
+        };
+      case 'state_proposal_batch':
+        return {
+          route: 'canon',
+          selection,
+          filters: { 'navigation.stateProposalBatchId': result.resultId },
+        };
+      case 'idea_card':
+        return { route: 'planning', selection, filters: { 'navigation.ideaId': result.resultId } };
+      case 'journal_entry':
+        return {
+          route: 'journal',
+          selection,
+          filters: { 'navigation.journalEntryId': result.resultId },
+        };
+      default:
+        return { route: 'tasks', selection, filters: {} };
+    }
+  }
   if (target.type === 'writing-action') {
     return {
       route: 'candidates',

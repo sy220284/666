@@ -23,13 +23,15 @@ export function TaskBar({ tasks, foregroundTaskId, onCancel }: TaskBarProps) {
             <span>
               {item.taskLabel} · {item.stageLabel} · {formatElapsed(item.elapsedMs)}
             </span>
-            <button
-              className="quiet-button"
-              type="button"
-              onClick={() => onCancel(item.taskId, item.projectId)}
-            >
-              取消任务
-            </button>
+            {item.cancellable && (
+              <button
+                className="quiet-button"
+                type="button"
+                onClick={() => onCancel(item.taskId, item.projectId)}
+              >
+                取消任务
+              </button>
+            )}
           </li>
         ))}
       </ul>

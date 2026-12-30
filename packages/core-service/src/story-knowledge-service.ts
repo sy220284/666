@@ -8,6 +8,10 @@ import {
 import { CandidateService } from './candidate.js';
 import { GenerationSourceResolver } from './generation-source-resolver.js';
 import { HardenedConstraintPackageService } from './constraint-package-hardening.js';
+import {
+  formatResearchReferenceMessage,
+  snapshotResearchReferences,
+} from './generation/research-reference-context.js';
 import { buildChapterContext } from './chapter-context.js';
 import type { ProjectWorkspaceService } from './project-workspace.js';
 import {
@@ -85,9 +89,13 @@ export class StoryKnowledgeProjectionService {
             `SELECT c.id, v.title || ' / ' || c.title AS label, c.final_version_id AS finalVersionId FROM chapters c JOIN volumes v ON c.volume_id=v.id WHERE v.project_id=? AND v.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY v.order_key,c.order_key,c.id`,
           )
           .all(input.projectId);
+        const references = preview?.researchReferences ?? [];
+        const researchMessage = formatResearchReferenceMessage(
+          snapshotResearchReferences(connection, input.projectId, references),
+        );
         return StoryKnowledgeProjectionSchema.parse({
           ...projection,
-          context: { ...prepared, chapters },
+          context: { ...prepared, chapters, ...(researchMessage ? { researchMessage } : {}) },
         });
       }
       return StoryKnowledgeProjectionSchema.parse(projection);

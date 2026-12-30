@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import type { MemoryRecallSelection } from '@worldforge/contracts';
 import type {
   CandidateSummary,
   GenerationIntent,
@@ -24,7 +26,11 @@ export type {
 } from './generation-modes.js';
 
 interface GenerationStudioProps {
+  readonly chapterWorkflow?: ReactNode;
   readonly previewScope?: PreviewScope;
+  readonly memoryRecallSelection?: MemoryRecallSelection | undefined;
+  readonly onMemoryRecallSelectionChange?:
+    ((value: MemoryRecallSelection | undefined) => void) | undefined;
   readonly activeRun: GenerationRun | null;
   readonly disclosureMode?: AppDisclosureMode;
   readonly acknowledgeStaleSkeleton: boolean;
@@ -189,6 +195,8 @@ export function GenerationStudio(props: GenerationStudioProps) {
               providers={providers}
               providerId={providerId}
               intent={buildChapterIntent(props)}
+              onMemoryRecallSelectionChange={props.onMemoryRecallSelectionChange}
+              readOnly={readOnly}
               onAddNote={(text) =>
                 props.onGenerationInstructionChange(
                   [generationInstruction.trim(), text].filter(Boolean).join('\n'),
@@ -454,6 +462,7 @@ export function GenerationStudio(props: GenerationStudioProps) {
           选择同一正文段落内的文字可精确改写；跨段落、空选区或锁定段落不会作为选区来源。
         </p>
       ) : null}
+      {generationMode === 'chapter' ? props.chapterWorkflow : null}
       <div className="inline-actions">
         <button
           className="primary-button"

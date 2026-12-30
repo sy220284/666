@@ -23,6 +23,8 @@ import {
   GenerationCancelCommandSchema,
   GenerationDiscardPartialCommandSchema,
   GenerationGetModelSupportCommandSchema,
+  GenerationEvaluateModelCommandSchema,
+  ModelEvaluationEnvelopeSchema,
   GenerationGetRunCommandSchema,
   GenerationListRunsCommandSchema,
   GenerationModelSupportEnvelopeSchema,
@@ -151,6 +153,14 @@ export function createAppBridge(): Pick<
         ),
     },
     generation: {
+      evaluateModel: (input) =>
+        invoke(
+          GENERATION_IPC_CHANNELS.evaluateModel,
+          GenerationEvaluateModelCommandSchema.parse(
+            envelope(GENERATION_COMMANDS.evaluateModel, input),
+          ),
+          ModelEvaluationEnvelopeSchema,
+        ),
       start: (input) =>
         invoke(
           GENERATION_IPC_CHANNELS.start,

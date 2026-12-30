@@ -898,6 +898,7 @@ export class JournalService {
                 created_at AS createdAt, updated_at AS updatedAt
            FROM project_journal_entries
           WHERE project_id = ?
+            AND (? IS NULL OR id = ?)
             AND (
               ? IS NULL
               OR period_end < ?
@@ -908,6 +909,8 @@ export class JournalService {
         )
         .all(
           parsed.projectId,
+          parsed.entryId ?? null,
+          parsed.entryId ?? null,
           cursorPeriodEnd,
           cursorPeriodEnd,
           cursorPeriodEnd,

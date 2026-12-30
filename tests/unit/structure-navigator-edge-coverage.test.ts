@@ -124,6 +124,7 @@ const onStatus = vi.fn();
 function element(
   options: {
     selected?: string | null | undefined;
+    selectedVolumeId?: string;
     withSelect?: boolean;
     withOpen?: boolean;
     withStatus?: boolean;
@@ -135,6 +136,7 @@ function element(
     bridge,
     projectId,
     readOnly: options.readOnly ?? false,
+    ...(options.selectedVolumeId ? { selectedVolumeId: options.selectedVolumeId } : {}),
     ...(options.selected === undefined ? {} : { selectedChapterId: options.selected }),
     ...(options.withSelect === false ? {} : { onSelectChapter }),
     ...(options.withOpen === false ? {} : { onOpenChapter }),
@@ -204,6 +206,22 @@ afterEach(async () => {
 });
 
 describe('StructureNavigator edge coverage', () => {
+  it('does not select another volume or chapter when the linked volume no longer exists', async () => {
+    await render({ selectedVolumeId: 'deleted-volume' });
+    expect(onSelectChapter).not.toHaveBeenCalled();
+    expect(last(controls.tree)).toMatchObject({ selectedVolumeId: 'deleted-volume' });
+  });
+
+  it('selects the first chapter of the linked volume rather than the first book volume', async () => {
+    const linkedVolume = { ...volume, id: 'linked-volume', chapters: [secondChapter] };
+    controls.resource.data = {
+      ...structure,
+      volumes: [{ ...volume, chapters: [chapter] }, linkedVolume],
+    };
+    await render({ selectedVolumeId: linkedVolume.id });
+    expect(onSelectChapter).toHaveBeenCalledWith(secondChapter.id);
+    expect(onSelectChapter).not.toHaveBeenCalledWith(chapter.id);
+  });
   it('selects the first chapter for controlled/uncontrolled modes and opens chapters', async () => {
     const controlled = await render({ selected: null });
     expect(onSelectChapter).toHaveBeenCalledWith(chapter.id);

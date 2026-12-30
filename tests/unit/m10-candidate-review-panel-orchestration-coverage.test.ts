@@ -12,6 +12,9 @@ import type {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { createElement as createReactElement, ReactElement } from 'react';
 
+import type * as GenerationStartModule from '../../apps/desktop/renderer/src/features/writing/generation-start.js';
+import type * as GenerationTaskSubscriptionModule from '../../apps/desktop/renderer/src/features/writing/generation-task-subscription.js';
+
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 
@@ -174,12 +177,20 @@ function installMocks(): void {
       undoCandidate: mocks.undoCandidate,
     }),
   );
-  vi.doMock('../../apps/desktop/renderer/src/features/writing/generation-start.js', () => ({
+  vi.doMock('../../apps/desktop/renderer/src/features/writing/generation-start.js', async () => ({
+    ...(await vi.importActual<typeof GenerationStartModule>(
+      '../../apps/desktop/renderer/src/features/writing/generation-start.js',
+    )),
     startGenerationTask: mocks.startGenerationTask,
   }));
   vi.doMock(
     '../../apps/desktop/renderer/src/features/writing/generation-task-subscription.js',
-    () => ({ useGenerationTaskSubscription: mocks.taskSubscription }),
+    async () => ({
+      ...(await vi.importActual<typeof GenerationTaskSubscriptionModule>(
+        '../../apps/desktop/renderer/src/features/writing/generation-task-subscription.js',
+      )),
+      useGenerationTaskSubscription: mocks.taskSubscription,
+    }),
   );
   vi.doMock(
     '../../apps/desktop/renderer/src/features/writing/use-generation-run-actions.js',
@@ -306,6 +317,7 @@ function installMocks(): void {
 async function mount(
   overrides: {
     readonly initialGenerationMode?: string | null;
+    readonly initialCandidateId?: string | null;
     readonly onClose?: () => void;
     readonly bridge?: RendererBridgeAdapter;
   } = {},
@@ -326,6 +338,7 @@ async function mount(
         onClose: overrides.onClose ?? vi.fn(),
         getRewriteSelectionAnchor: vi.fn(async () => null),
         initialGenerationMode: overrides.initialGenerationMode,
+        initialCandidateId: overrides.initialCandidateId,
       }),
     );
     await Promise.resolve();
@@ -374,6 +387,23 @@ afterEach(() => {
 });
 
 describe('M10 Candidate工作台父级编排覆盖', () => {
+  it('opens the exact older candidate from task history instead of the newest', async () => {
+    const older = { ...candidate, candidateId: 'older-candidate' };
+    mocks.loadCandidateList.mockResolvedValue([candidate, older]);
+    const renderer = await mount({ initialCandidateId: older.candidateId });
+    expect(mocks.loadCandidateDocument).toHaveBeenCalledWith(expect.any(Object), older.candidateId);
+    expect(mocks.loadCandidateDocument).not.toHaveBeenCalledWith(
+      expect.any(Object),
+      candidate.candidateId,
+    );
+    await unmount(renderer);
+  });
+  it('does not silently choose another candidate if the requested result no longer exists', async () => {
+    const renderer = await mount({ initialCandidateId: 'missing-candidate' });
+    expect(mocks.loadCandidateDocument).not.toHaveBeenCalled();
+    await unmount(renderer);
+  });
+
   it('加载首个建议稿并贯通生成、合并、审阅与操作回调', async () => {
     const onClose = vi.fn();
     const renderer = await mount({ initialGenerationMode: 'rewrite', onClose });

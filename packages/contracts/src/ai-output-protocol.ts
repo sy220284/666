@@ -50,6 +50,9 @@ export const GenerationRequestSchema = z.strictObject({
   messages: z.array(PromptMessageSchema).max(512),
   maxOutputTokens: z.number().int().positive().max(1_000_000),
   temperature: z.number().finite().min(0).max(2).optional(),
+  reasoningEffort: z.enum(['low', 'medium', 'high']).optional(),
+  // Client-side visible-text estimate only. Never serialize this as an API field.
+  localOutputTokenLimit: z.number().int().min(512).max(1_000_000).optional(),
   structuredOutput: StructuredOutputRequestSchema.optional(),
   metadata: PromptMetadataSchema,
 });

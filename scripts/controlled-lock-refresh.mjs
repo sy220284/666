@@ -95,6 +95,20 @@ function rest(manifest) {
     Object.entries(manifest).filter(([key]) => !dependencyKeys.has(key) && key !== 'scripts'),
   );
 }
+function validWorkspaceDependency(section, name, spec) {
+  if (!exactVersion.test(spec)) return false;
+  if (packageName.test(name)) return true;
+  // pnpm overrides may target one major only, never a broader range or hierarchy.
+  // This permits safe transitive patches without migrating another installed major.
+  if (section !== 'overrides') return false;
+  const selector = /^(.+)@(0|[1-9]\d*)$/u.exec(name);
+  if (!selector || !packageName.test(selector[1])) return false;
+  const version =
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.exec(
+      spec,
+    );
+  return version !== null && version[1] === selector[2];
+}
 function parseWorkspace(text) {
   // Only the canonical exact-version override/catalog sections may change.
   // Everything else, including resolution settings, must be identical to trusted main.
@@ -116,8 +130,7 @@ function parseWorkspace(text) {
       const entry = /^ {2}(['"]?)([^'"\s:]+)\1:\s*(['"]?)([^'"\s]+)\3\s*$/u.exec(row);
       if (
         !entry ||
-        !packageName.test(entry[2]) ||
-        !exactVersion.test(entry[4]) ||
+        !validWorkspaceDependency(section, entry[2], entry[4]) ||
         Object.hasOwn(maps[section], entry[2])
       )
         throw new Error(`Unsafe workspace ${section} declaration: ${row}`);

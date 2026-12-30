@@ -44,21 +44,21 @@
 | npm | 11.16.0 | `/mnt/data/666-toolchain/runtime/node/bin/npm` |
 | pnpm | 11.21.0 | 激活后执行`pnpm` |
 | Prettier | 3.9.6 | 激活后执行`prettier` |
-| ESLint | 10.8.0 | 激活后执行`eslint` |
+| ESLint | 10.15.0 | 激活后执行`eslint` |
 | TypeScript | 6.0.3 | 激活后执行`tsc` |
-| typescript-eslint | 8.65.0 | workspace依赖 |
+| typescript-eslint | 8.73.0 | workspace依赖 |
 | Electron | 43.8.1 | 激活后执行`electron` |
-| Vitest | 4.1.10 | 激活后执行`vitest` |
+| Vitest | 4.1.12 | 激活后执行`vitest` |
 | Playwright | 1.62.0 | 激活后执行`playwright` |
 | esbuild | 0.28.1 | 激活后执行`esbuild` |
 | Electron Packager | 20.0.4 | 激活后执行`electron-packager` |
-| ASAR | 4.2.1 | 激活后执行`asar` |
+| ASAR | 4.3.2 | 激活后执行`asar` |
 
 仓库当前要求Node `>=24.0.0 <25.0.0`、pnpm `>=11.21.0 <12.0.0`，并在`package.json`中锁定pnpm 11.21.0。当前工作空间版本满足该约束。
 
 ## 3.1 2026-12-30 安全依赖维护
 
-完整的依赖安全审计发现旧锁定版本存在高危和严重问题。本轮将 Electron 更新至 43.8.1，Tiptap core/pm 同步至 3.30.5，Zod 至 4.6.6，并锁定受影响的传递依赖修复版本。保留既有引擎、严格依赖校验和 24 小时发布年龄约束；必须从永久权威维护工作流获取真实生成的锁文件及匹配快照，旧锁快照仅用于历史对照。
+完整的依赖安全审计发现旧锁定版本存在高危和严重问题。本轮将 Electron 更新至 43.8.1，Tiptap core/pm 同步至 3.30.5，Zod 至 4.6.6，并锁定受影响的传递依赖修复版本。完整审计随后定位中危依赖，将 fflate 更新至 0.8.3、Vitest/coverage-v8 同步 4.1.12、ASAR 更新至自身支持 glob 14 和 minimatch 11 的 4.3.2，按原主版本分别修复 SemVer 6、7。ESLint 更新至10.15.0、typescript-eslint 更新至8.73.0，采用同主版本中上游原生支持 minimatch 11 的发行版；不强行将旧10.x依赖改为11.x。保留既有引擎、严格依赖校验和 24 小时发布年龄约束；必须从永久权威维护工作流获取真实生成的锁文件及匹配快照，旧锁快照仅用于历史对照。
 
 ## 3.2 2026-08-10 工具链治理升级
 

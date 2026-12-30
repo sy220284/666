@@ -64,6 +64,53 @@ describe('受控候选锁解析', () => {
     );
     expect(() => validateManifestChanges(baseline(), candidate)).not.toThrow();
   });
+  it('仅overrides可用package@整数major选择器且必须同major精确版本', async () => {
+    const yaml = await import('yaml');
+    const source = baseline();
+    const workspace = config.replace(
+      'undici: 7.29.0',
+      'undici: 7.29.0\n  semver@6: 6.3.2\n  semver@7: 7.8.6\n  "@scope/library@0": 0.2.1',
+    );
+    source.set('pnpm-workspace.yaml', Buffer.from(workspace));
+    expect(yaml.parse(workspace).overrides).toMatchObject({
+      'semver@6': '6.3.2',
+      'semver@7': '7.8.6',
+      '@scope/library@0': '0.2.1',
+    });
+    expect(() => validateManifestChanges(baseline(), source)).not.toThrow();
+    for (const declaration of [
+      'semver@6: 7.8.6',
+      'semver@06: 6.3.2',
+      'semver@6: 06.3.2',
+      'semver@6: 6.03.2',
+      'semver@6: "^6.3.2"',
+      'semver@^6: 6.3.2',
+      'semver@6.3: 6.3.2',
+      'semver@6.3.1: 6.3.2',
+      'semver@6.0.0-7.0.0: 6.3.2',
+      'foo>semver@6: 6.3.2',
+      '"@scope/library@0": 1.2.0',
+      '"@scope/library@*": 0.2.1',
+      'semver@6: 6.3.2\n  "semver@6": 6.3.3',
+    ]) {
+      const invalid = baseline();
+      invalid.set(
+        'pnpm-workspace.yaml',
+        Buffer.from(config.replace('undici: 7.29.0', 'undici: 7.29.0\n  ' + declaration)),
+      );
+      expect(() => validateManifestChanges(baseline(), invalid)).toThrow(
+        'Unsafe workspace overrides declaration',
+      );
+    }
+    const invalidCatalog = baseline();
+    invalidCatalog.set(
+      'pnpm-workspace.yaml',
+      Buffer.from(config.replace('typescript: 6.0.3', 'typescript@6: 6.0.3')),
+    );
+    expect(() => validateManifestChanges(baseline(), invalidCatalog)).toThrow(
+      'Unsafe workspace catalog declaration',
+    );
+  });
   it('拒绝release-age、strict或registry配置漂移', () => {
     for (const altered of [
       config.replace('minimumReleaseAge: 1440', 'minimumReleaseAge: 0'),

@@ -83,3 +83,40 @@ jobs:
       - name: Assert status publication did not mutate tracked files
         if: always()
         run: node .github/governance/assert-clean-tree.mjs
+
+  request-integration-sync:
+    needs: main-verification
+    if: >-
+      needs.main-verification.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.18.1
+      - name: Request synchronization for the verified merge
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERIFIED_INPUTS: ${{ toJSON(inputs) }}
+        run: |
+          node --input-type=module <<'NODE'
+          const {expected_sha, source_pr, source_head_sha} = JSON.parse(process.env.VERIFIED_INPUTS);
+          if (expected_sha !== process.env.GITHUB_SHA) throw new Error('Unexpected verification revision');
+          const response = await fetch(
+            `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/work-synchronization.yml/dispatches`,
+            {
+              method: 'POST',
+              headers: {
+                Accept: 'application/vnd.github+json',
+                Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ref: 'main', inputs: {expected_sha, source_pr, source_head_sha}}),
+            },
+          );
+          if (!response.ok) throw new Error(`Cannot request integration sync: ${response.status}`);
+          NODE

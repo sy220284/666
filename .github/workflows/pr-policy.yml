@@ -1,44 +1,43 @@
 name: PR Policy
 
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  workflow_run:
+    workflows: [Quality]
+    types: [in_progress]
+    branches: [work, governance]
 
-permissions:
-  contents: read
-  pull-requests: read
-  statuses: write
-
-concurrency:
-  group: pr-policy-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
-  pr-policy:
+  validate:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      TASK_BASE_REF: ${{ github.event.pull_request.base.sha }}
-      TASK_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
-      TASK_EVENT_NAME: pull_request_target
-      TASK_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-      TASK_PR_DRAFT: ${{ github.event.pull_request.draft }}
-      TASK_PR_READY: ${{ github.event.pull_request.draft == false }}
-      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
-      GITHUB_TOKEN: ${{ github.token }}
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      sha: ${{ steps.bind.outputs.sha }}
+      number: ${{ steps.bind.outputs.number }}
     steps:
       - name: Checkout trusted main policy
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: main
+          ref: ${{ github.sha }}
           path: trusted
           fetch-depth: 0
           persist-credentials: false
+      - name: Bind the open integration pull request
+        id: bind
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node trusted/.github/governance/single-work-policy.mjs bind
       - name: Checkout candidate tree without credentials
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ steps.bind.outputs.sha }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
@@ -53,6 +52,8 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Validate pull request shape with trusted policy
         working-directory: candidate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node ../trusted/.github/governance/single-work-policy.mjs validate
       - name: Validate candidate automation inventory with trusted policy
         working-directory: candidate
@@ -66,14 +67,34 @@ jobs:
       - name: Self-test trusted merge policy
         working-directory: candidate
         run: node ../trusted/.github/governance/pr-policy-self-test.mjs
+
+  publish:
+    needs: validate
+    if: ${{ !cancelled() && needs.validate.outputs.sha != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Checkout trusted publisher only
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Publish trusted PR policy status
-        if: always()
         env:
-          POLICY_RESULT: ${{ job.status }}
+          CANDIDATE_SHA: ${{ needs.validate.outputs.sha }}
+          PR_NUMBER: ${{ needs.validate.outputs.number }}
+          POLICY_RESULT: ${{ needs.validate.result }}
+          GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
+          const {verifyPublication} = await import('./.github/governance/single-work-policy.mjs');
+          await verifyPublication();
           const state = process.env.POLICY_RESULT === 'success' ? 'success' : 'failure';
           const response = await fetch(
             `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/statuses/${process.env.CANDIDATE_SHA}`,

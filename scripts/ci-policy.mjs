@@ -154,8 +154,8 @@ async function main() {
     const text = await source(`.github/workflows/${name}`);
     workflows.set(name, text);
     validateActions(errors, name, text);
-    if (/pull_request_target\s*:/u.test(text) && name !== 'pr-policy.yml') {
-      errors.push(`${name}: pull_request_target is reserved for trusted PR policy`);
+    if (/pull_request_target\s*:/u.test(text)) {
+      errors.push(`${name}: pull_request_target is disabled`);
     }
   }
 
@@ -178,7 +178,11 @@ async function main() {
 
   const prPolicy = workflows.get('pr-policy.yml');
   requireText(errors, 'pr-policy.yml', prPolicy, [
-    'pull_request_target:',
+    'workflow_run:',
+    'workflows: [Quality]',
+    'types: [in_progress]',
+    'single-work-policy.mjs bind',
+    'await verifyPublication();',
     'path: trusted',
     'path: candidate',
     'pnpm install --frozen-lockfile --ignore-scripts',

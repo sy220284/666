@@ -13,10 +13,10 @@ describe('work全量验证与依赖安全覆盖', () => {
     expect(workspace.overrides).toMatchObject({
       '@electron/asar': '4.3.2',
       '@xmldom/xmldom': '0.9.12',
-      'brace-expansion': '5.0.12',
+      'brace-expansion': '5.1.6',
       'cross-spawn': '7.1.1',
       'glob@14': '14.0.6',
-      'minimatch@11': '11.0.8',
+      'minimatch@11': '11.0.25',
       'semver@6': '6.3.2',
       'semver@7': '7.8.6',
       nanoid: '3.3.18',

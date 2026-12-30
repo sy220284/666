@@ -5,6 +5,7 @@ import type { PlotNode } from '@worldforge/contracts';
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { useBridgeQuery } from '../../bridge/use-bridge-resource.js';
 import { confirmRegisteredUnsavedChanges } from '../../runtime/unsaved-changes.js';
+import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { EntityCanonPanel } from '../canon/entity-canon-panel.js';
 import { PlotNodeDialog } from '../planning/outline/plot-node-dialog.js';
 import { PlotTree } from '../planning/outline/plot-tree.js';
@@ -80,8 +81,12 @@ export function ReferenceScenesPanel({
   bridge,
   projectId,
   readOnly,
+  onNavigate,
   selectedChapterId,
-}: ReferencePlanningProps & { readonly selectedChapterId?: string | null }) {
+}: ReferencePlanningProps & {
+  readonly onNavigate: (target: AuthorNavigationTarget) => void;
+  readonly selectedChapterId?: string | null;
+}) {
   const loadStructure = useCallback(
     () => bridge.planning.listStructure(projectId, { mode: 'share' }),
     [bridge, projectId],
@@ -131,6 +136,7 @@ export function ReferenceScenesPanel({
       </nav>
       {section === 'locations' ? (
         <EntityCanonPanel
+          onNavigate={onNavigate}
           key={`locations:${projectId}`}
           bridge={bridge}
           projectId={projectId}

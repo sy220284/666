@@ -104,6 +104,7 @@ export function CanonWorkbench({
       </p>
       {section === 'entities' ? (
         <EntityCanonPanel
+          onNavigate={onNavigate}
           bridge={bridge}
           projectId={projectId}
           readOnly={readOnly}

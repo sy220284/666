@@ -7,6 +7,8 @@ import type {
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 
+import { ChapterResearch } from './chapter-research.js';
+
 export interface PreviewScope {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
@@ -113,6 +115,7 @@ function Preview({
   return (
     <div className="context-preview" data-context-preview>
       <p>仅在本机预览本次新生成的资料。发送时会按最新保存内容重新计算，续写另含上次的部分结果。</p>
+      <ChapterResearch bridge={bridge} projectId={projectId} chapterId={chapterId} />
       <details>
         <summary>为倒叙或伏笔补充后文摘录</summary>
         <p>仅加入你选摘的文字。加入后可在下方风格补充中修改或删除。</p>

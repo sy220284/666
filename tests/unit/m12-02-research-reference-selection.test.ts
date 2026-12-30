@@ -1,6 +1,9 @@
+import { researchChoices } from '../../apps/desktop/renderer/src/features/writing/chapter-research.js';
 import { describe, expect, it } from 'vitest';
 
 import {
+  subscribeResearchSelection,
+  researchSelectionSnapshot,
   consumeResearchReferenceSelection,
   listResearchReferenceSelection,
   removeResearchReferenceSelection,
@@ -66,4 +69,61 @@ describe('M12-02 renderer research reference selection', () => {
     consumeResearchReferenceSelection(projectId, [note(1)]);
     consumeResearchReferenceSelection(otherProjectId, [note(2)]);
   });
+});
+
+it('keeps live selection stable until changed and notifies when a run consumes it', () => {
+  const before = researchSelectionSnapshot(projectId);
+  let changes = 0;
+  const unsubscribe = subscribeResearchSelection(() => {
+    changes++;
+  });
+  try {
+    setResearchReferenceSelected(projectId, note(4), true);
+    const snapshot = researchSelectionSnapshot(projectId);
+    expect(snapshot).toBe(researchSelectionSnapshot(projectId));
+    expect(snapshot).toEqual([note(4)]);
+    consumeResearchReferenceSelection(projectId, snapshot);
+    expect(researchSelectionSnapshot(projectId)).toBe(before);
+    expect(changes).toBe(2);
+  } finally {
+    unsubscribe();
+    removeResearchReferenceSelection(projectId, note(4));
+  }
+});
+
+it('offers only linked active materials by default and preserves unavailable picks for removal', () => {
+  const notes = [1, 2, 3].map((i) => ({
+    id: note(i).sourceId,
+    projectId,
+    title: '资料' + i,
+    body: '玉佩资料',
+    sourceType: null,
+    sourceLabel: null,
+    sourceUri: null,
+    tags: [],
+    status: i === 3 ? ('archived' as const) : ('active' as const),
+    createdAt: '',
+    updatedAt: '',
+    archivedAt: null,
+  }));
+  const catalog = {
+    projectId,
+    notes,
+    attachments: [],
+    links: [
+      {
+        ...note(1),
+        id: 'link',
+        projectId,
+        targetType: 'chapter' as const,
+        targetId: 'a',
+        createdAt: '',
+      },
+    ],
+  };
+  expect(researchChoices(catalog, 'a', [], '').options.map((s) => s.ref)).toEqual([note(1)]);
+  expect(researchChoices(catalog, 'b', [], '').options).toEqual([]);
+  const filtered = researchChoices(catalog, 'a', [note(1), note(9)], '玉佩');
+  expect(filtered.options.map((s) => s.ref)).toEqual([note(2)]);
+  expect(filtered.chosen.map((s) => s.ref)).toEqual([note(1), note(9)]);
 });

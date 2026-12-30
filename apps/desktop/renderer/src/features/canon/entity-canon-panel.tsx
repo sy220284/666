@@ -18,6 +18,8 @@ import {
   recordStatusLabel,
   type AuthorValueType,
 } from './canon-author-fields.js';
+import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
+import { EntityReferences } from './entity-references.js';
 import { lineValues } from './canon-panel-shared.js';
 
 const ENTITY_TYPE_OPTIONS: readonly { readonly value: EntityType; readonly label: string }[] = [
@@ -40,11 +42,13 @@ export function EntityCanonPanel({
   projectId,
   readOnly,
   selectedEntityId,
+  onNavigate,
   entityTypeFilter,
 }: {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly onNavigate?: (target: AuthorNavigationTarget) => void;
   readonly selectedEntityId?: string | null;
   readonly entityTypeFilter?: EntityType;
 }) {
@@ -385,6 +389,15 @@ export function EntityCanonPanel({
         )}
       </section>
       <aside className="feature-card canon-facts">
+        {selected && !newEntity && onNavigate && (
+          <EntityReferences
+            key={JSON.stringify([projectId, selected.id, selected.name, selected.aliases])}
+            bridge={bridge}
+            projectId={projectId}
+            entity={selected}
+            onNavigate={onNavigate}
+          />
+        )}
         <h2>已确认事实</h2>
         <div data-canon-fact-list>
           {selected?.facts.length ? (

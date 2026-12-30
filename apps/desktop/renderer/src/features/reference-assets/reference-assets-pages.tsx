@@ -211,6 +211,7 @@ export function ReferenceAuthorPage(
           ) : null}
           {entry.id === 'characters' ? (
             <EntityCanonPanel
+              onNavigate={props.onNavigate}
               key={entry.id}
               bridge={props.bridge}
               projectId={project.projectId}
@@ -221,6 +222,7 @@ export function ReferenceAuthorPage(
           ) : null}
           {entry.id === 'scenes' ? (
             <ReferenceScenesPanel
+              onNavigate={props.onNavigate}
               bridge={props.bridge}
               projectId={project.projectId}
               readOnly={readOnly}

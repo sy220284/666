@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readBlocks, readCandidateSummary } from '../candidate.js';
 import {
   candidateDocumentContentHash,
   candidateSkeletonContentHash,
@@ -19,6 +21,7 @@ import {
   readRun,
 } from './run-repository.js';
 import {
+  CandidateRewriteAnchorSchema,
   type CandidateBlock,
   CandidateBlockSchema,
   CandidateCreateFixtureInputSchema,
@@ -60,6 +63,120 @@ export function verifyDraftBase(database: DatabaseSync, run: GenerationRun): Dra
     );
   }
   return row;
+}
+
+function verifyCandidateRepairResult(
+  database: DatabaseSync,
+  run: GenerationRun,
+  blocks: readonly CandidateBlock[],
+  input: Pick<GenerationProseCandidateInput, 'candidateType' | 'completeness' | 'sourceVersionId'>,
+): void {
+  const sources = database
+    .prepare(
+      "SELECT source_id AS sourceId, content_hash AS contentHash, metadata_json AS metadataJson FROM generation_input_sources WHERE run_id = ? AND source_type = 'candidate'",
+    )
+    .all(run.runId) as Array<{ sourceId: string; contentHash: string; metadataJson: string }>;
+  const repairSources = sources
+    .map((row) => ({ ...row, repairRange: JSON.parse(row.metadataJson).repairRange as unknown }))
+    .filter((row) => row.repairRange !== undefined);
+  if (!repairSources.length) return;
+  const reject = (): never => {
+    throw new GenerationRunServiceError(
+      'GENERATION_BASE_CONFLICT',
+      'Candidate repair cannot change its source, block structure, or unselected text.',
+    );
+  };
+  if (run.runType !== 'rewrite' || run.chapterId === null || repairSources.length !== 1)
+    return reject();
+  const source = repairSources[0]!;
+  const anchor = CandidateRewriteAnchorSchema.parse(source.repairRange);
+  const original = readCandidateSummary(database, {
+    projectId: run.projectId,
+    chapterId: run.chapterId,
+    candidateId: source.sourceId,
+  });
+  if (
+    original.candidateType === 'skeleton' ||
+    input.candidateType !== original.candidateType ||
+    input.completeness !== 'complete' ||
+    (input.sourceVersionId ?? null) !== original.sourceVersionId ||
+    original.status !== 'pending' ||
+    original.completeness !== 'complete' ||
+    original.contentHash !== anchor.expectedCandidateHash ||
+    original.contentHash !== source.contentHash ||
+    original.candidateId !== anchor.candidateId ||
+    original.baseDraftId !== run.baseDraftId ||
+    original.baseDraftRevision !== run.baseDraftRevision
+  )
+    return reject();
+  const previous = readBlocks(database, original.candidateId);
+  if (
+    candidateDocumentContentHash(previous) !== original.contentHash ||
+    previous.length !== blocks.length
+  )
+    return reject();
+  const index = previous.findIndex((block) => block.candidateBlockId === anchor.candidateBlockId);
+  const selected = previous[index];
+  if (
+    !selected ||
+    selected.contentHash !== anchor.expectedBlockHash ||
+    anchor.selectionEnd > selected.text.length ||
+    createHash('sha256')
+      .update(selected.text.slice(anchor.selectionStart, anchor.selectionEnd), 'utf8')
+      .digest('hex') !== anchor.selectedTextHash
+  )
+    return reject();
+  const locked = sqliteResult<Array<{ logicalBlockId: string }>>(
+    database
+      .prepare(
+        'SELECT logical_block_id AS logicalBlockId FROM draft_blocks WHERE draft_id = ? AND locked = 1',
+      )
+      .all(original.baseDraftId),
+  );
+  if (
+    locked.some(
+      ({ logicalBlockId }) =>
+        logicalBlockId === selected.logicalBlockId ||
+        selected.sourceLogicalBlockIds.includes(logicalBlockId),
+    )
+  )
+    return reject();
+  for (const boundary of [anchor.selectionStart, anchor.selectionEnd]) {
+    if (boundary > 0 && boundary < selected.text.length) {
+      const previousCode = selected.text.charCodeAt(boundary - 1);
+      const nextCode = selected.text.charCodeAt(boundary);
+      if (
+        previousCode >= 0xd800 &&
+        previousCode <= 0xdbff &&
+        nextCode >= 0xdc00 &&
+        nextCode <= 0xdfff
+      )
+        return reject();
+    }
+  }
+  const prefix = selected.text.slice(0, anchor.selectionStart);
+  const suffix = selected.text.slice(anchor.selectionEnd);
+  for (const [order, before] of previous.entries()) {
+    const after = blocks[order]!;
+    if (
+      after.logicalBlockId !== before.logicalBlockId ||
+      after.blockType !== before.blockType ||
+      after.beatId !== before.beatId ||
+      after.attributes.headingLevel !== before.attributes.headingLevel ||
+      after.sourceBlockHash !== before.sourceBlockHash ||
+      JSON.stringify(after.sourceLogicalBlockIds) !== JSON.stringify(before.sourceLogicalBlockIds)
+    )
+      return reject();
+    if (order === index) {
+      if (
+        !after.text.startsWith(prefix) ||
+        !after.text.endsWith(suffix) ||
+        after.text.length < prefix.length + suffix.length
+      )
+        return reject();
+    } else if (after.text !== before.text || after.contentHash !== before.contentHash)
+      return reject();
+  }
 }
 
 export function insertProseCandidate(
@@ -163,6 +280,7 @@ export function insertProseCandidate(
       }),
     });
   });
+  verifyCandidateRepairResult(database, run, blocks, input);
   const candidateId = idFactory();
   const contentHash = candidateDocumentContentHash(blocks);
   database
@@ -311,7 +429,7 @@ export function insertSkeletonCandidate(
   }
   const candidateId = idFactory();
   const skeletonRevisionId = idFactory();
-  const payloadSchemaVersion = 1;
+  const payloadSchemaVersion = structuredPayload.branchAnalysis ? 2 : 1;
   const payloadHash = candidateSkeletonPayloadHash(structuredPayload);
   const contentHash = candidateSkeletonContentHash(payloadSchemaVersion, payloadHash);
   const constraint = database

@@ -135,16 +135,17 @@ describe('M10-12 Renderer生成刷新代次', () => {
     expect(setActiveTaskId).not.toHaveBeenCalled();
   });
 
-  it('Run读取失败时释放活动任务', async () => {
+  it('Run暂时读取失败时保留监听以便重新查询', async () => {
     const getRun = vi.fn(async () => ({
       state: 'failure',
       error: { code: 'COMMON_INTERNAL_999', message: 'failed' },
     }));
-    const { input, setActiveTaskId } = refreshInput(run(), getRun);
+    const { input, setActiveTaskId, setGenerationStatus } = refreshInput(run(), getRun);
 
     await refreshCandidateGenerationRun(input);
 
-    expect(setActiveTaskId).toHaveBeenCalledWith(null);
+    expect(setActiveTaskId).not.toHaveBeenCalled();
+    expect(setGenerationStatus).toHaveBeenCalledWith(expect.stringContaining('将重新读取'));
   });
 
   it('运行中的Run只刷新状态并保留任务', async () => {
@@ -204,6 +205,36 @@ describe('M10-12 Renderer生成刷新代次', () => {
     expect(loadCandidate).toHaveBeenCalledWith(candidateId);
     expect(setActiveTaskId).toHaveBeenCalledWith(null);
   });
+
+  it.each([true, false])(
+    '复审完成时仅刷新仍选中的原候选，不切换作者当前选择：%s',
+    async (selected) => {
+      const candidateId = '00000000-0000-4000-8000-000000000302';
+      const runId = run().runId;
+      const terminal = run('succeeded', {
+        resultRefs: [{ resultType: 'candidate_semantic_review', resultId: runId }],
+      });
+      const list = vi.fn(async () => ({
+        state: 'success',
+        data: { candidates: [{ candidateId }] },
+      }));
+      const loadCandidate = vi.fn(async () => undefined);
+      const getRun = vi.fn(async () => ({ state: 'success', data: terminal }));
+      const { input, setCandidateId, setActiveTaskId } = refreshInput(terminal, getRun, {
+        list,
+        loadCandidate,
+      });
+      await refreshCandidateGenerationRun({
+        ...input,
+        semanticReviewSource: { runId, candidateId },
+        isSelectedCandidate: () => selected,
+      });
+      expect(loadCandidate).toHaveBeenCalledTimes(selected ? 1 : 0);
+      if (selected) expect(loadCandidate).toHaveBeenCalledWith(candidateId);
+      expect(setCandidateId).not.toHaveBeenCalled();
+      expect(setActiveTaskId).toHaveBeenCalledWith(null);
+    },
+  );
 
   it('列表加载期间代次变化时不选择候选或释放新任务', async () => {
     const candidateId = '00000000-0000-4000-8000-000000000303';

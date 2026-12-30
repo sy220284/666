@@ -51,6 +51,10 @@ export const GenerationResultRefSchema = z.discriminatedUnion('resultType', [
     resultType: z.literal('journal_entry'),
     resultId: z.uuid(),
   }),
+  z.strictObject({
+    resultType: z.literal('candidate_semantic_review'),
+    resultId: z.uuid(),
+  }),
 ]);
 
 export const TaskSnapshotSchema = z.strictObject({

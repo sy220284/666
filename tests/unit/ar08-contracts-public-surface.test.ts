@@ -32,6 +32,19 @@ const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
   'SemanticValidationOutputLegacySchema',
   'SemanticValidationOutputLegacyJsonSchema',
   'ReaderRhythmEvidenceSchema',
+  // M13-01 candidate review, point repair and versioned branch plans.
+  'CandidateReviewOutputSchema',
+  'CandidateReviewOutputJsonSchema',
+  'CandidateReviewPromptInputSchema',
+  'CandidateSemanticReviewSchema',
+  'CandidateRewriteAnchorSchema',
+  'SkeletonBranchAnalysisSchema',
+  'SkeletonCandidateOutputV1Schema',
+  'SkeletonCandidateOutputV2Schema',
+  'SkeletonCandidateBatchOutputV1Schema',
+  'SkeletonCandidateBatchOutputV2Schema',
+  'SkeletonCandidateBatchJsonV1Schema',
+  'SkeletonCandidateBatchJsonV2Schema',
   'AIReviewProposalTypeSchema',
   'CanonFactProposalDraftSchema',
   'CanonFactProposalValueSchema',
@@ -231,7 +244,7 @@ const BASELINE = {
   protocolVersion: 1,
   ipcChannelCount: 97,
   appCommandCount: 96,
-  runtimeExportCount: 1042,
+  runtimeExportCount: 1054,
   legacySurfaceSha256: 'a841f0657b53bc59b45109093c89621e0b131c8a81ab7d4824942f608e7a5590',
 } as const;
 

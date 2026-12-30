@@ -2,6 +2,7 @@ import type { GenerationRun } from '@worldforge/contracts';
 import type { DatabaseSync } from 'node:sqlite';
 
 import type { ProjectWorkspaceService } from '../project-workspace.js';
+import { CANDIDATE_REVIEW_PROMPT_ID } from '../candidate-semantic-context.js';
 import { stableJson } from '../stable-json.js';
 import {
   GenerationRunServiceError,
@@ -162,7 +163,8 @@ export function readGenerationRunReplay(
             stableJson(
               auditSources(
                 expectedConstraint,
-                input.promptId === 'worldforge.validate' && input.promptVersion >= 3,
+                (input.promptId === 'worldforge.validate' && input.promptVersion >= 3) ||
+                  input.promptId === CANDIDATE_REVIEW_PROMPT_ID,
               ),
             ) &&
           stableJson(parsedJson(constraints.trimLogJson)) ===

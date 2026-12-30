@@ -1,4 +1,4 @@
-import type { MutableRefObject } from 'react';
+import type { MutableRefObject, ReactNode } from 'react';
 
 import type {
   CandidateConflictItem,
@@ -49,6 +49,7 @@ interface CandidateReviewDisplayProps {
   readonly selectedBeats: Set<string>;
   readonly selectedBlocks: Set<string>;
   readonly selectedDocument: CandidateDocument | null;
+  readonly semanticReviewPanel?: ReactNode;
   readonly selectedRun: GenerationRun | null;
   readonly selection: CandidateSelection | null;
   readonly selectionMode: CandidateSelectionMode;
@@ -152,7 +153,9 @@ export function CandidateReviewDisplay(props: CandidateReviewDisplayProps) {
         <button
           data-discard-candidate
           type="button"
-          disabled={readOnly || !selectedDocument || selectedDocument.status !== 'pending'}
+          disabled={
+            readOnly || pending || !selectedDocument || selectedDocument.status !== 'pending'
+          }
           onClick={() => void discard()}
         >
           丢弃建议稿
@@ -248,6 +251,7 @@ export function CandidateReviewDisplay(props: CandidateReviewDisplayProps) {
           ) : null}
         </details>
       ) : null}
+      {props.semanticReviewPanel}
       {preview?.candidate.completeness === 'partial' ? (
         <div className="safety-inline partial-candidate-actions" data-candidate-preview-warning>
           <span>不完整建议稿只能按正文段落或场景采用，不能整稿替换。</span>
@@ -357,7 +361,7 @@ export function CandidateReviewDisplay(props: CandidateReviewDisplayProps) {
               </button>
               <button
                 data-undo-candidate-apply
-                disabled={!undoPreview?.canUndo || readOnly}
+                disabled={!undoPreview?.canUndo || readOnly || pending}
                 type="button"
                 onClick={() => void undo()}
               >

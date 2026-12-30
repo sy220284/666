@@ -5,6 +5,8 @@ import {
   DraftBlockAttributesSchema,
   DraftEntityIdSchema,
   type CandidateBlockInput,
+  type CandidateRewriteAnchor,
+  type ProseCandidateDocument,
   type ChapterGenerationSource,
   type MergeRangeAnchor,
   type MergeSourceMapping,
@@ -13,7 +15,13 @@ import {
   type RewriteSelectionAnchor,
 } from '@worldforge/contracts';
 
+import { normalizeDraftText } from '@worldforge/domain';
+
 import { draftContentHash } from './draft.js';
+import {
+  candidateReviewAuthorityHash,
+  readCandidateSelectedPlans,
+} from './candidate-semantic-context.js';
 import type { CandidateService } from './candidate.js';
 import type {
   GenerationCandidateSourceMappingInput,
@@ -83,6 +91,8 @@ export interface ResolvedChapterSource {
 }
 
 export interface ResolvedRewriteSource {
+  readonly sourceVersionId?: string | null;
+  readonly candidateType?: ProseCandidateDocument['candidateType'];
   readonly sourceText: string;
   readonly inputSources: readonly GenerationInputSourceInput[];
   readonly sourceMappings: readonly GenerationCandidateSourceMappingInput[];
@@ -301,6 +311,30 @@ export class GenerationSourceResolver {
     this.#candidates = candidates;
   }
 
+  resolveCandidateReview(
+    projectId: string,
+    chapterId: string,
+    candidateId: string,
+    expectedHash: string,
+  ) {
+    const candidate = this.#candidates.get({ projectId, chapterId, candidateId });
+    if (
+      candidate.candidateType === 'skeleton' ||
+      candidate.status !== 'pending' ||
+      candidate.contentHash !== expectedHash
+    ) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_STALE',
+        'The selected Candidate no longer matches the review source.',
+      );
+    }
+    return this.#workspace.readProject(projectId, (database) => ({
+      candidate,
+      selectedPlans: readCandidateSelectedPlans(database, candidate),
+      authorityHash: candidateReviewAuthorityHash(database, projectId, chapterId),
+    }));
+  }
+
   resolveSkeleton(
     projectId: string,
     chapterId: string,
@@ -396,6 +430,7 @@ export class GenerationSourceResolver {
             sourceId: beat.id,
             sourceOrder: index,
             contentHash: sha256(JSON.stringify(requiredBeat(beat))),
+            metadata: { reviewPlan: requiredBeat(beat) },
           })),
         };
       });
@@ -408,6 +443,7 @@ export class GenerationSourceResolver {
           sourceId: chapterId,
           sourceOrder: 0,
           contentHash: sha256(source.chapterGoal),
+          metadata: { chapterGoal: source.chapterGoal },
         },
       ],
     };
@@ -501,6 +537,129 @@ export class GenerationSourceResolver {
     return resolved;
   }
 
+  #resolveCandidateRepair(
+    projectId: string,
+    chapterId: string,
+    draft: DraftSnapshot,
+    anchor: CandidateRewriteAnchor,
+  ): ResolvedRewriteSource {
+    const candidate = this.#candidates.get({
+      projectId,
+      chapterId,
+      candidateId: anchor.candidateId,
+    });
+    if (
+      candidate.candidateType === 'skeleton' ||
+      candidate.status !== 'pending' ||
+      candidate.completeness !== 'complete'
+    ) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_INVALID',
+        'Only pending complete Prose Candidates can be repaired.',
+      );
+    }
+    if (
+      candidate.contentHash !== anchor.expectedCandidateHash ||
+      candidate.baseDraftId !== draft.draftId ||
+      candidate.baseDraftRevision !== draft.revision
+    ) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_STALE',
+        'The repair Candidate or its original Draft baseline changed.',
+      );
+    }
+    const block = candidate.blocks.find(
+      (item) => item.candidateBlockId === anchor.candidateBlockId,
+    );
+    if (!block || block.contentHash !== anchor.expectedBlockHash) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_STALE',
+        'The repair Candidate block no longer matches the anchor.',
+      );
+    }
+    if (
+      draft.blocks.some(
+        (item) =>
+          item.locked &&
+          (item.logicalBlockId === block.logicalBlockId ||
+            block.sourceLogicalBlockIds.includes(item.logicalBlockId)),
+      )
+    ) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_LOCKED',
+        'Candidate repair cannot change locked Draft content.',
+      );
+    }
+    if (
+      anchor.selectionStart < 0 ||
+      anchor.selectionStart >= anchor.selectionEnd ||
+      anchor.selectionEnd > block.text.length ||
+      anchor.selectionEnd - anchor.selectionStart > 200_000 ||
+      !noSplitSurrogate(block.text, anchor.selectionStart) ||
+      !noSplitSurrogate(block.text, anchor.selectionEnd)
+    ) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_INVALID',
+        'The repair selection is outside a Unicode text boundary.',
+      );
+    }
+    const selected = block.text.slice(anchor.selectionStart, anchor.selectionEnd);
+    if (sha256(selected) !== anchor.selectedTextHash) {
+      throw new GenerationSourceResolverError(
+        'GENERATION_SOURCE_STALE',
+        'The repair selection text changed.',
+      );
+    }
+    return {
+      sourceVersionId: candidate.sourceVersionId,
+      candidateType: candidate.candidateType,
+      sourceText: selected,
+      inputSources: [
+        {
+          sourceType: 'candidate',
+          sourceId: candidate.candidateId,
+          sourceOrder: 0,
+          contentHash: candidate.contentHash,
+          metadata: { repairRange: anchor },
+        },
+      ],
+      sourceMappings: candidate.blocks.map((item, sourceOrder) => ({
+        mappingType: 'rewrite',
+        sourceUnitId: item.candidateBlockId,
+        sourceOrder,
+        sourceCandidateId: candidate.candidateId,
+        sourceBlockIds: [item.candidateBlockId],
+        ...(item.candidateBlockId === anchor.candidateBlockId ? { rangeAnchor: anchor } : {}),
+      })),
+      buildBlocks: (replacement) =>
+        candidate.blocks.map((item) => {
+          const text =
+            item.candidateBlockId === anchor.candidateBlockId
+              ? item.text.slice(0, anchor.selectionStart) +
+                normalizeDraftText(replacement) +
+                item.text.slice(anchor.selectionEnd)
+              : item.text;
+          // Persistence normalizes Unicode and line endings. Do not let a
+          // combining character at an edit boundary rewrite an untouched prefix.
+          if (normalizeDraftText(text) !== text) {
+            throw new GenerationSourceResolverError(
+              'GENERATION_SOURCE_INVALID',
+              'Candidate repair would alter text outside its selected Unicode range.',
+            );
+          }
+          return {
+            logicalBlockId: item.logicalBlockId,
+            sourceLogicalBlockIds: item.sourceLogicalBlockIds,
+            blockType: item.blockType,
+            text,
+            attributes: item.attributes,
+            beatId: item.beatId,
+            sourceBlockHash: item.sourceBlockHash,
+          };
+        }),
+    };
+  }
+
   resolveRewrite(
     projectId: string,
     chapterId: string,
@@ -508,6 +667,7 @@ export class GenerationSourceResolver {
     baseDraftRevision: number | null,
     scope:
       | { readonly scopeType: 'selection'; readonly anchor: RewriteSelectionAnchor }
+      | { readonly scopeType: 'candidate_selection'; readonly anchor: CandidateRewriteAnchor }
       | {
           readonly scopeType: 'blocks';
           readonly logicalBlockIds: readonly string[];
@@ -521,6 +681,9 @@ export class GenerationSourceResolver {
           'GENERATION_SOURCE_STALE',
           'The Draft changed before rewrite generation started.',
         );
+      }
+      if (scope.scopeType === 'candidate_selection') {
+        return this.#resolveCandidateRepair(projectId, chapterId, draft, scope.anchor);
       }
       if (scope.scopeType === 'selection') {
         const anchor = scope.anchor;

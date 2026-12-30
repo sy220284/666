@@ -239,7 +239,9 @@ export function CandidateSkeletonReview({
           丢弃骨架
         </button>
       </div>
-      <p className="safety-inline">生成正文使用已保存的骨架修订，编辑完成请先保存。</p>
+      <p className="safety-inline">
+        生成正文使用已保存的骨架修订，编辑完成请先保存。修改情节将清除不再适用的模型推演，已编辑的骨架仍可用于正文生成。
+      </p>
       <p className="safety-inline">
         情节骨架不会直接进入正文差异、采用、历史版本或定稿；请先用它生成正文建议稿。
       </p>

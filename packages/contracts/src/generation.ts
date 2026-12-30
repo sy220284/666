@@ -101,6 +101,22 @@ export const RewriteSelectionAnchorSchema = z
     message: 'Rewrite selection end must be after its start.',
   });
 
+// Anchors use UTF-16 offsets into the exact immutable Candidate block.
+export const CandidateRewriteAnchorSchema = z
+  .strictObject({
+    candidateId: DraftEntityIdSchema,
+    expectedCandidateHash: DraftContentHashValueSchema,
+    candidateBlockId: DraftEntityIdSchema,
+    expectedBlockHash: DraftContentHashValueSchema,
+    selectionStart: z.number().int().nonnegative(),
+    selectionEnd: z.number().int().positive(),
+    selectedTextHash: DraftContentHashValueSchema,
+  })
+  .refine((anchor) => anchor.selectionEnd > anchor.selectionStart, {
+    path: ['selectionEnd'],
+    message: 'Candidate repair selection end must be after its start.',
+  });
+
 export const MergeRangeAnchorSchema = z
   .strictObject({
     logicalBlockId: DraftEntityIdSchema,
@@ -189,6 +205,10 @@ const generationIntentSchemas = [
         scopeType: z.literal('selection'),
         anchor: RewriteSelectionAnchorSchema,
       }),
+      z.strictObject({
+        scopeType: z.literal('candidate_selection'),
+        anchor: CandidateRewriteAnchorSchema,
+      }),
       z
         .strictObject({
           scopeType: z.literal('blocks'),
@@ -221,10 +241,30 @@ const generationIntentSchemas = [
     instruction: z.string().trim().min(1).max(8_000).optional(),
     targetLanguage: z.string().min(2).max(32).default('zh-CN'),
   }),
-  z.strictObject({
-    runType: z.literal('validate'),
-    sourceVersionId: DraftEntityIdSchema,
-  }),
+  z
+    .strictObject({
+      runType: z.literal('validate'),
+      sourceVersionId: DraftEntityIdSchema.optional(),
+      sourceCandidateId: DraftEntityIdSchema.optional(),
+      expectedCandidateHash: DraftContentHashValueSchema.optional(),
+    })
+    .superRefine((intent, context) => {
+      const final =
+        intent.sourceVersionId !== undefined &&
+        intent.sourceCandidateId === undefined &&
+        intent.expectedCandidateHash === undefined;
+      const candidate =
+        intent.sourceVersionId === undefined &&
+        intent.sourceCandidateId !== undefined &&
+        intent.expectedCandidateHash !== undefined;
+      if (!final && !candidate) {
+        context.addIssue({
+          code: 'custom',
+          message:
+            'Validation requires exactly one Final Version or a Candidate id and content hash.',
+        });
+      }
+    }),
   z.strictObject({
     runType: z.literal('state_extract'),
     sourceVersionId: DraftEntityIdSchema,
@@ -545,6 +585,7 @@ export const CoreGenerationResultSchema = z.union([
 ]);
 
 export type ChapterGenerationSource = z.infer<typeof ChapterGenerationSourceSchema>;
+export type CandidateRewriteAnchor = z.infer<typeof CandidateRewriteAnchorSchema>;
 export type RewriteSelectionAnchor = z.infer<typeof RewriteSelectionAnchorSchema>;
 export type MergeRangeAnchor = z.infer<typeof MergeRangeAnchorSchema>;
 export type MergeSourceMapping = z.infer<typeof MergeSourceMappingSchema>;

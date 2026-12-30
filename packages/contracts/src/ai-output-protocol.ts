@@ -93,37 +93,140 @@ export const SkeletonBeatSchema = z.strictObject({
   transitionToNext: z.string().min(1).max(4_096).optional(),
 });
 
-export const SkeletonCandidateOutputSchema = z
-  .strictObject({
-    titleSuggestion: z.string().min(1).max(512).optional(),
-    tendency: z.string().min(1).max(512),
-    beats: z.array(SkeletonBeatSchema).min(1).max(256),
-    endingHook: z.string().min(1).max(16_384),
-    risks: z.array(z.string().min(1).max(4_096)).max(256),
-  })
-  .superRefine((output, context) => {
-    const beatIds = new Set<string>();
-    const orders = new Set<number>();
-    for (const beat of output.beats) {
-      if (beatIds.has(beat.beatId)) {
-        context.addIssue({
-          code: 'custom',
-          message: `Duplicate beatId: ${beat.beatId}`,
-          path: ['beats'],
-        });
-      }
-      if (orders.has(beat.order)) {
-        context.addIssue({
-          code: 'custom',
-          message: `Duplicate beat order: ${beat.order}`,
-          path: ['beats'],
-        });
-      }
-      beatIds.add(beat.beatId);
-      orders.add(beat.order);
-    }
-  });
+const branchText = z.string().trim().min(1).max(2_048);
+const branchEvidenceIds = z.array(z.string().trim().min(1).max(1_000)).max(12);
+const branchBeatIds = z.array(z.string().trim().min(1).max(128)).max(16);
 
+export const SkeletonBranchAnalysisSchema = z.strictObject({
+  distinctChoice: branchText,
+  prerequisites: z
+    .array(
+      z.strictObject({
+        condition: branchText,
+        state: z.enum(['evidence_available', 'requires_setup', 'uncertain']),
+        evidenceIds: branchEvidenceIds,
+        setupBeatIds: branchBeatIds,
+      }),
+    )
+    .max(12),
+  foreshadowing: z
+    .array(
+      z.strictObject({
+        subject: branchText,
+        decision: z.enum(['plant', 'reinforce', 'reveal', 'preserve_secret']),
+        timing: branchText,
+        evidenceIds: branchEvidenceIds,
+        beatIds: branchBeatIds,
+      }),
+    )
+    .max(12),
+  contradictions: z
+    .array(
+      z.strictObject({
+        concern: branchText,
+        mitigation: branchText,
+        evidenceIds: branchEvidenceIds,
+        beatIds: branchBeatIds,
+      }),
+    )
+    .max(12),
+  projectedConsequences: z.array(branchText).min(1).max(12),
+  nextGoal: branchText,
+  readerExpectation: branchText,
+  tradeoff: branchText,
+});
+
+const SkeletonCandidateLegacyShapeSchema = z.strictObject({
+  titleSuggestion: z.string().min(1).max(512).optional(),
+  tendency: z.string().min(1).max(512),
+  beats: z.array(SkeletonBeatSchema).min(1).max(256),
+  endingHook: z.string().min(1).max(16_384),
+  risks: z.array(z.string().min(1).max(4_096)).max(256),
+});
+
+function validateSkeletonBeatIdentity(
+  output: z.infer<typeof SkeletonCandidateLegacyShapeSchema>,
+  context: z.core.$RefinementCtx,
+): void {
+  const beatIds = new Set<string>();
+  const orders = new Set<number>();
+  for (const beat of output.beats) {
+    if (beatIds.has(beat.beatId)) {
+      context.addIssue({
+        code: 'custom',
+        message: `Duplicate beatId: ${beat.beatId}`,
+        path: ['beats'],
+      });
+    }
+    if (orders.has(beat.order)) {
+      context.addIssue({
+        code: 'custom',
+        message: `Duplicate beat order: ${beat.order}`,
+        path: ['beats'],
+      });
+    }
+    beatIds.add(beat.beatId);
+    orders.add(beat.order);
+  }
+}
+
+function validateSkeletonBranch(
+  output: {
+    readonly beats: readonly { readonly beatId: string }[];
+    readonly branchAnalysis?: z.infer<typeof SkeletonBranchAnalysisSchema> | undefined;
+  },
+  context: z.core.$RefinementCtx,
+): void {
+  const analysis = output.branchAnalysis;
+  if (!analysis) return;
+  const beats = new Set(output.beats.map((beat) => beat.beatId));
+  const references = [
+    ...analysis.prerequisites.map((item) => item.setupBeatIds),
+    ...analysis.foreshadowing.map((item) => item.beatIds),
+    ...analysis.contradictions.map((item) => item.beatIds),
+  ].flat();
+  if (references.some((id) => !beats.has(id))) {
+    context.addIssue({
+      code: 'custom',
+      path: ['branchAnalysis'],
+      message: 'Branch analysis references an unknown beat ID.',
+    });
+  }
+  if (
+    analysis.prerequisites.some(
+      (item) => item.state === 'evidence_available' && item.evidenceIds.length === 0,
+    )
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['branchAnalysis', 'prerequisites'],
+      message: 'Evidence-available prerequisites require evidence IDs.',
+    });
+  }
+}
+
+export const SkeletonCandidateOutputV1Schema = SkeletonCandidateLegacyShapeSchema.superRefine(
+  validateSkeletonBeatIdentity,
+);
+export const SkeletonCandidateOutputV2Schema = SkeletonCandidateLegacyShapeSchema.extend({
+  branchAnalysis: SkeletonBranchAnalysisSchema,
+})
+  .superRefine(validateSkeletonBeatIdentity)
+  .superRefine(validateSkeletonBranch);
+
+// Stored candidates/revisions may predate branch analysis or contain an author edit.
+export const SkeletonCandidateOutputSchema = SkeletonCandidateLegacyShapeSchema.extend({
+  branchAnalysis: SkeletonBranchAnalysisSchema.optional(),
+})
+  .superRefine(validateSkeletonBeatIdentity)
+  .superRefine(validateSkeletonBranch);
+
+export const SkeletonCandidateBatchOutputV1Schema = z.strictObject({
+  candidates: z.array(SkeletonCandidateOutputV1Schema).min(1).max(5),
+});
+export const SkeletonCandidateBatchOutputV2Schema = z.strictObject({
+  candidates: z.array(SkeletonCandidateOutputV2Schema).min(1).max(5),
+});
 export const SkeletonCandidateBatchOutputSchema = z.strictObject({
   candidates: z.array(SkeletonCandidateOutputSchema).min(1).max(5),
 });
@@ -153,8 +256,14 @@ export const ChapterCandidateOutputSchema = z
     }
   });
 
-export const SkeletonCandidateJsonSchema = z.toJSONSchema(SkeletonCandidateOutputSchema);
-export const SkeletonCandidateBatchJsonSchema = z.toJSONSchema(SkeletonCandidateBatchOutputSchema);
+export const SkeletonCandidateJsonSchema = z.toJSONSchema(SkeletonCandidateOutputV1Schema);
+export const SkeletonCandidateBatchJsonV1Schema = z.toJSONSchema(
+  SkeletonCandidateBatchOutputV1Schema,
+);
+export const SkeletonCandidateBatchJsonV2Schema = z.toJSONSchema(
+  SkeletonCandidateBatchOutputV2Schema,
+);
+export const SkeletonCandidateBatchJsonSchema = SkeletonCandidateBatchJsonV1Schema;
 export const ChapterCandidateJsonSchema = z.toJSONSchema(ChapterCandidateOutputSchema);
 
 export const ModelSupportStatusSchema = z.enum(['verified', 'limited', 'unverified']);

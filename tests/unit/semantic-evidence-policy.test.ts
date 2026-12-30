@@ -82,4 +82,27 @@ describe('语义证据按照事实、时间和计划角色区分', () => {
       groundSemanticIssue(omission, version, blocks, [{ ...scene, requiredReviewScene: true }]),
     ).toMatchObject({ rangeHint: null, conflictEvidenceIds: [sourceId] });
   });
+  it('grounds a major intent deviation in the exact current plan without converting a plan into world truth', () => {
+    const plan = {
+      id: sourceId,
+      sourceType: 'selected_plan',
+      temporalStatus: 'current',
+      chapterId,
+      requiredReviewScene: true,
+    };
+    const issue = { ...baseIssue, type: 'semantic.character_motivation' };
+    expect(groundSemanticIssue(issue, version, blocks, [plan]).conflictEvidenceIds).toEqual([
+      sourceId,
+    ]);
+    for (const invalidPlan of [
+      { ...plan, requiredReviewScene: false },
+      { ...plan, chapterId: 'another-chapter' },
+      { ...plan, temporalStatus: 'historical' },
+    ]) {
+      expect(() => groundSemanticIssue(issue, version, blocks, [invalidPlan])).toThrow();
+    }
+    expect(() =>
+      groundSemanticIssue({ ...baseIssue, type: 'semantic.canon' }, version, blocks, [plan]),
+    ).toThrow();
+  });
 });

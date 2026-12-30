@@ -17,8 +17,13 @@ import {
 import { type DatabaseClock } from '../database/index.js';
 import { type ProjectWorkspaceService } from '../project-workspace.js';
 import { stableJson } from '../stable-json.js';
+import { CANDIDATE_REVIEW_PROMPT_ID } from '../candidate-semantic-context.js';
 import { finalVersion, validationSemanticIdentity } from '../validation/validation-model.js';
 import { completeProseCandidate, completeSkeletonCandidates } from './candidate-persistence.js';
+import {
+  completeCandidateSemanticReview,
+  type CompleteCandidateSemanticReviewInput,
+} from './candidate-semantic-review-completion.js';
 import { getModelSupport, upsertModelSupport } from './model-support-repository.js';
 import {
   resolveIdeaScopeContext,
@@ -127,7 +132,7 @@ function withValidationSemanticIdentity(
   context: GenerationRunServiceContext,
   input: PersistedGenerationRunCreateInput,
 ): PersistedGenerationRunCreateInput {
-  if (input.runType !== 'validate') return input;
+  if (input.runType !== 'validate' || input.promptId === CANDIDATE_REVIEW_PROMPT_ID) return input;
   if (input.chapterId === null || input.constraintPackage === null) {
     throw new GenerationRunServiceError(
       'GENERATION_BASE_CONFLICT',
@@ -195,6 +200,15 @@ export class GenerationRunService {
       clock: options.clock ?? systemClock,
       idFactory: options.idFactory ?? randomUUID,
     };
+  }
+
+  completeCandidateSemanticReview(
+    requestId: string,
+    input: CompleteCandidateSemanticReviewInput,
+  ): Promise<void> {
+    return this.#context.workspace.writeProject(requestId, input.projectId, (database) =>
+      completeCandidateSemanticReview(database, input, this.#context.clock.now().toISOString()),
+    );
   }
 
   async create(requestId: string, input: GenerationRunCreateInput): Promise<GenerationRun> {

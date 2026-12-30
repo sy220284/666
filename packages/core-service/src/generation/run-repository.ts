@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { type DatabaseSync } from 'node:sqlite';
 
 import {
+  CandidateRewriteAnchorSchema,
   type CandidateBlockInput,
   type CandidateDocument,
   type CandidateType,
@@ -26,6 +27,10 @@ import {
 } from '@worldforge/contracts';
 
 import { readCandidateSummary } from '../candidate.js';
+import {
+  assertCandidateReviewSource,
+  CANDIDATE_REVIEW_PROMPT_ID,
+} from '../candidate-semantic-context.js';
 import { type DatabaseClock } from '../database/index.js';
 import { type ProjectWorkspaceService } from '../project-workspace.js';
 import { sqliteResult } from '../database/sqlite-result.js';
@@ -268,6 +273,8 @@ export function resultRefs(database: DatabaseSync, runId: string): GenerationRes
       refs.push({ resultType: 'idea_card', resultId: row.resultId });
     } else if (row.resultType === 'journal_entry') {
       refs.push({ resultType: 'journal_entry', resultId: row.resultId });
+    } else if (row.resultType === 'candidate_semantic_review') {
+      refs.push({ resultType: 'candidate_semantic_review', resultId: row.resultId });
     }
   }
   return refs;
@@ -467,6 +474,45 @@ function assertSkeletonSource(database: DatabaseSync, input: GenerationRunCreate
   }
 }
 
+function assertCandidateRepairSource(
+  database: DatabaseSync,
+  input: GenerationRunCreateInput,
+): void {
+  for (const source of input.inputSources ?? []) {
+    if (source.sourceType !== 'candidate' || source.metadata?.repairRange === undefined) continue;
+    const anchor = CandidateRewriteAnchorSchema.parse(source.metadata.repairRange);
+    if (
+      input.runType !== 'rewrite' ||
+      input.chapterId === null ||
+      anchor.candidateId !== source.sourceId
+    ) {
+      throw new GenerationRunServiceError(
+        'GENERATION_BASE_CONFLICT',
+        'A Candidate repair source requires the matching rewrite run.',
+      );
+    }
+    const candidate = readCandidateSummary(database, {
+      projectId: input.projectId,
+      chapterId: input.chapterId,
+      candidateId: source.sourceId,
+    });
+    if (
+      candidate.candidateType === 'skeleton' ||
+      candidate.status !== 'pending' ||
+      candidate.completeness !== 'complete' ||
+      candidate.contentHash !== anchor.expectedCandidateHash ||
+      candidate.contentHash !== source.contentHash ||
+      candidate.baseDraftId !== input.baseDraftId ||
+      candidate.baseDraftRevision !== input.baseDraftRevision
+    ) {
+      throw new GenerationRunServiceError(
+        'GENERATION_BASE_CONFLICT',
+        'The Candidate repair source changed before the run started.',
+      );
+    }
+  }
+}
+
 function resolveContinuationPrefix(
   database: DatabaseSync,
   input: GenerationRunCreateInput,
@@ -598,7 +644,35 @@ export function create(
     if (existing) return mapRun(database, existing);
 
     assertGenerationScope(database, input);
+    if (input.promptId === CANDIDATE_REVIEW_PROMPT_ID) {
+      const sources = (input.inputSources ?? []).filter(
+        (source) => source.sourceType === 'candidate',
+      );
+      const source = sources.length === 1 ? sources[0] : undefined;
+      if (
+        input.runType !== 'validate' ||
+        input.scopeType !== 'chapter' ||
+        !input.chapterId ||
+        !source?.contentHash ||
+        typeof source.metadata?.authorityHash !== 'string' ||
+        input.constraintPackage === null
+      ) {
+        throw new GenerationRunServiceError(
+          'GENERATION_BASE_CONFLICT',
+          'Candidate review requires an exact pending candidate and current authority.',
+        );
+      }
+      assertCandidateReviewSource(database, {
+        projectId: input.projectId,
+        chapterId: input.chapterId,
+        candidateId: source.sourceId,
+        candidateHash: source.contentHash,
+        authorityHash: source.metadata.authorityHash,
+      });
+    }
+
     assertSkeletonSource(database, input);
+    assertCandidateRepairSource(database, input);
     const continuationPrefix = resolveContinuationPrefix(database, input);
     if ((input.baseDraftId === null) !== (input.baseDraftRevision === null)) {
       throw new GenerationRunServiceError(
@@ -680,7 +754,8 @@ export function create(
           JSON.stringify(
             auditSources(
               constraints,
-              input.promptId === 'worldforge.validate' && input.promptVersion >= 3,
+              (input.promptId === 'worldforge.validate' && input.promptVersion >= 3) ||
+                input.promptId === CANDIDATE_REVIEW_PROMPT_ID,
             ),
           ),
           constraints.estimatedTokens,

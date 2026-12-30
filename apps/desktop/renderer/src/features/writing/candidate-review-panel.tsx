@@ -21,6 +21,8 @@ import { rendererCommandCoordinatorFor } from '../../runtime/command-coordinator
 import type { AppDisclosureMode } from '../../shell/app-shell-model.js';
 import { refreshCandidateGenerationRun } from './candidate-generation-refresh.js';
 import { CandidateReviewDisplay } from './candidate-review-display.js';
+import { CandidateSemanticReviewPanel } from './candidate-semantic-review.js';
+import { SkeletonBranchComparison } from './skeleton-branch-comparison.js';
 import {
   buildCandidateSelection,
   candidateReviewCollections,
@@ -76,7 +78,12 @@ export function CandidateReviewPanel({
 }) {
   const readOnly = project.databaseMode !== 'read-write';
   const [candidates, setCandidates] = useState<readonly CandidateSummary[]>([]);
-  const [candidateId, setCandidateId] = useState('');
+  const [candidateId, setCandidateIdState] = useState('');
+  const selectedCandidateId = useRef('');
+  const setCandidateId = useCallback((id: string) => {
+    selectedCandidateId.current = id;
+    setCandidateIdState(id);
+  }, []);
   const [preview, setPreview] = useState<CandidatePreview | null>(null);
   const [undoPreview, setUndoPreview] = useState<CandidateUndoPreview | null>(null);
   const [selectionMode, setSelectionMode] = useState<CandidateSelectionMode>('all');
@@ -124,6 +131,16 @@ export function CandidateReviewPanel({
   const [mergeCandidateIds, setMergeCandidateIds] = useState<Set<string>>(new Set());
   const [mergeBeatSources, setMergeBeatSources] = useState<Record<string, string>>({});
   const [activeRun, setActiveRun] = useState<GenerationRun | null>(null);
+  const [semanticOperation, setSemanticOperation] = useState<{
+    readonly runId: string;
+    readonly candidateId: string;
+    readonly kind: 'validate' | 'rewrite';
+  } | null>(null);
+  const [semanticPreparing, setSemanticPreparing] = useState(false);
+  const [repairPair, setRepairPair] = useState<{
+    readonly sourceId: string;
+    readonly resultId: string;
+  } | null>(null);
   const [selectedRun, setSelectedRun] = useState<GenerationRun | null>(null);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [generationStatus, setGenerationStatus] =
@@ -218,6 +235,9 @@ export function CandidateReviewPanel({
     setSkeletonTendency('');
     setAcknowledgeStaleSkeleton(false);
     setActiveRun(null);
+    setSemanticOperation(null);
+    setSemanticPreparing(false);
+    setRepairPair(null);
     setActiveTaskId(null);
     setLastGenerationIntent(null);
     setStatus('正在读取当前章节建议稿…');
@@ -241,7 +261,7 @@ export function CandidateReviewPanel({
       previewRequest.current = null;
       if (requestId) void bridge.candidateAction.cancelPreview(requestId);
     };
-  }, [bridge, commandCoordinator, commandPrefix, loadCandidate, refreshList]);
+  }, [bridge, commandCoordinator, commandPrefix, loadCandidate, refreshList, setCandidateId]);
 
   const refreshActiveRun = useCallback(
     () =>
@@ -253,12 +273,34 @@ export function CandidateReviewPanel({
         loader,
         generationEpoch,
         loadCandidate,
-        setActiveRun,
+        setActiveRun: (run) => {
+          setActiveRun(run);
+          if (
+            run.status === 'succeeded' &&
+            semanticOperation?.kind === 'rewrite' &&
+            semanticOperation.runId === run.runId
+          ) {
+            const result = run.resultRefs.find((entry) => entry.resultType === 'candidate');
+            if (result)
+              setRepairPair({ sourceId: semanticOperation.candidateId, resultId: result.resultId });
+          }
+        },
         setGenerationStatus,
         setCandidateId,
         setActiveTaskId,
+        semanticReviewSource: semanticOperation?.kind === 'validate' ? semanticOperation : null,
+        isSelectedCandidate: (id) => selectedCandidateId.current === id,
       }),
-    [activeRun, bridge, disclosureMode, loadCandidate, loader, project.projectId],
+    [
+      activeRun,
+      bridge,
+      disclosureMode,
+      loadCandidate,
+      loader,
+      project.projectId,
+      semanticOperation,
+      setCandidateId,
+    ],
   );
 
   useGenerationTaskSubscription({
@@ -362,6 +404,24 @@ export function CandidateReviewPanel({
       onStarted: (run, taskId) => {
         setActiveRun(run);
         setActiveTaskId(taskId);
+        if (intentOverride?.runType === 'validate' && intentOverride.sourceCandidateId) {
+          setSemanticOperation({
+            runId: run.runId,
+            candidateId: intentOverride.sourceCandidateId,
+            kind: 'validate',
+          });
+        } else if (
+          intentOverride?.runType === 'rewrite' &&
+          intentOverride.scope.scopeType === 'candidate_selection'
+        ) {
+          setSemanticOperation({
+            runId: run.runId,
+            candidateId: intentOverride.scope.anchor.candidateId,
+            kind: 'rewrite',
+          });
+        } else {
+          setSemanticOperation(null);
+        }
       },
     });
   };
@@ -386,6 +446,66 @@ export function CandidateReviewPanel({
       payload,
     );
 
+  const generationRunning = activeRun?.status === 'running' || activeRun?.status === 'queued';
+  const reviewCandidate =
+    selectedDocument?.candidateType !== 'skeleton' && selectedDocument?.candidateId === candidateId
+      ? selectedDocument
+      : null;
+  const reviewOperation =
+    semanticOperation?.runId === activeRun?.runId &&
+    semanticOperation?.candidateId === reviewCandidate?.candidateId
+      ? semanticOperation
+      : null;
+  const relatedCandidateId =
+    reviewCandidate && repairPair
+      ? repairPair.resultId === reviewCandidate.candidateId
+        ? repairPair.sourceId
+        : repairPair.sourceId === reviewCandidate.candidateId
+          ? repairPair.resultId
+          : null
+      : null;
+  const relatedCandidate = relatedCandidateId
+    ? candidates.find((item) => item.candidateId === relatedCandidateId)
+    : undefined;
+  const semanticReviewPanel = reviewCandidate ? (
+    <CandidateSemanticReviewPanel
+      key={`${reviewCandidate.candidateId}:${reviewCandidate.contentHash}:${reviewCandidate.semanticReview?.runId ?? 'none'}`}
+      candidate={reviewCandidate}
+      currentDraft={
+        preview?.candidate.candidateId === reviewCandidate.candidateId ? preview.draft : draft
+      }
+      bridge={bridge}
+      providers={providers}
+      providerId={providerId}
+      onProviderChange={setProviderId}
+      readOnly={readOnly}
+      busy={pending || generationRunning}
+      cancelPending={pending}
+      running={generationRunning && reviewOperation ? reviewOperation.kind : null}
+      tracked={Boolean(reviewOperation)}
+      generationStatus={generationStatus}
+      onPreparingChange={setSemanticPreparing}
+      relatedCandidate={
+        relatedCandidate
+          ? {
+              title: relatedCandidate.title,
+              label:
+                relatedCandidate.candidateId === repairPair?.sourceId
+                  ? '查看返修前的原建议稿'
+                  : '查看返修后的新建议稿',
+              open: () => {
+                setCandidateId(relatedCandidate.candidateId);
+                void loadCandidate(relatedCandidate.candidateId);
+              },
+            }
+          : null
+      }
+      onStart={(intent) => startGeneration(null, intent)}
+      onCancel={cancelGeneration}
+      onRefresh={() => loadCandidate(reviewCandidate.candidateId)}
+    />
+  ) : null;
+
   return (
     <section className="candidate-workbench" data-candidate-preview-dialog>
       <header className="feature-card__heading">
@@ -408,7 +528,7 @@ export function CandidateReviewPanel({
         mergeBeatSources={mergeBeatSources}
         mergeCandidateIds={mergeCandidateIds}
         mergeMappingMode={mergeMappingMode}
-        pending={pending}
+        pending={pending || semanticPreparing}
         proseCandidates={proseCandidates}
         providerId={providerId}
         providers={providers}
@@ -445,6 +565,17 @@ export function CandidateReviewPanel({
         onTargetCharactersChange={setTargetCharacters}
         onTendencyChange={setTendency}
       />
+      <SkeletonBranchComparison
+        bridge={bridge}
+        projectId={project.projectId}
+        chapterId={chapter.id}
+        candidates={skeletonCandidates}
+        selected={selectedDocument}
+        onChoose={(id) => {
+          setCandidateId(id);
+          void loadCandidate(id);
+        }}
+      />
       <CandidateReviewDisplay
         apply={apply}
         disclosureMode={disclosureMode}
@@ -455,7 +586,7 @@ export function CandidateReviewPanel({
         discard={discard}
         loadCandidate={loadCandidate}
         onClose={onClose}
-        pending={pending}
+        pending={pending || semanticPreparing || generationRunning}
         preview={preview}
         previewRequest={previewRequest}
         providers={providers}
@@ -467,6 +598,7 @@ export function CandidateReviewPanel({
         selectedBeats={selectedBeats}
         selectedBlocks={selectedBlocks}
         selectedDocument={selectedDocument}
+        semanticReviewPanel={semanticReviewPanel}
         selectedRun={selectedRun}
         selection={selection}
         selectionMode={selectionMode}

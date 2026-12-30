@@ -5,6 +5,7 @@ import {
   SkeletonCandidateOutputSchema,
   type CandidateBlock,
   type ProseCandidateDocument,
+  type SkeletonCandidateOutput,
 } from '@worldforge/contracts';
 
 import {
@@ -16,19 +17,19 @@ import { sqliteResult } from './database/sqlite-result.js';
 type Review = NonNullable<ProseCandidateDocument['structureReview']>;
 type Beat = Pick<Review['beats'][number], 'beatId' | 'label'>;
 
-interface InputSource {
+export interface ReviewInputSource {
   readonly sourceType: string;
   readonly sourceId: string;
   readonly contentHash: string | null;
   readonly metadataJson: string;
 }
 
-function readSelectedSkeleton(
+export function readSelectedSkeletonPayload(
   database: DatabaseSync,
-  source: InputSource,
+  source: ReviewInputSource,
   projectId: string,
   chapterId: string,
-): Beat[] | null {
+): SkeletonCandidateOutput | null {
   let revisionId: string;
   try {
     const metadata: unknown = JSON.parse(source.metadataJson);
@@ -69,9 +70,7 @@ function readSelectedSkeleton(
     ) {
       return null;
     }
-    return payload.beats
-      .toSorted((left, right) => left.order - right.order)
-      .map((beat) => ({ beatId: beat.beatId, label: beat.event.slice(0, 240) }));
+    return payload;
   } catch {
     return null;
   }
@@ -95,7 +94,7 @@ export function reviewCandidateStructure(
     .get(candidate.generationRunId, candidate.projectId, candidate.chapterId);
   if (run?.outputMode !== 'text' && run?.outputMode !== 'structured') return undefined;
 
-  const sources = sqliteResult<InputSource[]>(
+  const sources = sqliteResult<ReviewInputSource[]>(
     database
       .prepare(
         `SELECT source_type AS sourceType, source_id AS sourceId, content_hash AS contentHash,
@@ -109,7 +108,14 @@ export function reviewCandidateStructure(
   const scenes = sources.filter((source) => source.sourceType === 'scene_beat');
   const skeleton =
     skeletons.length === 1
-      ? readSelectedSkeleton(database, skeletons[0]!, candidate.projectId, candidate.chapterId)
+      ? (readSelectedSkeletonPayload(
+          database,
+          skeletons[0]!,
+          candidate.projectId,
+          candidate.chapterId,
+        )
+          ?.beats.toSorted((left, right) => left.order - right.order)
+          .map((beat) => ({ beatId: beat.beatId, label: beat.event.slice(0, 240) })) ?? null)
       : null;
   const planSource = skeleton
     ? 'selected_skeleton'

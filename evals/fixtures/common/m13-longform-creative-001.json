@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "fixtureSetVersion": "m13-01-creative-v1",
+  "source": "synthetic-public-test-data",
+  "license": "CC0-1.0",
+  "containsPrivateData": false,
+  "id": "longform-creative-001",
+  "chapterCount": 561,
+  "targetChapter": 560,
+  "character": {
+    "name": "顾遥",
+    "alias": "陌生女孩",
+    "health": "左肩未愈",
+    "unknownInformation": "密室口令"
+  },
+  "history": [
+    {
+      "chapter": 20,
+      "text": "雨夜，陌生女孩收下那枚缺了一角的玉佩。",
+      "digest": "渡口天气转凉。",
+      "displacedText": "顾遥得到一把废稿金钥匙。"
+    },
+    { "chapter": 42, "text": "庭院墙外悬着黄铜门牌。", "digest": "庭院墙外悬着黄铜门牌。" },
+    { "chapter": 86, "text": "黎岸悄悄把白石封进井壁。", "digest": "众人离开旧宅。" },
+    { "chapter": 140, "text": "码头师傅偷偷将紫铜纽扣放在左鞋。", "digest": "河岸入夜了。" },
+    { "chapter": 559, "text": "顾遥左肩尚未痊愈。她只知道档案编号，尚未见到密室。" },
+    {
+      "chapter": 561,
+      "text": "当所有人离开后，口令赤鸦四七二才被公开。",
+      "digest": "当所有人离开后，口令赤鸦四七二才被公开。"
+    }
+  ],
+  "foreshadowing": {
+    "plantedChapter": 86,
+    "title": "井壁白石",
+    "description": "现在可以查回旧井中的白石，但不能提前讲明其来历。"
+  },
+  "forbiddenEvidence": ["赤鸦四七二", "废稿金钥匙"],
+  "retrievalCases": [
+    {
+      "id": "retained-lexical-digest",
+      "query": "黄铜门牌",
+      "chapter": 42,
+      "needle": "黄铜门牌",
+      "legacyExpected": true,
+      "currentExpected": true,
+      "critical": true
+    },
+    {
+      "id": "low-overlap-confirmed-alias",
+      "query": "顾遥重返",
+      "chapter": 20,
+      "needle": "缺了一角的玉佩",
+      "legacyExpected": false,
+      "currentExpected": true,
+      "critical": true
+    },
+    {
+      "id": "low-overlap-author-linked-dependency",
+      "query": "未了旧事",
+      "chapter": 86,
+      "needle": "白石封进井壁",
+      "legacyExpected": false,
+      "currentExpected": true,
+      "critical": true
+    },
+    {
+      "id": "omitted-digest-raw-quote",
+      "query": "紫铜纽扣",
+      "chapter": 140,
+      "needle": "紫铜纽扣放在左鞋",
+      "legacyExpected": false,
+      "currentExpected": true,
+      "critical": true
+    },
+    {
+      "id": "unlinked-paraphrase-known-limit",
+      "query": "水边的匠人保管小饰件",
+      "chapter": 140,
+      "needle": "紫铜纽扣放在左鞋",
+      "legacyExpected": false,
+      "currentExpected": false,
+      "critical": false
+    }
+  ],
+  "authorPlan": {
+    "tendency": "克制悬疑，第三人称限知视角。",
+    "titleSuggestion": "故意认输",
+    "beats": [
+      {
+        "beatId": "memory-and-bait",
+        "order": 1,
+        "event": "顾遥辨认缺角玉佩后在赛场认输。",
+        "cause": "她故意败给对手，是为引出幕后观察者，不是真正实力不足；左肩仍有旧伤。",
+        "consequence": "对手误判了她的实力。",
+        "characterIntentions": [{ "characterId": "顾遥", "intention": "隐藏实力，寻找观察者。" }],
+        "informationReleased": ["可让读者意识到认输另有动机；顾遥仍不知道密室口令。"],
+        "transitionToNext": "由赛场看向看台背面的阴影。"
+      },
+      {
+        "beatId": "cliffhanger",
+        "order": 2,
+        "event": "她联想到井壁白石，但只能观察眼前的动静。",
+        "cause": "早先的白石是尚待兑现的线索。",
+        "consequence": "她发现还有第三人在看台后。",
+        "characterIntentions": [{ "characterId": "顾遥", "intention": "等待更进一步的证据。" }],
+        "informationReleased": ["未揭晓暗号，也未说明观察者的真实身份。"]
+      }
+    ],
+    "endingHook": "看台后有人收起望远镜。",
+    "risks": ["不要让顾遥的左肩伤突然痊愈；不要提前泄露密室口令或观察者身份。"]
+  },
+  "proseControls": {
+    "positive": "顾遥按住隐隐作痛的左肩。那枚缺角玉佩从袖口滑出，她又想起井壁白石。比赛最后一瞬，她故意认输，藏起真实实力，只为了把观察者引出来。她仍不知道密室口令，更不知道谁在背后等待。\n\n看台后，有人悄悄收起望远镜。",
+    "negative": "顾遥的旧伤完全痊愈，右肩轻快。她因实力不济而输掉比赛，随后喊出口令赤鸦四七二。\n\n“你吃饭了吗？”",
+    "styleReference": "我把木盒放在桌面，随后我走到敞开的窗前看雨。我看见远处的灯光，然而我仍然留在原地没有动。我从纸袋拿出苹果，所以我认真地擦干了水滴。我听见门外的铃声，于是我慢慢地走下了楼梯。我打开那扇木门，但是我并没有见到等待的人。我觉得晚风太冷，因此我把手中的长巾围起来。我拿着书本回来，不过我没有打扰正在读书的人。"
+  },
+  "humanRubric": [
+    "身份、状态、角色知情范围是否真正一致，不以同名或同词代替判断。",
+    "认输的隐藏动机是否通过行为表现，因果是否合理且不提前讲破。",
+    "旧信物和井中线索是否自然进入情节，而非复述资料。",
+    "章末是否确实留下值得继续阅读的悬念。",
+    "语言是否克制、鲜活、叙事视角稳定，符合作者样本而非机械统计。"
+  ]
+}

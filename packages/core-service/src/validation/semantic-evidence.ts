@@ -42,6 +42,12 @@ const craftTypes = new Set([
   'semantic.opening',
 ]);
 
+const planCoherenceTypes = new Set([
+  'semantic.character_motivation',
+  'semantic.causal_gap',
+  'semantic.arc',
+]);
+
 const allTypes = new Set([
   ...hardConflictTypes,
   ...craftTypes,
@@ -86,7 +92,7 @@ function currentPlan(source: AuditSource, chapterId: string): boolean {
   return (
     source.temporalStatus === 'current' &&
     source.chapterId === chapterId &&
-    source.sourceType === 'scene_beat' &&
+    (source.sourceType === 'scene_beat' || source.sourceType === 'selected_plan') &&
     source.requiredReviewScene === true
   );
 }
@@ -136,6 +142,20 @@ export function groundSemanticIssue(
   blocks: ReadonlyMap<string, VersionBlockRow>,
   persistedSources: unknown,
 ): SemanticEvidence {
+  return groundReviewIssue(
+    issue,
+    { sourceId: sourceVersion.versionId, chapterId: sourceVersion.chapterId },
+    blocks,
+    persistedSources,
+  );
+}
+
+export function groundReviewIssue(
+  issue: SemanticIssue,
+  source: { readonly sourceId: string; readonly chapterId: string },
+  blocks: ReadonlyMap<string, Pick<VersionBlockRow, 'logicalBlockId' | 'text'>>,
+  persistedSources: unknown,
+): SemanticEvidence {
   if (!allTypes.has(issue.type)) invalid('Unsupported semantic review category.');
   if (!issue.suggestion?.trim())
     invalid('Semantic review requires a concrete revision suggestion.');
@@ -150,25 +170,28 @@ export function groundSemanticIssue(
   const conflictEvidenceIds: string[] = [];
   const entityIds = new Set<string>();
   for (const evidenceId of issue.evidenceIds) {
-    if (blocks.has(evidenceId) || evidenceId === sourceVersion.versionId) {
+    if (blocks.has(evidenceId) || evidenceId === source.sourceId) {
       currentEvidenceIds.push(evidenceId);
       continue;
     }
-    const source = matchesSource(evidenceId, sources);
-    if (!source) invalid('Semantic review references evidence outside its persisted context.');
-    if (typeof source.entityId === 'string') entityIds.add(source.entityId);
-    if (source.sourceType === 'current_draft') {
+    const evidenceSource = matchesSource(evidenceId, sources);
+    if (!evidenceSource)
+      invalid('Semantic review references evidence outside its persisted context.');
+    if (typeof evidenceSource.entityId === 'string') entityIds.add(evidenceSource.entityId);
+    if (evidenceSource.sourceType === 'current_draft') {
       invalid('An unconfirmed Draft cannot be evidence for reviewing the Final Version.');
     }
     if (
-      source.temporalStatus === 'upcoming' &&
-      !(issue.type === 'semantic.foreshadow_leak' && source.sourceType === 'foreshadowing')
+      evidenceSource.temporalStatus === 'upcoming' &&
+      !(issue.type === 'semantic.foreshadow_leak' && evidenceSource.sourceType === 'foreshadowing')
     ) {
       invalid('A future plan is not a confirmed fact in the current chapter.');
     }
     if (
-      (hardConflictTypes.has(issue.type) && evidenceCanSupportConflict(source, issue.type)) ||
-      (issue.type === 'semantic.intent_omission' && currentPlan(source, sourceVersion.chapterId))
+      (hardConflictTypes.has(issue.type) &&
+        evidenceCanSupportConflict(evidenceSource, issue.type)) ||
+      ((issue.type === 'semantic.intent_omission' || planCoherenceTypes.has(issue.type)) &&
+        currentPlan(evidenceSource, source.chapterId))
     ) {
       conflictEvidenceIds.push(evidenceId);
     } else {
@@ -185,7 +208,7 @@ export function groundSemanticIssue(
   if (!issue.logicalBlockId && !issue.quote) {
     if (
       issue.type !== 'semantic.intent_omission' ||
-      !currentEvidenceIds.includes(sourceVersion.versionId)
+      !currentEvidenceIds.includes(source.sourceId)
     ) {
       invalid('Semantic review requires a source block and verbatim quote.');
     }

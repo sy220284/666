@@ -423,6 +423,7 @@ export function GenerationStudio(props: GenerationStudioProps) {
           </>
         ) : null}
         {lastGenerationIntent?.runType === 'rewrite' &&
+        lastGenerationIntent.scope.scopeType !== 'candidate_selection' &&
         activeRun?.runType === 'rewrite' &&
         activeRun.status !== 'queued' &&
         activeRun.status !== 'running' ? (

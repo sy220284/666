@@ -29,6 +29,7 @@ import { normalizeDraftBlockSemantic } from '@worldforge/domain';
 import type { DatabaseClock } from './database/index.js';
 import { candidateBlockContentHash, candidateDocumentContentHash } from './candidate-integrity.js';
 import { reviewCandidateStructure } from './candidate-structure-review.js';
+import { readCandidateSemanticReview } from './candidate-semantic-review-read.js';
 import { collectLockGuardViolations } from './draft-lock-guard.js';
 import { draftContentHash, DraftServiceError } from './draft.js';
 import { stableJson } from './stable-json.js';
@@ -381,7 +382,14 @@ export function readCandidateDocument(
     const structureReview = includeStructureReview
       ? reviewCandidateStructure(database, document, document.blocks)
       : undefined;
-    return structureReview ? { ...document, structureReview } : document;
+    const semanticReview = includeStructureReview
+      ? readCandidateSemanticReview(database, document)
+      : undefined;
+    return {
+      ...document,
+      ...(structureReview ? { structureReview } : {}),
+      ...(semanticReview ? { semanticReview } : {}),
+    };
   } catch (error) {
     if (error instanceof CandidateApplyServiceError) throw error;
     throw new CandidateApplyServiceError(

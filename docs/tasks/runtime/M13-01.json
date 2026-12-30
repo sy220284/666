@@ -24,14 +24,15 @@
     "docs/tasks/M13/M13-01_CREATIVE_ENGINE_RECONSTRUCTION.md",
     "docs/tasks/runtime/M13-01.json",
     "docs/tasks/TASK_INDEX.md",
-    "docs/test-evidence/M13-01/"
+    "docs/test-evidence/M13-01/",
+    "migrations/project/0039_candidate_semantic_reviews.sql"
   ],
   "forbiddenPaths": [
     ".github/",
     "pnpm-lock.yaml",
-    "migrations/",
     "docs/tasks/runtime/M12-04.json",
-    "docs/test-evidence/M12-04/"
+    "docs/test-evidence/M12-04/",
+    "migrations/app/"
   ],
   "verificationCommands": [
     "pnpm task:validate",

@@ -1,4 +1,9 @@
 import {
+  CandidateReviewOutputJsonSchema,
+  CandidateReviewOutputSchema,
+  CandidateReviewPromptInputSchema,
+  type CandidateReviewOutput,
+  type CandidateReviewPromptInput,
   ChapterCandidateJsonSchema,
   ChapterCandidateOutputSchema,
   ChapterPromptInputSchema,
@@ -20,10 +25,12 @@ import {
   SemanticValidationOutputLegacySchema,
   SemanticValidationOutputSchema,
   SemanticValidationPromptInputSchema,
-  SkeletonCandidateBatchJsonSchema,
-  SkeletonCandidateBatchOutputSchema,
+  SkeletonCandidateBatchJsonV1Schema,
+  SkeletonCandidateBatchJsonV2Schema,
+  SkeletonCandidateBatchOutputV1Schema,
+  SkeletonCandidateBatchOutputV2Schema,
   SkeletonCandidateJsonSchema,
-  SkeletonCandidateOutputSchema,
+  SkeletonCandidateOutputV1Schema,
   SkeletonPromptInputSchema,
   StateExtractionOutputJsonSchema,
   StateExtractionOutputSchema,
@@ -77,9 +84,14 @@ export const CHAPTER_SPIKE_PROMPT_IDENTITY = {
   version: 1,
   taskType: 'chapter',
 } as const satisfies PromptIdentity;
-export const SKELETON_PROMPT_IDENTITY = {
+export const SKELETON_PROMPT_V1_IDENTITY = {
   promptId: SKELETON_PROMPT_ID,
   version: 1,
+  taskType: 'skeleton',
+} as const satisfies PromptIdentity;
+export const SKELETON_PROMPT_IDENTITY = {
+  promptId: SKELETON_PROMPT_ID,
+  version: 2,
   taskType: 'skeleton',
 } as const satisfies PromptIdentity;
 export const CHAPTER_PROMPT_V1_IDENTITY = {
@@ -147,7 +159,7 @@ export const skeletonSpikePrompt = definePrompt<SkeletonPromptInput, SkeletonCan
   SKELETON_SPIKE_PROMPT_IDENTITY,
   {
     inputSchema: SkeletonPromptInputSchema,
-    outputSchema: SkeletonCandidateOutputSchema,
+    outputSchema: SkeletonCandidateOutputV1Schema,
     supportedModes: ['structured'],
     build(input): PromptBundle {
       const validated = SkeletonPromptInputSchema.parse(input);
@@ -205,34 +217,66 @@ export const chapterSpikePrompt = definePrompt<ChapterPromptInput, ChapterCandid
   },
 );
 
+function skeletonMessages(validated: ProductionSkeletonPromptInput) {
+  return [
+    {
+      role: 'user' as const,
+      content: JSON.stringify({
+        targetLanguage: validated.targetLanguage,
+        chapterGoal: validated.chapterGoal,
+        requiredBeats: validated.requiredBeats,
+        tendency: validated.tendency,
+        candidateCount: validated.candidateCount,
+        constraints: validated.constraintContext,
+      }),
+    },
+  ];
+}
+
+export const skeletonPromptV1 = definePrompt<
+  ProductionSkeletonPromptInput,
+  SkeletonCandidateBatchOutput
+>(SKELETON_PROMPT_V1_IDENTITY, {
+  inputSchema: ProductionSkeletonPromptInputSchema,
+  outputSchema: SkeletonCandidateBatchOutputV1Schema,
+  supportedModes: ['structured'],
+  build(input): PromptBundle {
+    const validated = ProductionSkeletonPromptInputSchema.parse(input);
+    return withPromptIdentity(SKELETON_PROMPT_V1_IDENTITY, validated.constraintHash, {
+      system:
+        '你是中文长篇小说结构编辑。只输出符合Schema的章节骨架；覆盖全部必选节拍，说明因果、后果、信息释放和人物意图；禁止输出正文或协议外说明。',
+      messages: skeletonMessages(validated),
+      structuredOutput: {
+        name: 'skeleton_candidate_batch_v1',
+        schema: SkeletonCandidateBatchJsonV1Schema,
+      },
+    });
+  },
+});
+
 export const skeletonPrompt = definePrompt<
   ProductionSkeletonPromptInput,
   SkeletonCandidateBatchOutput
 >(SKELETON_PROMPT_IDENTITY, {
   inputSchema: ProductionSkeletonPromptInputSchema,
-  outputSchema: SkeletonCandidateBatchOutputSchema,
+  outputSchema: SkeletonCandidateBatchOutputV2Schema,
   supportedModes: ['structured'],
   build(input): PromptBundle {
     const validated = ProductionSkeletonPromptInputSchema.parse(input);
     return withPromptIdentity(SKELETON_PROMPT_IDENTITY, validated.constraintHash, {
-      system:
-        '你是中文长篇小说结构编辑。只输出符合Schema的章节骨架；覆盖全部必选节拍，说明因果、后果、信息释放和人物意图；禁止输出正文或协议外说明。',
-      messages: [
-        {
-          role: 'user',
-          content: JSON.stringify({
-            targetLanguage: validated.targetLanguage,
-            chapterGoal: validated.chapterGoal,
-            requiredBeats: validated.requiredBeats,
-            tendency: validated.tendency,
-            candidateCount: validated.candidateCount,
-            constraints: validated.constraintContext,
-          }),
-        },
-      ],
+      system: [
+        '你是中文长篇小说结构编辑，生成作者可比较的多条剧情路线。每个候选遵循共同的已确认设定、作者目标与全部必选节拍，但在关键人物选择、推进方式或代价上形成实际不同的方案，而非只换说法或叙事倾向。',
+        '每个节拍写明确的事件、原因、后果、参与人物意图、信息揭示及必要过渡。前一事件的结果是后一事件的原因或安排下一步条件；不得凭空声明重大前置经历已经发生。',
+        'branchAnalysis.distinctChoice 说明关键选择；prerequisites 列前置条件、已有证据或尚需铺垫与对应 setupBeatIds；仅当给定约束确有支持来源时使用 evidence_available，它表示有参考证据，不等于条件已兑现。缺证据选 uncertain，需要本章完成选 requires_setup。',
+        'foreshadowing 列真正涉及的伏笔、选择埋设/强化/揭示/保密与时点、对应节拍，区分作者计划、角色实际知情及读者揭示。未来安排和 authorPlanOnly 不是已发生事实，不得提前泄密。没有相关伏笔则留空。',
+        'contradictions 列人物动机、能力或世界规则限制/代价、时间线因果与其他冲突的风险及可执行修正，无法解决的保留为待作者决策。每项 evidenceIds 只复制给定约束中 evidenceId 的完整值，不得发明来源；所有 beatIds 或 setupBeatIds 必须是本候选实际节拍。',
+        'projectedConsequences、nextGoal、readerExpectation、tradeoff 分别写拟议的后续影响、本章结束后的驱动力、读者想继续阅读的具体问题、路线收益和代价。它们是方案预期，不是已经发生的事实或客观评分。',
+        '保持简洁，优先覆盖重要因果条件与差异，不堆重复条目；只返回符合Schema的完整候选批次，不写正文、不修改权威设定、不代作者选定方案。',
+      ].join('\n'),
+      messages: skeletonMessages(validated),
       structuredOutput: {
-        name: 'skeleton_candidate_batch_v1',
-        schema: SkeletonCandidateBatchJsonSchema,
+        name: 'skeleton_candidate_batch_v2',
+        schema: SkeletonCandidateBatchJsonV2Schema,
       },
     });
   },
@@ -293,6 +337,7 @@ const chapterExecutionInstructions =
   '区分已发生事实与authorPlanOnly的拟定剧情；未来安排不能作为人物已知事实。检查人物动机、世界规则的适用条件与代价、事件前置依赖；不得通过虚构已发生事件弥补缺失条件。' +
   '如果来源是完整骨架，按节拍order执行事件、原因、结果和人物意图，按informationReleased控制信息揭示，' +
   '兑现transitionToNext和章末endingHook，遵循tendency；risks是需要规避的问题，不是应写入正文的事件。' +
+  '若骨架含branchAnalysis，仅把本章节拍关联的前置铺垫和揭示决策用于正文；projectedConsequences、nextGoal、readerExpectation是后续预期，不可提前写成已发生事实。' +
   'titleSuggestion只用于理解本章方向，不强制输出标题。不得把隐藏动机直接写成其他人物已知信息。' +
   '文风画像中的统计特征仅供参考；按当前场景选择适用的样本，不因不同场景推断全局作者偏好。' +
   '存在续写片段时从片段结尾推进未兑现的节拍，不重复已保存的正文。';
@@ -414,6 +459,40 @@ export const validatePrompt = validationPrompt(
   ].join('\n'),
 );
 
+export const candidateReviewPrompt = definePrompt<
+  CandidateReviewPromptInput,
+  CandidateReviewOutput
+>(
+  { promptId: 'worldforge.candidate-review', version: 1, taskType: 'validate' },
+  {
+    inputSchema: CandidateReviewPromptInputSchema,
+    outputSchema: CandidateReviewOutputSchema,
+    supportedModes: ['structured'],
+    build(input): PromptBundle {
+      const value = CandidateReviewPromptInputSchema.parse(input);
+      return withPromptIdentity(
+        { promptId: 'worldforge.candidate-review', version: 1, taskType: 'validate' },
+        value.constraintHash,
+        {
+          system: [
+            '你是独立复审编辑。只检查给出的候选稿，不把它当定稿或已确认事实，也不改写正文。',
+            '对照生成时选定的原始骨架、场景或章节目标，核对事件原因、人物意图、结果、信息揭露顺序、计划钩子和风险；结合当前已确认事实及前文，不把未发生计划当历史事实。',
+            '类别：semantic.canon（事实或世界规则）、semantic.knowledge（知情范围）、semantic.continuity（时间关系）、semantic.character_motivation（动机）、semantic.causal_gap（因果）、semantic.arc（成长）、semantic.foreshadow_leak（提前泄露）、semantic.intent_omission（必经计划未实现）、semantic.payoff（兑现）、semantic.hook（读者期待）、semantic.pacing（信息推进）、semantic.repetition（冗余）、semantic.voice（文风）、semantic.opening（开篇）。',
+            '每条问题的candidateBlockId必须对应候选稿，quote为该段内唯一可定位的原文，evidenceIds包含该段标识。引用原计划或其他上下文要填写其确切evidenceId。事实冲突必须有对应类型的可信事实证据，不用未来规划冒充事实。',
+            '只有整项必经计划完全缺失时，可以不填写candidateBlockId、quote；此时分类必须为semantic.intent_omission，evidenceIds必须有候选稿candidateId与实际选定计划或本章必选场景标识。没有可追溯原计划时不要凭空补造写作要求。',
+            '主观阅读体验最多medium。只报告有实际依据的问题，rationale解释影响和证据，suggestion仅提出局部修订范围与必须保留的要素。尊重作者明确例外。不得自称已经修复或判定作者可采用；只返回Schema中的issues。',
+          ].join('\n'),
+          messages: [{ role: 'user', content: JSON.stringify(value) }],
+          structuredOutput: {
+            name: 'candidate_semantic_review_v1',
+            schema: CandidateReviewOutputJsonSchema,
+          },
+        },
+      );
+    },
+  },
+);
+
 function extractionPrompt(identity: PromptIdentity<'state_extract'>, system: string) {
   return definePrompt<StateExtractionPromptInput, StateExtractionOutput>(identity, {
     inputSchema: StateExtractionPromptInputSchema,
@@ -514,6 +593,7 @@ export const journalSummaryPrompt = definePrompt<JournalAiPromptInput, JournalAi
 export const promptRegistry = [
   skeletonSpikePrompt,
   chapterSpikePrompt,
+  skeletonPromptV1,
   skeletonPrompt,
   chapterPromptV1,
   chapterPrompt,
@@ -523,6 +603,7 @@ export const promptRegistry = [
   validatePromptV1,
   validatePromptV2,
   validatePrompt,
+  candidateReviewPrompt,
   stateExtractPromptV1,
   stateExtractPrompt,
   ideaExplorePrompt,

@@ -472,9 +472,16 @@ describe('M4-03 Provider IPC branch coverage', () => {
   it('removes all Provider handlers during disposal', () => {
     const subject = ipcHarness();
     subject.dispose();
-    expect(subject.ipcMain.removeHandler).toHaveBeenCalledTimes(4);
-    expect(subject.ipcMain.removeHandler).toHaveBeenCalledWith(IPC_CHANNELS.providerList);
-    expect(subject.ipcMain.removeHandler).toHaveBeenCalledWith(IPC_CHANNELS.providerTestConnection);
+    const expected = [
+      IPC_CHANNELS.providerList,
+      IPC_CHANNELS.providerSave,
+      IPC_CHANNELS.providerRemove,
+      IPC_CHANNELS.providerTestConnection,
+      IPC_CHANNELS.providerListModels,
+    ];
+    expect(subject.ipcMain.removeHandler).toHaveBeenCalledTimes(expected.length);
+    for (const channel of expected)
+      expect(subject.ipcMain.removeHandler).toHaveBeenCalledWith(channel);
   });
 });
 

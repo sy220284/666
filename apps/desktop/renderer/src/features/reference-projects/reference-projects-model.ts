@@ -1,5 +1,6 @@
 import type {
   ProjectCategory,
+  ProjectPreference,
   ProjectWorkspaceSummary,
   RecentProject,
 } from '@worldforge/contracts';
@@ -11,10 +12,9 @@ export const REFERENCE_PROJECT_CATEGORIES = [
   { id: 'setting', label: '设定集' },
 ] as const satisfies readonly { readonly id: ProjectCategory; readonly label: string }[];
 
-export interface ReferenceProjectPreference {
-  readonly projectId: string;
-  readonly category?: ProjectCategory | null;
-}
+export type ReferenceProjectPreference = Readonly<
+  Pick<ProjectPreference, 'projectId' | 'category'>
+>;
 
 export interface ReferenceProjectCard {
   readonly projectId: string;

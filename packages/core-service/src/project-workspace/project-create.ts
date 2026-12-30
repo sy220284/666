@@ -137,7 +137,20 @@ function initializeOnboardingContent(
 ): void {
   if (!input) return;
 
-  if (input.brief) {
+  const brief =
+    input.brief ??
+    (input.sample === 'fog-harbor'
+      ? {
+          concept: '雾港的守灯人每年都会收到一封来自未来的信。',
+          readingPromise: '追查铜铃和来信的关系',
+          protagonistGoal: '查明寄信人',
+          coreConflict: '拆信会改变未来',
+          endingIntent: '',
+          required: [],
+          forbidden: [],
+        }
+      : null);
+  if (brief) {
     connection
       .prepare(
         `INSERT INTO project_briefs(
@@ -148,13 +161,13 @@ function initializeOnboardingContent(
       .run(
         idFactory(),
         projectId,
-        input.brief.concept,
-        input.brief.readingPromise,
-        input.brief.protagonistGoal,
-        input.brief.coreConflict,
-        input.brief.endingIntent,
-        JSON.stringify(input.brief.required),
-        JSON.stringify(input.brief.forbidden),
+        brief.concept,
+        brief.readingPromise,
+        brief.protagonistGoal,
+        brief.coreConflict,
+        brief.endingIntent,
+        JSON.stringify(brief.required),
+        JSON.stringify(brief.forbidden),
         createdAt,
       );
   }

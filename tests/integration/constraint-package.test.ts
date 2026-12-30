@@ -116,7 +116,9 @@ describe('M4-02 constraint package integration', () => {
       expect(result.context.constraints.budget.maxInputTokens).toBeLessThan(16384);
       expect(JSON.stringify(result.context.constraints.sections)).toContain('沈砚');
       expect(JSON.stringify(result.context.constraints.sections)).not.toContain('熄灭的灯');
-      expect(result.context.constraints.sections.P0.length).toBeGreaterThan(0);
+      const coreConstraints = JSON.stringify(result.context.constraints.sections.P0);
+      expect(coreConstraints).toContain('查明寄信人');
+      expect(coreConstraints).toContain('拆信会改变未来');
     } finally {
       await closeHarness(harness);
     }

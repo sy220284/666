@@ -519,15 +519,7 @@ function CreateProjectDialog({
           initialStructure: 'starter',
           onboarding: {
             sample: 'fog-harbor',
-            brief: {
-              concept: '雾港的守灯人每年都会收到一封来自未来的信。',
-              readingPromise: '追查铜铃和来信的关系',
-              protagonistGoal: '查明寄信人',
-              coreConflict: '拆信会改变未来',
-              endingIntent: '',
-              required: [],
-              forbidden: [],
-            },
+            brief: null,
             protagonist: {
               name: '沈砚',
               identity: '雾港邮差',

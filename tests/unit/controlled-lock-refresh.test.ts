@@ -4,6 +4,9 @@ import {
   lockCommands,
   readManifestSet,
   validateIdentity,
+  validateOwnerPullEvent,
+  validateMergeProof,
+  parseLockRefreshMarker,
   validateManifestChanges,
 } from '../../scripts/controlled-lock-refresh.mjs';
 
@@ -137,6 +140,195 @@ describe('受控候选锁解析', () => {
       ]) {
         expect(() => validateIdentity({ ...identity, ...changed })).toThrow();
       }
+    }
+  });
+  it('仅接受精确、唯一、当前owner明确授权的PR标记', () => {
+    const head = 'b'.repeat(40),
+      base = 'a'.repeat(40),
+      digest = 'c'.repeat(64);
+    const repository = 'owner/repo';
+    const owner = { id: 42, login: 'owner' };
+    const body = `## 验收\n<!-- worldforge-lock-refresh: ${head} ${digest} -->`;
+    const pull = {
+      number: 10,
+      state: 'open',
+      draft: true,
+      body,
+      user: owner,
+      head: { ref: 'work', sha: head, repo: { full_name: repository } },
+      base: { ref: 'main', sha: base, repo: { full_name: repository } },
+    };
+    const event = {
+      action: 'edited',
+      number: 10,
+      repository: { full_name: repository, owner },
+      sender: owner,
+      pull_request: pull,
+    };
+    expect(validateOwnerPullEvent(event, repository)).toEqual({
+      sourceSha: head,
+      expectedManifest: digest,
+      baseSha: base,
+      prNumber: 10,
+      ownerId: 42,
+      ownerLogin: 'owner',
+    });
+    for (const modified of [
+      { ...event, sender: { id: 99, login: 'other' } },
+      { ...event, pull_request: { ...pull, user: { id: 99, login: 'other' } } },
+      { ...event, pull_request: { ...pull, draft: false } },
+      { ...event, pull_request: { ...pull, head: { ...pull.head, sha: 'd'.repeat(40) } } },
+      { ...event, pull_request: { ...pull, body: body + '\n' + body } },
+      {
+        ...event,
+        pull_request: { ...pull, head: { ...pull.head, repo: { full_name: 'fork/repo' } } },
+      },
+    ])
+      expect(() => validateOwnerPullEvent(modified, repository)).toThrow();
+    expect(() => parseLockRefreshMarker(body.replace('refresh: ', 'refresh:  '))).toThrow();
+    const merge = 'd'.repeat(40),
+      tree = 'e'.repeat(40);
+    const proof = {
+      eventSha: merge,
+      sourceSha: head,
+      baseSha: base,
+      parents: [base, head],
+      mergeTree: tree,
+      sourceTree: tree,
+    };
+    expect(() => validateMergeProof(proof)).not.toThrow();
+    for (const unsafe of [
+      { parents: [head, base] },
+      { sourceTree: 'f'.repeat(40) },
+      { eventSha: head },
+    ]) {
+      expect(() => validateMergeProof({ ...proof, ...unsafe })).toThrow();
+    }
+    const input = {
+      eventMode: 'pull_request',
+      baseSha: base,
+      sourceSha: head,
+      expectedManifest: digest,
+      mainSha: base,
+      workSha: head,
+      checkoutSha: head,
+      dispatchRef: 'refs/pull/10/merge',
+      workflowSha: merge,
+      eventSha: merge,
+      repository,
+      prNumber: 10,
+      pr: pull,
+      pullEvent: event,
+      owner,
+      actorId: '42',
+      proof,
+    };
+    expect(() => validateIdentity(input)).not.toThrow();
+    for (const stale of [
+      { pr: { ...pull, body: 'removed' } },
+      { pr: { ...pull, draft: false } },
+      { checkoutSha: merge },
+      { workflowSha: head },
+      { actorId: '99' },
+      { proof: { ...proof, parents: [base, 'f'.repeat(40)] } },
+    ]) {
+      expect(() => validateIdentity({ ...input, ...stale })).toThrow();
+    }
+  });
+  it('真实synthetic merge两父/同树验证后才切到精确候选checkout', async () => {
+    const { execFileSync, spawnSync } = await import('node:child_process');
+    const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { fileURLToPath } = await import('node:url');
+    const path = await import('node:path');
+    const temporary = await mkdtemp(path.join(tmpdir(), 'worldforge-lock-bootstrap-'));
+    const cwd = path.join(temporary, 'source');
+    await mkdir(cwd);
+    const git = (...args: string[]) =>
+      execFileSync('git', args, {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim();
+    try {
+      git('init');
+      git('config', 'user.name', 'Test');
+      git('config', 'user.email', 'test@example.com');
+      await mkdir(path.join(cwd, 'docs', 'process'), { recursive: true });
+      await writeFile(
+        path.join(cwd, 'docs', 'process', 'CURRENT_WORKSPACE_TOOLCHAIN.json'),
+        JSON.stringify({
+          bundledPnpmVersion: '11.21.0',
+          nodeRuntimeVersion: process.versions.node,
+        }),
+      );
+      await writeFile(
+        path.join(cwd, 'package.json'),
+        JSON.stringify({ packageManager: 'pnpm@11.21.0' }),
+      );
+      git('add', '.');
+      git('commit', '-m', 'base');
+      const base = git('rev-parse', 'HEAD');
+      await writeFile(path.join(cwd, 'product.ts'), 'export const product=1;');
+      git('add', '.');
+      git('commit', '-m', 'source');
+      const head = git('rev-parse', 'HEAD'),
+        tree = git('rev-parse', head + '^{tree}');
+      const merge = git('commit-tree', tree, '-p', base, '-p', head, '-m', 'merge');
+      const wrong = git('commit-tree', tree, '-p', head, '-p', base, '-m', 'wrong');
+      git('update-ref', 'refs/remotes/origin/main', base);
+      const repository = 'owner/repo',
+        owner = { id: 42, login: 'owner' };
+      const event = {
+        action: 'edited',
+        number: 10,
+        repository: { full_name: repository, owner },
+        sender: owner,
+        pull_request: {
+          number: 10,
+          state: 'open',
+          draft: true,
+          user: owner,
+          body: `<!-- worldforge-lock-refresh: ${head} ${'c'.repeat(64)} -->`,
+          base: { ref: 'main', sha: base, repo: { full_name: repository } },
+          head: { ref: 'work', sha: head, repo: { full_name: repository } },
+        },
+      };
+      const eventPath = path.join(temporary, 'event.json');
+      await writeFile(eventPath, JSON.stringify(event));
+      const script = fileURLToPath(
+        new URL('../../scripts/controlled-lock-refresh.mjs', import.meta.url),
+      );
+      const run = (sha: string) => {
+        git('checkout', '--detach', sha);
+        return spawnSync(process.execPath, [script, 'verify-bootstrap'], {
+          cwd,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            GITHUB_ACTIONS: 'true',
+            GITHUB_EVENT_NAME: 'pull_request',
+            GITHUB_REF: 'refs/pull/10/merge',
+            GITHUB_REPOSITORY: repository,
+            GITHUB_WORKFLOW_REF:
+              repository + '/.github/workflows/toolchain-maintenance.yml@refs/pull/10/merge',
+            GITHUB_SHA: sha,
+            GITHUB_WORKFLOW_SHA: sha,
+            GITHUB_ACTOR_ID: '42',
+            GITHUB_ACTOR: 'owner',
+            GITHUB_EVENT_PATH: eventPath,
+            LOCK_BASE_SHA: base,
+          },
+        });
+      };
+      const valid = run(merge);
+      expect(valid.stderr).toBe('');
+      expect(valid.status).toBe(0);
+      expect(git('rev-parse', 'HEAD')).toBe(head);
+      expect(run(wrong).status).not.toBe(0);
+      expect(git('rev-parse', 'HEAD')).toBe(wrong);
+    } finally {
+      await rm(temporary, { recursive: true, force: true });
     }
   });
   it('真实Git树只读取受信workspace manifest，忽略无关产品文件并拒绝符号链接', async () => {

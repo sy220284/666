@@ -168,6 +168,83 @@ export function validateManifestChanges(base, source) {
     }
   }
 }
+export function parseLockRefreshMarker(body) {
+  const text = String(body ?? '');
+  const matches = [
+    ...text.matchAll(/^<!-- worldforge-lock-refresh: ([a-f0-9]{40}) ([a-f0-9]{64}) -->$/gmu),
+  ];
+  const prefixes = [...text.matchAll(/<!--\s*worldforge-lock-refresh:/gu)];
+  if (matches.length !== 1 || prefixes.length !== 1)
+    throw new Error('Exactly one complete owner lock-refresh marker is required');
+  return { sourceSha: matches[0][1], expectedManifest: matches[0][2] };
+}
+export function validateOwnerPullEvent(event, repository) {
+  const pull = event?.pull_request;
+  const owner = event?.repository?.owner;
+  if (
+    !['opened', 'synchronize', 'edited'].includes(event?.action) ||
+    event?.repository?.full_name !== repository ||
+    !Number.isSafeInteger(owner?.id) ||
+    owner.id <= 0 ||
+    typeof owner.login !== 'string' ||
+    event?.sender?.id !== owner.id ||
+    event?.sender?.login !== owner.login ||
+    pull?.user?.id !== owner.id ||
+    pull?.user?.login !== owner.login ||
+    pull?.state !== 'open' ||
+    pull?.draft !== true ||
+    pull?.head?.ref !== 'work' ||
+    pull?.base?.ref !== 'main' ||
+    pull?.head?.repo?.full_name !== repository ||
+    pull?.base?.repo?.full_name !== repository ||
+    !Number.isSafeInteger(event?.number) ||
+    event.number <= 0 ||
+    pull?.number !== event.number
+  )
+    throw new Error(
+      'Lock refresh requires an owner-authored, owner-triggered same-repository Draft work PR',
+    );
+  const marker = parseLockRefreshMarker(pull.body);
+  assertSha(pull.base.sha, 'PR event base');
+  assertSha(pull.head.sha, 'PR event head');
+  if (marker.sourceSha !== pull.head.sha)
+    throw new Error('Lock-refresh marker belongs to a different source revision');
+  return {
+    ...marker,
+    baseSha: pull.base.sha,
+    prNumber: event.number,
+    ownerId: owner.id,
+    ownerLogin: owner.login,
+  };
+}
+export function validateMergeProof({
+  eventSha,
+  baseSha,
+  sourceSha,
+  parents,
+  mergeTree,
+  sourceTree,
+}) {
+  assertSha(eventSha, 'synthetic merge');
+  if (
+    eventSha === baseSha ||
+    eventSha === sourceSha ||
+    !same(parents, [baseSha, sourceSha]) ||
+    !shaPattern.test(mergeTree ?? '') ||
+    mergeTree !== sourceTree
+  )
+    throw new Error('PR synthetic merge is not the exact base/head tree');
+}
+function mergeProof(eventSha, baseSha, sourceSha, cwd) {
+  assertSha(eventSha, 'synthetic merge');
+  git(['merge-base', '--is-ancestor', baseSha, sourceSha], cwd);
+  const parents = git(['show', '--no-patch', '--format=%P', eventSha], cwd).trim().split(/\s+/u);
+  const mergeTree = git(['rev-parse', eventSha + '^{tree}'], cwd).trim();
+  const sourceTree = git(['rev-parse', sourceSha + '^{tree}'], cwd).trim();
+  const proof = { eventSha, baseSha, sourceSha, parents, mergeTree, sourceTree };
+  validateMergeProof(proof);
+  return proof;
+}
 export function validateIdentity({
   baseSha,
   sourceSha,
@@ -181,6 +258,11 @@ export function validateIdentity({
   repository,
   pr,
   prNumber,
+  eventMode = 'workflow_dispatch',
+  pullEvent,
+  owner,
+  actorId,
+  proof,
 }) {
   for (const [label, value] of Object.entries({
     baseSha,
@@ -192,22 +274,52 @@ export function validateIdentity({
     eventSha,
   }))
     assertSha(value, label);
-  const dispatchSha =
-    dispatchRef === 'refs/heads/main'
-      ? baseSha
-      : dispatchRef === 'refs/heads/work'
-        ? sourceSha
-        : null;
-  if (
-    baseSha !== mainSha ||
-    sourceSha !== workSha ||
-    checkoutSha !== dispatchSha ||
-    workflowSha !== dispatchSha ||
-    eventSha !== dispatchSha
-  ) {
-    throw new Error(
-      'Current main/work or dispatched checkout/workflow no longer matches requested SHAs',
-    );
+  if (eventMode === 'pull_request') {
+    const approved = validateOwnerPullEvent(pullEvent, repository);
+    if (
+      approved.sourceSha !== sourceSha ||
+      approved.baseSha !== baseSha ||
+      approved.prNumber !== prNumber ||
+      approved.expectedManifest !== expectedManifest ||
+      owner?.id !== approved.ownerId ||
+      owner?.login !== approved.ownerLogin ||
+      String(actorId) !== String(owner.id) ||
+      pr?.draft !== true ||
+      pr?.user?.id !== owner.id ||
+      pr?.user?.login !== owner.login ||
+      parseLockRefreshMarker(pr.body).sourceSha !== sourceSha ||
+      parseLockRefreshMarker(pr.body).expectedManifest !== expectedManifest ||
+      dispatchRef !== `refs/pull/${prNumber}/merge` ||
+      checkoutSha !== sourceSha ||
+      workflowSha !== eventSha ||
+      proof?.eventSha !== eventSha ||
+      proof?.baseSha !== baseSha ||
+      proof?.sourceSha !== sourceSha ||
+      baseSha !== mainSha ||
+      sourceSha !== workSha
+    )
+      throw new Error(
+        'Owner authorization, marker, current Draft PR or candidate checkout has changed',
+      );
+    validateMergeProof(proof);
+  } else {
+    const dispatchSha =
+      dispatchRef === 'refs/heads/main'
+        ? baseSha
+        : dispatchRef === 'refs/heads/work'
+          ? sourceSha
+          : null;
+    if (
+      eventMode !== 'workflow_dispatch' ||
+      baseSha !== mainSha ||
+      sourceSha !== workSha ||
+      checkoutSha !== dispatchSha ||
+      workflowSha !== dispatchSha ||
+      eventSha !== dispatchSha
+    )
+      throw new Error(
+        'Current main/work or dispatched checkout/workflow no longer matches requested SHAs',
+      );
   }
   if (
     !Number.isSafeInteger(prNumber) ||
@@ -248,13 +360,16 @@ async function remoteRefs(repository, token, prNumber) {
   )
     throw new Error('Missing repository/PR read context');
   const get = async (route) => {
-    const res = await globalThis.fetch(`https://api.github.com/repos/${repository}/${route}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
+    const res = await globalThis.fetch(
+      `https://api.github.com/repos/${repository}${route ? '/' + route : ''}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
       },
-    });
+    );
     if (!res.ok) throw new Error(`Unable to verify ${route}: ${res.status}`);
     return res.json();
   };
@@ -264,12 +379,14 @@ async function remoteRefs(repository, token, prNumber) {
       throw new Error(`Unexpected ${branch} ref response`);
     return result.object.sha;
   };
-  const [mainSha, workSha, pr] = await Promise.all([
+  const [mainSha, workSha, pr, repo] = await Promise.all([
     ref('main'),
     ref('work'),
     get(`pulls/${prNumber}`),
+    get(''),
   ]);
-  return { mainSha, workSha, pr };
+  if (repo.full_name !== repository) throw new Error('GitHub repository identity mismatch');
+  return { mainSha, workSha, pr, owner: repo.owner };
 }
 export function lockCommands(store, cache) {
   const common = ['--ignore-scripts', '--store-dir', store, '--cache-dir', cache];
@@ -311,26 +428,63 @@ async function assertInputsUnchanged(directory, manifests, lockDigest) {
   if (hash(await readFile(path.join(directory, lockPath))) !== lockDigest)
     throw new Error('Frozen install changed candidate lockfile');
 }
-async function refresh() {
+async function requestContext() {
+  const eventMode = process.env.GITHUB_EVENT_NAME;
   const dispatchRef = process.env.GITHUB_REF;
   const repository = process.env.GITHUB_REPOSITORY;
   if (
     process.env.GITHUB_ACTIONS !== 'true' ||
-    process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
-    !['refs/heads/main', 'refs/heads/work'].includes(dispatchRef) ||
+    !['workflow_dispatch', 'pull_request'].includes(eventMode) ||
     process.env.GITHUB_WORKFLOW_REF !==
       `${repository}/.github/workflows/toolchain-maintenance.yml@${dispatchRef}`
   ) {
-    throw new Error(
-      'Lock refresh is restricted to the permanent maintenance dispatch on main or exact work PR',
-    );
+    throw new Error('Lock refresh is restricted to permanent maintenance workflow');
   }
+  if (eventMode === 'pull_request') {
+    const pullEvent = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8'));
+    const approved = validateOwnerPullEvent(pullEvent, repository);
+    if (
+      dispatchRef !== `refs/pull/${approved.prNumber}/merge` ||
+      String(process.env.GITHUB_ACTOR_ID) !== String(approved.ownerId) ||
+      process.env.GITHUB_ACTOR !== approved.ownerLogin ||
+      process.env.GITHUB_WORKFLOW_SHA !== process.env.GITHUB_SHA ||
+      (process.env.LOCK_BASE_SHA && process.env.LOCK_BASE_SHA !== approved.baseSha) ||
+      (process.env.LOCK_SOURCE_SHA && process.env.LOCK_SOURCE_SHA !== approved.sourceSha) ||
+      (process.env.LOCK_PR_NUMBER && Number(process.env.LOCK_PR_NUMBER) !== approved.prNumber)
+    )
+      throw new Error('PR event/context mismatch');
+    return { ...approved, eventMode, dispatchRef, repository, pullEvent };
+  }
+  if (!['refs/heads/main', 'refs/heads/work'].includes(dispatchRef))
+    throw new Error('Invalid manual dispatch ref');
+  return {
+    eventMode,
+    dispatchRef,
+    repository,
+    baseSha: process.env.LOCK_BASE_SHA,
+    sourceSha: process.env.LOCK_SOURCE_SHA,
+    expectedManifest: process.env.LOCK_MANIFEST_SHA256,
+    prNumber: Number(process.env.LOCK_PR_NUMBER),
+  };
+}
+async function refresh() {
+  const request = await requestContext();
+  const {
+    eventMode,
+    dispatchRef,
+    repository,
+    baseSha,
+    sourceSha,
+    expectedManifest,
+    prNumber,
+    pullEvent,
+  } = request;
   const cwd = process.cwd();
-  const baseSha = process.env.LOCK_BASE_SHA;
-  const sourceSha = process.env.LOCK_SOURCE_SHA;
-  const expectedManifest = process.env.LOCK_MANIFEST_SHA256;
-  const prNumber = Number(process.env.LOCK_PR_NUMBER);
   const checkoutSha = git(['rev-parse', 'HEAD'], cwd).trim();
+  const proof =
+    eventMode === 'pull_request'
+      ? mergeProof(process.env.GITHUB_SHA, baseSha, sourceSha, cwd)
+      : undefined;
   const verifyRefs = async () =>
     validateIdentity({
       baseSha,
@@ -340,6 +494,10 @@ async function refresh() {
       dispatchRef,
       repository,
       prNumber,
+      eventMode,
+      pullEvent,
+      actorId: process.env.GITHUB_ACTOR_ID,
+      proof,
       workflowSha: process.env.GITHUB_WORKFLOW_SHA,
       eventSha: process.env.GITHUB_SHA,
       ...(await remoteRefs(repository, process.env.GITHUB_TOKEN, prNumber)),
@@ -451,6 +609,8 @@ async function refresh() {
       sourceSha,
       prNumber,
       dispatchRef,
+      eventMode,
+      eventSha: process.env.GITHUB_SHA,
       workflowSha: process.env.GITHUB_WORKFLOW_SHA,
       sourceCommitSha256: hash(git(['cat-file', 'commit', sourceSha], cwd, 'buffer')),
       sourceTreeSha: git(['rev-parse', sourceSha + '^{tree}'], cwd).trim(),
@@ -497,11 +657,22 @@ async function refresh() {
   }
 }
 async function verifyBootstrap() {
+  const request = await requestContext();
+  const { baseSha, sourceSha, eventMode } = request;
   const cwd = process.cwd();
-  const baseSha = process.env.LOCK_BASE_SHA;
   assertSha(baseSha, 'base');
   if (git(['rev-parse', 'refs/remotes/origin/main'], cwd).trim() !== baseSha)
     throw new Error('Bootstrap base must be fetched current main');
+  checkClean(cwd);
+  if (eventMode === 'pull_request') {
+    const eventSha = process.env.GITHUB_SHA;
+    if (git(['rev-parse', 'HEAD'], cwd).trim() !== eventSha)
+      throw new Error('Initial checkout is not the PR synthetic merge');
+    mergeProof(eventSha, baseSha, sourceSha, cwd);
+    git(['checkout', '--detach', sourceSha], cwd);
+    if (git(['rev-parse', 'HEAD'], cwd).trim() !== sourceSha)
+      throw new Error('Detached candidate checkout mismatch');
+  }
   const baseAuthority = JSON.parse(fileAt(baseSha, authorityPath, cwd).toString());
   const committedPackage = JSON.parse(fileAt(baseSha, 'package.json', cwd).toString());
   const checkedOutPackage = JSON.parse(await readFile(path.join(cwd, 'package.json'), 'utf8'));

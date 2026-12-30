@@ -136,6 +136,11 @@ const lockSource = await readText(lockRefresh.script);
 for (const expected of [
   "inputs.mode == 'lock-refresh'",
   'refs/heads/work',
+  'types: [opened, synchronize, edited]',
+  'github.event.pull_request.draft == true',
+  'github.event.sender.id == github.event.repository.owner.id',
+  'github.event.pull_request.user.id == github.event.repository.owner.id',
+  '<!-- worldforge-lock-refresh: ',
   'LOCK_BASE_SHA:',
   'LOCK_SOURCE_SHA:',
   'LOCK_MANIFEST_SHA256:',
@@ -150,6 +155,10 @@ for (const expected of [
 }
 for (const expected of [
   'GITHUB_WORKFLOW_SHA',
+  'validateOwnerPullEvent',
+  'parseLockRefreshMarker',
+  'validateMergeProof',
+  'GITHUB_ACTOR_ID',
   'merge-base',
   "'--lockfile-only'",
   "'--no-frozen-lockfile'",

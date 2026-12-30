@@ -98,6 +98,14 @@ node scripts/controlled-lock-refresh.mjs manifest-hash <full-source-sha>
 
 在已合规 main 中运行时选择 main；若旧锁存在高危缺陷导致治理合并死锁，经作者明确授权可选择同仓 work ref 的**精确候选维护工作流**执行。后者是受检但未合并的维护代码，并非主线已验证权威。仅允许创建 artifact，不授予分支、提交、状态或审批写权限；候选生产代码、项目脚本、依赖生命周期脚本均不执行。运行开始、结束均复查同仓开放 PR 的 head/base 与实际远端 ref、SHA/工作流提交、main 祖先关系及 source manifest fingerprint；任一失配拒绝输出。
 
+在首次修复合并死锁或维护者无法使用手动派发时，永久工作流也提供受限的 owner 授权 Draft PR 自举入口。仅接受同仓 work→main、owner本人创建且同一owner触发 opened/synchronize/edited、仍处于Draft 的真实PR；正文必须包含唯一完整标记（精确绑定已提交的 source Git SHA 与上述 manifest SHA256）：
+
+```text
+<!-- worldforge-lock-refresh: <40-character-head-sha> <64-character-manifest-sha256> -->
+```
+
+普通 pull_request 的 workflow SHA 是 GitHub 合成 merge 提交；不得把它当 work Head。初次 checkout 必须是该合成提交且 Git 两父分别对应精确base/head、base是head祖先、合成树与候选head树一致，验证后才本地 detach 到候选head。开始及结束都再次由 GitHub API 核对当前 owner/PR Draft/marker/head/base 与真实远端 ref；换Head后旧marker失效。只读权限、无用户secret、禁止候选生产脚本或依赖生命周期执行，与手工入口相同。此路径执行的是owner明确授权、精确指纹受审的候选维护代码，不声称是已合并main的发布权威；主线已可正常派发时优先可信main路径。候选锁仍需正常提交并重新过四项门禁，不改变任何发布或同步规则。普通快照续期不会在PR自举事件执行。
+
 在 runner.temp 中仅复制提交的根/各 workspace package.json、pnpm-workspace.yaml 以及可信 main 原 lock；拒绝非正规文件、非精确依赖、工作区布局或工具链版本变化；源 checkout 必须保持干净。严格版本、minimumReleaseAge、engineStrict、strictPeerDependencies 与 preferFrozenLockfile 保持原策略。解析阶段只允许 lockfile-only，随后执行冻结安装预热、全新临时目录离线冻结重建，核对输入和 lock 字节不变；最后真实 audit 的 high/critical 计数和退出码必须全部通过。此阶段不运行生命周期脚本、不声称产品测试已经通过。
 
 生成产物仅在全部通过时上传：`pnpm-lock.yaml`、`manifest.json`、`audit.json`、`SHA256SUMS.txt`；失败仅输出可用诊断。清单记录来源 work/main、PR、工具链权威清单、源依赖 manifest 与旧/新 lock SHA256、版本、audit 及离线复验。读取产物须复核 SHA256、当前PR Head及声明完全一致；将唯一 lock 文件通过原 work PR 提交，继续正常 CI 四项门禁和受控合并。此候选制品不是可直接恢复的正式工具链，合并验证完成后仍由现有正式快照流程生成可恢复资产。

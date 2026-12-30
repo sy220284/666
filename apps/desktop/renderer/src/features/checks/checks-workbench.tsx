@@ -19,6 +19,7 @@ import {
   registerGenerationPollingFailure,
 } from './generation-polling-policy.js';
 import { RhythmPanel } from './rhythm-panel.js';
+import { IssueFilters, emptyIssueFilters } from './issue-filters.js';
 import { SearchPanel } from './search-panel.js';
 
 interface ChecksWorkbenchProps {
@@ -66,6 +67,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
     'checks' | 'search' | 'rhythm' | 'review'
   >('checks');
 
+  const [issueFilters = emptyIssueFilters, setIssueFilters] = useState(emptyIssueFilters);
   const chapters = useMemo(
     () => structure?.volumes.flatMap((volume) => volume.chapters) ?? [],
     [structure],
@@ -76,9 +78,16 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
       (catalog?.issues ?? []).filter(
         (issue) =>
           (!chapterId || issue.anchor.chapterId === chapterId) &&
-          (includeClosed || issue.status === 'open'),
+          (includeClosed || issue.status === 'open') &&
+          (!issueFilters.severity || issue.severity === issueFilters.severity) &&
+          (!issueFilters.kind || issue.issueType === issueFilters.kind) &&
+          (!issueFilters.source || issue.source === issueFilters.source) &&
+          (!issueFilters.text.trim() ||
+            [issue.rationale, issue.suggestion, issue.anchor.textQuote].some((value) =>
+              value?.toLowerCase().includes(issueFilters.text.trim().toLowerCase()),
+            )),
       ),
-    [catalog?.issues, chapterId, includeClosed],
+    [catalog?.issues, chapterId, includeClosed, issueFilters],
   );
   const issueById = useMemo(
     () => new Map((catalog?.issues ?? []).map((issue) => [issue.issueId, issue] as const)),
@@ -669,6 +678,13 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
             <h2>问题清单</h2>
             {catalog ? <span className="feature-count">{visibleIssues.length} 项</span> : null}
           </div>
+          {catalog && (
+            <IssueFilters
+              issueFilters={issueFilters}
+              setIssueFilters={setIssueFilters}
+              availableCommentIssueTypes={availableCommentIssueTypes}
+            />
+          )}
           {catalog && visibleIssues.length === 0 ? (
             <div className="workbench-empty workbench-empty--compact">
               <h3>当前筛选范围没有检查问题。</h3>

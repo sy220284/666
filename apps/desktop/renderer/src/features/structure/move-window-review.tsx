@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Foreshadowing, ProjectStructure } from '@worldforge/contracts';
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 
+import { MoveContinuity } from './move-continuity.js';
 export function affectedWindows(
   before: string[],
   after: string[],
@@ -87,17 +88,28 @@ export function MoveWindowReview({
       active = false;
     };
   }, [bridge, chapterId, projectId]);
-  if (failed) return <p role="alert">无法读取伏笔窗口，请在移动前手动核对。</p>;
-  if (!items) return <p>正在核对伏笔窗口…</p>;
   const before = structure.volumes.flatMap((v) => v.chapters.map((c) => c.id));
   const after = structure.volumes.flatMap((v) => [
     ...v.chapters.map((c) => c.id).filter((id) => id !== chapterId),
     ...(v.id === target ? [chapterId] : []),
   ]);
-  const result = affectedWindows(before, after, chapterId, items);
+  const result = affectedWindows(before, after, chapterId, items ?? []);
   return (
     <aside data-move-window-review>
-      <strong>移至目标卷末尾 · 需核对 {result.length} 条伏笔</strong>
+      {failed ? (
+        <p role="alert">无法读取伏笔窗口，请在移动前手动核对。</p>
+      ) : !items ? (
+        <p>正在核对伏笔窗口…</p>
+      ) : (
+        <strong>移至目标卷末尾 · 需核对 {result.length} 条伏笔</strong>
+      )}
+      <MoveContinuity
+        bridge={bridge}
+        projectId={projectId}
+        before={before}
+        after={after}
+        moved={chapterId}
+      />
       <p>按全书顺序计算，移动不会自动改写揭示计划。</p>
       {result.map((row) => (
         <p key={row.id}>

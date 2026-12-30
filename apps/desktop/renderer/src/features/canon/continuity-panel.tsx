@@ -4,6 +4,8 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import { useBridgeQuery } from '../../bridge/use-bridge-resource.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { ChapterNameSelect, type CanonAuthorReferences } from './canon-author-fields.js';
+import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
+import { ContinuityComparison } from './continuity-comparison.js';
 import { ContinuityEditors } from './continuity-editors.js';
 import { ContinuityResults } from './continuity-results.js';
 
@@ -11,11 +13,13 @@ export function ContinuityPanel({
   bridge,
   projectId,
   projectName,
+  onNavigate,
   readOnly,
   references,
 }: {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
+  readonly onNavigate?: (target: AuthorNavigationTarget) => void;
   readonly projectName: string;
   readonly readOnly: boolean;
   readonly references: CanonAuthorReferences;
@@ -93,6 +97,14 @@ export function ContinuityPanel({
             ? `项目：${projectName}`
             : '读取中…'}
       </p>
+      {resource.data && onNavigate && (
+        <ContinuityComparison
+          bridge={bridge}
+          projectId={projectId}
+          references={references}
+          onNavigate={onNavigate}
+        />
+      )}
       <ContinuityResults catalog={resource.data} references={references} />
       <ContinuityEditors
         bridge={bridge}

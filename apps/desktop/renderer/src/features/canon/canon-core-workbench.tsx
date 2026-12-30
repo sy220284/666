@@ -113,6 +113,7 @@ export function CanonWorkbench({
       ) : null}
       {section === 'continuity' ? (
         <ContinuityPanel
+          onNavigate={onNavigate}
           bridge={bridge}
           projectId={projectId}
           projectName={projectName}

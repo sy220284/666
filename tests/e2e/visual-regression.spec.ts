@@ -34,7 +34,9 @@ interface VisualMismatch {
 }
 
 async function launch(userDataPath: string, createParent: string): Promise<ElectronApplication> {
-  const args: string[] = [];
+  // Pin rasterization for the reference capture, not for normal product E2E.
+  // Skia runtime CPU/GPU paths can round anti-aliased icon edges differently.
+  const args = ['--disable-gpu', '--disable-skia-runtime-opts', '--force-color-profile=srgb'];
   if (process.getuid?.() === 0) args.push('--no-sandbox');
   args.push(path.join(root, 'apps/desktop/main'));
   return electron.launch({
@@ -143,14 +145,15 @@ async function expectBaseline(
   snapshotName: string,
 ): Promise<VisualMismatch | null> {
   const image = await captureStableScreenshot(page);
+  // Preserve every observed frame for independent rerun verification, even when it matches.
+  const outputRoot = process.env.WORLDFORGE_E2E_OUTPUT_DIR ?? 'test-results/electron';
+  const outputDirectory = path.join(outputRoot, 'visual-regression');
+  await mkdir(outputDirectory, { recursive: true });
+  await writeFile(path.join(outputDirectory, `${snapshotName}.actual.png`), image);
   try {
     verifyVisualSnapshot(manifest, snapshotName, image);
     return null;
   } catch (error) {
-    const outputRoot = process.env.WORLDFORGE_E2E_OUTPUT_DIR ?? 'test-results/electron';
-    const outputDirectory = path.join(outputRoot, 'visual-regression');
-    await mkdir(outputDirectory, { recursive: true });
-    await writeFile(path.join(outputDirectory, `${snapshotName}.actual.png`), image);
     const dimensions = readPngDimensions(image);
     return {
       snapshotName,

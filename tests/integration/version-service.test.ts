@@ -351,6 +351,19 @@ describe('M1-07 immutable manual Versions', () => {
       });
       expect(reopened.finalVersionId).toBe(version.versionId);
       expect(reopened.versions).toHaveLength(2);
+      expect(
+        reopenedVersions.get({
+          projectId: project.projectId,
+          chapterId: chapter.id,
+          versionId: recoveryVersion!.versionId,
+        }).blocks[0]!.text,
+      ).toBe('后续修改');
+      await expect(
+        value.drafts.open(randomUUID(), {
+          projectId: project.projectId,
+          chapterId: chapter.id,
+        }),
+      ).resolves.toEqual(beforeMissingRestore);
       const reopenedOriginal = reopened.versions.find(
         (candidate) => candidate.versionId === immutableSnapshot.versionId,
       );

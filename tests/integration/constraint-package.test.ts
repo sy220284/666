@@ -5,6 +5,8 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { HardenedConstraintPackageService } from '../../packages/core-service/src/constraint-package-hardening.js';
+import { constraintBudgetForCapacity } from '../../packages/core-service/src/generation-limits.js';
 import { StoryKnowledgeProjectionService } from '../../packages/core-service/src/story-knowledge-service.js';
 import { serializeConstraintPackage } from '../../packages/prompts/src/constraint-package-serializer.js';
 import { openAppRuntime, type AppRuntime } from '../../packages/core-service/src/app-runtime.js';
@@ -119,6 +121,23 @@ describe('M4-02 constraint package integration', () => {
       const coreConstraints = JSON.stringify(result.context.constraints.sections.P0);
       expect(coreConstraints).toContain('查明寄信人');
       expect(coreConstraints).toContain('拆信会改变未来');
+
+      // Build independently of the preview so a wrong capacity, query or chapter cannot pass.
+      const expected = new HardenedConstraintPackageService(harness.workspace).build({
+        projectId,
+        chapterId,
+        taskType: 'chapter',
+        query: '铜铃',
+        ...constraintBudgetForCapacity(16384, 1500, {
+          source: { sourceType: 'direct_chapter_goal', chapterGoal: '铜铃' },
+          style: [],
+        }),
+      });
+      expect(result.context.constraints).toEqual(expected);
+      expect(result.context.chapters.map((chapter) => chapter.id)).toEqual(
+        chapters.map((chapter) => chapter.id),
+      );
+      expect(harness.structure.list(projectId).volumes[0]!.chapters).toEqual(chapters);
     } finally {
       await closeHarness(harness);
     }

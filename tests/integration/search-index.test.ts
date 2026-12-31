@@ -301,7 +301,7 @@ describe('M4-01 FTS5 public index and project dictionary', () => {
               .prepare('SELECT count(*) AS total FROM fts_draft_blocks WHERE draft_id=?')
               .get(saved.draftId)?.total,
         ),
-      ).toBe(saved.blocks.length);
+      ).toBe(BigInt(saved.blocks.length));
       expect(
         harness.search.search({
           projectId: project.projectId,

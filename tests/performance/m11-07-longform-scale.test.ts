@@ -24,7 +24,7 @@ const temporaryDirectories: string[] = [];
 const SEARCH_PHRASE = '玄烛城铜铃跨卷暗号';
 
 interface ScaleDataset {
-  readonly label: '300万字' | '500万字';
+  readonly label: '30万字' | '300万字' | '千章300万字' | '500万字' | '1000万字';
   readonly characters: number;
   readonly chapterCount: number;
   readonly chapterCharacters: number;
@@ -42,8 +42,11 @@ interface SeededProject {
 }
 
 const datasets: readonly ScaleDataset[] = [
+  { label: '30万字', characters: 300_000, chapterCount: 100, chapterCharacters: 3000 },
+  { label: '千章300万字', characters: 3_000_000, chapterCount: 1000, chapterCharacters: 3000 },
   { label: '300万字', characters: 3_000_000, chapterCount: 600, chapterCharacters: 5_000 },
   { label: '500万字', characters: 5_000_000, chapterCount: 1_000, chapterCharacters: 5_000 },
+  { label: '1000万字', characters: 10_000_000, chapterCount: 3000, chapterCharacters: 3333 },
 ];
 
 afterEach(async () => {
@@ -133,7 +136,10 @@ async function seedProject(
         const draftId = randomUUID();
         const logicalBlockId = randomUUID();
         const versionId = randomUUID();
-        const text = chapterText(index, dataset.chapterCharacters);
+        const text = chapterText(
+          index,
+          dataset.chapterCharacters + Number(index < dataset.characters % dataset.chapterCount),
+        );
         const contentHash = draftContentHash({
           blockType: 'paragraph',
           content: text,
@@ -337,14 +343,14 @@ describe('M11-07 300万—500万字长篇性能与恢复', () => {
         expect(contextBuildMs).toBeLessThan(1_500);
         expect(autosaveMs).toBeLessThan(1_000);
         expect(historyMs).toBeLessThan(250);
-        expect(sqliteBytes).toBeLessThan(160 * 1024 * 1024);
+        expect(sqliteBytes).toBeLessThan((dataset.chapterCount === 3000 ? 240 : 160) * 1024 * 1024);
 
-        if (dataset.label === '500万字') {
+        if (dataset.characters >= 5_000_000) {
           const backupStarted = performance.now();
           const backup = await recovery.createNamedSnapshot(randomUUID(), {
             projectId: seeded.projectId,
             authority: 'author',
-            name: '500万字恢复样本',
+            name: dataset.label + '恢复样本',
             note: 'M11-07 scale verification',
           });
           const backupMs = performance.now() - backupStarted;
@@ -365,6 +371,10 @@ describe('M11-07 300万—500万字长篇性能与恢复', () => {
             versions: Number(
               database.prepare('SELECT COUNT(*) AS count FROM versions').get()?.count,
             ),
+            characters: Number(
+              database.prepare('SELECT SUM(length(text)) AS total FROM version_blocks').get()
+                ?.total,
+            ),
             digests: Number(
               database.prepare('SELECT COUNT(*) AS count FROM story_digests').get()?.count,
             ),
@@ -372,6 +382,7 @@ describe('M11-07 300万—500万字长篇性能与恢复', () => {
           expect(restoredShape).toEqual({
             chapters: dataset.chapterCount,
             versions: dataset.chapterCount,
+            characters: dataset.characters,
             digests: 0,
           });
           expect(backupMs).toBeLessThan(30_000);

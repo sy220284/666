@@ -132,6 +132,16 @@ async function captureStudyPages(page: Page, viewport: ViewportProfile) {
       await expect(page.locator('[data-reference-assets-page] h1')).toHaveCount(1);
     }
     if (id === 'settings') {
+      const form = page.locator('form[data-settings-section="appearance"]');
+      await expect(form).toBeVisible();
+      expect(
+        await form.evaluate((element) =>
+          Math.abs(
+            element.getBoundingClientRect().right -
+              element.closest('.react-settings-layout')!.getBoundingClientRect().right,
+          ),
+        ),
+      ).toBeLessThanOrEqual(2);
       const samples = page.locator('.study-sample');
       await expect(samples).toHaveCount(4);
       expect(

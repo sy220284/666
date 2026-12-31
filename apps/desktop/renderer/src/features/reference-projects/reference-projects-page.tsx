@@ -292,7 +292,10 @@ function ProjectCard(props: {
         </span>
         <span className="reference-project-card__status">
           {project.status}
-          <WorkbenchIcon name="arrow" />
+          <span className="study-project-action">
+            {label}
+            <WorkbenchIcon name="arrow" />
+          </span>
         </span>
       </button>
       <div className="reference-project-card__body">

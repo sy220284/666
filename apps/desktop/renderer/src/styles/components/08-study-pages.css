@@ -1,3 +1,11 @@
+.react-main:has([data-study-banner]) {
+  --study-width: 1680px;
+}
+.react-main:has([data-study-banner])
+  > :is(.react-project-context, .react-safety-banner, .safety-banner) {
+  max-width: min(100%, var(--study-width));
+  margin-inline-start: max(0px, (100% - var(--study-width)) / 2);
+}
 /* Align destinations inside the shared shell, without changing the writing canvas. */
 :is(
   .reference-agent-page,
@@ -7,7 +15,7 @@
   .react-settings-page
 ):has(> [data-study-banner]) {
   width: 100%;
-  max-width: 1680px;
+  max-width: var(--study-width);
   min-width: 0;
   margin-inline: auto;
   padding: 0;
@@ -311,6 +319,47 @@ header[data-study-banner] p:not(.eyebrow) {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
 }
+@media (min-width: 1120px) {
+  .reference-project-card:only-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .reference-project-card:only-child .reference-project-card__cover {
+    min-height: clamp(204px, 12vw, 254px);
+    border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  }
+  .reference-project-card:only-child .reference-project-card__body {
+    align-content: center;
+    gap: var(--space-5);
+    padding: var(--space-7);
+  }
+  .reference-project-card:only-child time {
+    font-size: var(--type-control);
+  }
+  .react-settings-form[data-settings-section='appearance'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .react-settings-form[data-settings-section='appearance'] > :is(header, footer, .study-themes) {
+    grid-column: 1 / -1;
+  }
+  .react-settings-form[data-settings-section='appearance'] .study-sample {
+    padding: clamp(14px, 1.5vw, 24px);
+    gap: var(--space-4);
+  }
+}
+.react-settings-page header[data-study-banner] {
+  justify-content: flex-start;
+  gap: var(--space-6);
+}
+.react-settings-panel > form.react-settings-form[data-settings-section='appearance'] {
+  max-width: none;
+  min-width: 0;
+}
+.reference-skills-toolbar .reference-skills-search {
+  border-color: var(--color-border-strong);
+}
 .react-settings-layout {
   grid-template-columns: minmax(175px, 230px) minmax(0, 1fr);
   gap: 20px;
@@ -394,4 +443,9 @@ body[data-visual-theme-variant='high-contrast'] [data-study-banner]::before {
   .study-themes button[aria-pressed='true'] {
     outline: 2px solid Highlight;
   }
+}
+.study-project-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }

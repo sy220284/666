@@ -207,6 +207,23 @@ describe('M3-02 SceneBeat planning and正文 association', () => {
       });
       expect(preview.warnings.join('')).toContain('正文');
 
+      const readBeats = (chapterId: string) =>
+        harness.beats.list({ projectId: project.projectId, chapterId }).beats;
+      expect(readBeats(first.id)).toContainEqual(beat);
+      expect(readBeats(second.id)).toEqual([]);
+      expect(
+        await harness.drafts.open(randomUUID(), {
+          projectId: project.projectId,
+          chapterId: first.id,
+        }),
+      ).toEqual(sourceDraft);
+      expect(
+        await harness.drafts.open(randomUUID(), {
+          projectId: project.projectId,
+          chapterId: second.id,
+        }),
+      ).toEqual(targetDraft);
+
       const moved = await harness.beats.moveAcrossChapters(randomUUID(), {
         ...previewInput,
         planHash: preview.planHash,

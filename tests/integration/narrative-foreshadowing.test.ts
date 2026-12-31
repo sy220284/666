@@ -98,6 +98,21 @@ describe('M3-05 foreshadowing lifecycle', () => {
         relations: [],
       });
       const overdue = catalog.foreshadowings.find((item) => item.title === '逾期线索')!;
+
+      const attentionAt = (referenceChapterId: string) =>
+        harness.narrative
+          .list({
+            projectId: seeded.project.projectId,
+            query: '逾期线索',
+            includeResolved: true,
+            referenceChapterId,
+          })
+          .foreshadowings.find((item) => item.id === overdue.id)?.attention;
+      expect(
+        [seeded.chapter1, seeded.chapter2, seeded.chapter3, seeded.chapter4, seeded.chapter1].map(
+          (chapter) => attentionAt(chapter.id),
+        ),
+      ).toEqual(['none', 'due', 'due', 'overdue', 'none']);
       const atChapter4 = harness.narrative.list({
         projectId: seeded.project.projectId,
         query: '逾期线索',

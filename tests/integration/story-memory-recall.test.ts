@@ -235,6 +235,27 @@ describe('finalized long-form memory evidence', () => {
         .find((source) => source.sourceType === 'supplemental_search');
       expect(dependencyEvidence?.content).toContain(clue);
       expect(dependencyEvidence?.sourceVersionId).toBe(currentVersionId);
+
+      // Switch the authoritative version without rebuilding the supplemental index.
+      await workspace.writeProject(randomUUID(), project.projectId, (db) => {
+        db.prepare('UPDATE chapters SET final_version_id = ? WHERE id = ?').run(
+          displacedVersionId,
+          oldChapterId,
+        );
+      });
+      const revised = constraints.build({ ...input, query: '银羽使', maxSupplementalResults: 20 });
+      expect(Object.values(revised.sections).flat()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            chapterId: oldChapterId,
+            sourceVersionId: displacedVersionId,
+            content: expect.stringContaining('金钥匙'),
+          }),
+        ]),
+      );
+      expect(revised.sourceVersionIds).not.toContain(currentVersionId);
+      expect(JSON.stringify(revised.sections)).not.toContain(clue);
+      expect(JSON.stringify(revised.sections)).not.toContain('最终身份');
     } finally {
       await workspace.shutdown();
       await runtime.close();

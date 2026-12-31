@@ -15,6 +15,7 @@ import {
 } from '../../packages/core-service/src/longform-ai-service.js';
 import { ProjectStructureService } from '../../packages/core-service/src/project-structure.js';
 import { ProjectWorkspaceService } from '../../packages/core-service/src/project-workspace.js';
+import { StoryKnowledgeProjectionService } from '../../packages/core-service/src/story-knowledge-service.js';
 import { VersionService } from '../../packages/core-service/src/version.js';
 
 const temporaryDirectories: string[] = [];
@@ -519,7 +520,30 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
         });
         return Object.values(context.sections).flat();
       };
+      const story = new StoryKnowledgeProjectionService(harness.workspace);
+      const preview = () => {
+        const result = story.project({
+          projectId,
+          chapterId,
+          view: 'chapter_assist',
+          limit: 20,
+          preview: {
+            intent: {
+              runType: 'chapter',
+              source: { sourceType: 'direct_chapter_goal', chapterGoal: '铜铃' },
+              targetLanguage: 'zh-CN',
+              targetCharacters: 1000,
+              styleInstructions: [],
+            },
+          },
+        });
+        if (result.view !== 'chapter_assist' || !result.context) throw new Error('missing context');
+        return result.context;
+      };
       expect(sources().some((item) => item.sourceType === 'chapter_digest')).toBe(true);
+      const beforeMove = preview();
+      expect(beforeMove.chapters.map((item) => item.id)).toEqual([reveal.id, chapterId]);
+      expect(JSON.stringify(beforeMove.constraints.sections)).toContain(versionId);
       await harness.structure.moveChapter(randomUUID(), {
         projectId,
         chapterId,
@@ -531,6 +555,11 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
         scopeType: 'project',
         scopeId: projectId,
       });
+      const afterMove = preview();
+      expect(afterMove.chapters.map((item) => item.id)).toEqual([chapterId, reveal.id]);
+      expect(JSON.stringify(afterMove.constraints.sections)).not.toContain('幕后主使');
+      expect(JSON.stringify(afterMove.constraints.sections)).not.toContain(versionId);
+      expect(afterMove.constraints.sourceVersionIds).not.toContain(versionId);
       const after = sources();
       expect(after.some((item) => item.sourceVersionId === versionId)).toBe(false);
       expect(after.some((item) => item.content.includes('幕后主使'))).toBe(false);

@@ -89,6 +89,29 @@ describe('M13 创作建议稿复审和精准返修全链路', () => {
       const { project, chapter, draft } = await createTwoBlockDraft(harness);
       const projectId = project.projectId;
       const chapterId = chapter.id;
+      await container.generationServices.longform.updateSettings(randomUUID(), {
+        projectId,
+        authority: 'author',
+        expectedUpdatedAt: null,
+        settings: {
+          schemaVersion: 1,
+          activeStyleProfileId: null,
+          styleProfiles: [],
+          taskRoutes: (
+            [
+              { taskType: 'chapter', temperature: 0.8, maxOutputTokens: 8192 },
+              { taskType: 'validate', temperature: 0.1, maxOutputTokens: 4096 },
+              { taskType: 'rewrite', temperature: 0.5, maxOutputTokens: 2048 },
+            ] as const
+          ).map(({ taskType, temperature, maxOutputTokens }) => ({
+            taskType,
+            primaryProviderId: provider.id,
+            fallbackProviderIds: [],
+            minimumSupport: 'unverified',
+            parameters: { temperature, maxOutputTokens },
+          })),
+        },
+      });
       const identity = {
         projectId,
         chapterId,
@@ -314,6 +337,18 @@ describe('M13 创作建议稿复审和精准返修全链路', () => {
         draft.blocks,
       );
       expect(scripted.requests).toHaveLength(4);
+      expect(
+        scripted.requests.map(({ metadata, temperature, maxOutputTokens }) => ({
+          taskType: metadata.taskType,
+          temperature,
+          maxOutputTokens,
+        })),
+      ).toEqual([
+        { taskType: 'chapter', temperature: 0.8, maxOutputTokens: 8192 },
+        { taskType: 'validate', temperature: 0.1, maxOutputTokens: 4096 },
+        { taskType: 'rewrite', temperature: 0.5, maxOutputTokens: 2048 },
+        { taskType: 'validate', temperature: 0.1, maxOutputTokens: 4096 },
+      ]);
     } finally {
       tasks.close();
       await closeCandidateApplyHarness(harness);

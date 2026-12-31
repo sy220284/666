@@ -2,6 +2,8 @@ import { performance } from 'node:perf_hooks';
 
 import {
   ProviderConnectionTestResultSchema,
+  ProviderModelCatalogResultSchema,
+  type ProviderModelCatalogResult,
   ProviderSummarySchema,
   type ProviderConfig,
   type ProviderConnectionTestResult,
@@ -11,6 +13,7 @@ import {
 import { createProviderAdapter } from './provider-adapter-runtime.js';
 import type { ProviderAdapterDependencies } from './provider-adapters.js';
 import { createReplayableAbortBoundary } from './provider-abort-signal.js';
+import { ProviderRuntimeError } from './provider-errors.js';
 import {
   resolveProviderEndpoint,
   validateProviderEndpoint,
@@ -31,7 +34,11 @@ export function summarizeProviderConfig(config: ProviderConfig): ProviderSummary
     model: config.model,
     timeoutMs: config.timeoutMs,
     options: config.options,
-    credentialConfigured: config.credentialRef !== null,
+    credentialConfigured:
+      config.credentialRef !== null &&
+      (config.protocol !== 'openai_compatible' ||
+        !config.options.chatgptPlan ||
+        config.options.chatgptPlan === 'enabled'),
     endpoint: validateProviderEndpoint(config.baseUrl),
     createdAt: config.createdAt,
     updatedAt: config.updatedAt,
@@ -43,6 +50,54 @@ export class ProviderConnectionService {
 
   constructor(options: ProviderConnectionServiceOptions = {}) {
     this.#options = options;
+  }
+
+  async listModels(
+    config: ProviderConfig,
+    credential: string | null,
+    signal?: AbortSignal,
+  ): Promise<ProviderModelCatalogResult> {
+    // Include DNS resolution in the catalog deadline. A lookup finishing after
+    // cancellation never starts a network request.
+    const deadline = AbortSignal.timeout(Math.min(config.timeoutMs, 12_000));
+    const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    const aborted = () =>
+      new ProviderRuntimeError(
+        signal?.aborted ? 'COMMON_CANCELLED_004' : 'AI_REQUEST_TIMEOUT_006',
+        'Model catalog request was interrupted.',
+        !signal?.aborted,
+      );
+    if (combined.aborted) throw aborted();
+    let onAbort: (() => void) | undefined;
+    const interrupted = new Promise<never>((_resolve, reject) => {
+      onAbort = () => reject(aborted());
+      combined.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      const binding = await Promise.race([
+        this.#options.lookup
+          ? resolveProviderEndpoint(config.baseUrl, this.#options.lookup)
+          : resolveProviderEndpoint(config.baseUrl),
+        interrupted,
+      ]);
+      if (combined.aborted) throw aborted();
+      const provider = createProviderAdapter(config, credential, {
+        binding,
+        ...(this.#options.fetch ? { fetch: this.#options.fetch } : {}),
+      });
+      const catalog = await Promise.race([provider.listModels(combined), interrupted]);
+      return ProviderModelCatalogResultSchema.parse({
+        ...catalog,
+        providerId: config.id,
+        configUpdatedAt: config.updatedAt,
+        checkedAt: (this.#options.clock?.now() ?? new Date()).toISOString(),
+      });
+    } catch (error) {
+      if (combined.aborted) throw aborted();
+      throw error;
+    } finally {
+      if (onAbort) combined.removeEventListener('abort', onAbort);
+    }
   }
 
   async test(

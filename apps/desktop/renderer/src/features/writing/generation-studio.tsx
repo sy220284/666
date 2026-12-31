@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import type { MemoryRecallSelection } from '@worldforge/contracts';
 import type {
   CandidateSummary,
   GenerationIntent,
@@ -24,7 +26,11 @@ export type {
 } from './generation-modes.js';
 
 interface GenerationStudioProps {
+  readonly chapterWorkflow?: ReactNode;
   readonly previewScope?: PreviewScope;
+  readonly memoryRecallSelection?: MemoryRecallSelection | undefined;
+  readonly onMemoryRecallSelectionChange?:
+    ((value: MemoryRecallSelection | undefined) => void) | undefined;
   readonly activeRun: GenerationRun | null;
   readonly disclosureMode?: AppDisclosureMode;
   readonly acknowledgeStaleSkeleton: boolean;
@@ -94,18 +100,33 @@ export function GenerationStudio(props: GenerationStudioProps) {
   } = props;
 
   const skeleton = skeletonCandidates.find((item) => item.candidateId === selectedSkeletonId);
+  const activeProvider = providers.find(
+    (provider) => provider.id === (activeRun?.providerId ?? providerId),
+  );
+  const planInUse =
+    activeProvider?.protocol === 'openai_compatible' && Boolean(activeProvider.options.chatgptPlan);
 
   return (
     <section className="generation-studio" data-generation-studio>
       <header>
         <div>
           <h3>生成任务</h3>
-          <p>进度来自已保存的生成记录与任务状态，不使用模拟百分比。</p>
+          <p>选择本次写作任务，补充要求后开始生成。</p>
+          {planInUse ? (
+            <p data-chatgpt-plan-in-use>
+              使用 ChatGPT 套餐 ·{' '}
+              <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">
+                管理用量
+              </a>
+            </p>
+          ) : null}
         </div>
         <span
           className="generation-run-state"
           data-generation-run-status
           data-status={activeRun?.status ?? 'idle'}
+          role="status"
+          aria-live="polite"
         >
           {generationStatus}
         </span>
@@ -131,6 +152,13 @@ export function GenerationStudio(props: GenerationStudioProps) {
           onClick={() => props.onGenerationModeChange('rewrite')}
         >
           改写选中内容
+        </button>
+        <button
+          type="button"
+          aria-pressed={generationMode === 'merge'}
+          onClick={() => props.onGenerationModeChange('merge')}
+        >
+          融合建议稿
         </button>
       </div>
       {generationMode === 'chapter' ? (
@@ -167,6 +195,8 @@ export function GenerationStudio(props: GenerationStudioProps) {
               providers={providers}
               providerId={providerId}
               intent={buildChapterIntent(props)}
+              onMemoryRecallSelectionChange={props.onMemoryRecallSelectionChange}
+              readOnly={readOnly}
               onAddNote={(text) =>
                 props.onGenerationInstructionChange(
                   [generationInstruction.trim(), text].filter(Boolean).join('\n'),
@@ -206,6 +236,9 @@ export function GenerationStudio(props: GenerationStudioProps) {
                 {providers.map((provider) => (
                   <option key={provider.id} value={provider.id}>
                     {provider.name} · {provider.model}
+                    {provider.protocol === 'openai_compatible' && provider.options.chatgptPlan
+                      ? ' · 套餐额度'
+                      : ''}
                   </option>
                 ))}
               </select>
@@ -429,6 +462,7 @@ export function GenerationStudio(props: GenerationStudioProps) {
           选择同一正文段落内的文字可精确改写；跨段落、空选区或锁定段落不会作为选区来源。
         </p>
       ) : null}
+      {generationMode === 'chapter' ? props.chapterWorkflow : null}
       <div className="inline-actions">
         <button
           className="primary-button"

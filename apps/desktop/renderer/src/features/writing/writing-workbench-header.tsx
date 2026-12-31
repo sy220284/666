@@ -38,84 +38,90 @@ export function WritingWorkbenchHeader({
   toggleFocusMode,
 }: WritingWorkbenchHeaderProps) {
   return (
-    <header className="feature-heading writing-heading">
-      <div className="writing-heading__identity">
-        <button
-          className="quiet-button"
-          data-back-project
-          type="button"
-          onPointerDownCapture={rememberCurrentSelection}
-          onClick={() => void backToProject()}
-        >
-          返回
-        </button>
-        <div>
-          <h1>{chapter ? `${project.name} · ${chapter.title}` : project.name}</h1>
+    <header className="feature-heading writing-heading" data-writing-panel={panel}>
+      <div className="writing-heading__topline">
+        <div className="writing-heading__identity">
+          <button
+            className="quiet-button"
+            data-back-project
+            type="button"
+            onPointerDownCapture={rememberCurrentSelection}
+            onClick={() => void backToProject()}
+          >
+            返回
+          </button>
+          <div>
+            <p className="writing-heading__eyebrow">{project.name}</p>
+            <h1>{chapter?.title ?? '选择章节开始写作'}</h1>
+          </div>
+        </div>
+        <div className="feature-heading__actions writing-heading__actions">
+          <button
+            aria-pressed={outlineVisible}
+            data-toggle-writing-outline
+            type="button"
+            onClick={() => setOutlineVisible((visible) => !visible)}
+          >
+            {outlineVisible ? '隐藏目录' : '显示目录'}
+          </button>
+          <button
+            aria-pressed={contextVisible}
+            data-toggle-writing-context
+            type="button"
+            onClick={() => setContextVisible((visible) => !visible)}
+          >
+            {contextVisible ? '隐藏写作辅助' : '显示写作辅助'}
+          </button>
+          <button
+            aria-pressed={focusMode}
+            data-toggle-focus-mode
+            type="button"
+            onPointerDownCapture={rememberCurrentSelection}
+            onClick={toggleFocusMode}
+          >
+            {focusMode ? '退出沉浸' : '沉浸写作'}
+          </button>
+        </div>
+      </div>
+      <div className="writing-heading__workspace-bar">
+        <nav className="writing-panel-nav" aria-label="章节工作区">
+          <button
+            aria-current={panel === 'editor' ? 'page' : undefined}
+            type="button"
+            onClick={() => onPanelChange('editor')}
+          >
+            {panel === 'editor' ? '正文' : '返回正文'}
+          </button>
+          <button
+            data-open-candidate-preview
+            type="button"
+            aria-current={panel === 'candidates' ? 'page' : undefined}
+            disabled={!chapter}
+            onPointerDownCapture={rememberCurrentSelection}
+            onClick={() => onPanelChange('candidates')}
+          >
+            智能助手
+          </button>
+          <button
+            data-open-versions
+            data-create-version
+            type="button"
+            aria-current={panel === 'versions' ? 'page' : undefined}
+            disabled={!chapter}
+            onPointerDownCapture={rememberCurrentSelection}
+            onClick={() => onPanelChange('versions')}
+          >
+            历史版本
+          </button>
+        </nav>
+        {editorFailure || panel !== 'editor' ? (
           <p
             className={editorFailure ? 'writing-save-state is-error' : 'writing-save-state'}
-            data-writing-save-state
+            data-writing-header-state
           >
             {editorState}
           </p>
-        </div>
-      </div>
-      <div className="feature-heading__actions writing-heading__actions">
-        {panel !== 'editor' ? (
-          <button type="button" onClick={() => onPanelChange('editor')}>
-            返回正文
-          </button>
         ) : null}
-        <button
-          aria-pressed={outlineVisible}
-          data-toggle-writing-outline
-          type="button"
-          onClick={() => setOutlineVisible((visible) => !visible)}
-        >
-          {outlineVisible ? '隐藏目录' : '显示目录'}
-        </button>
-        <button
-          aria-pressed={contextVisible}
-          data-toggle-writing-context
-          type="button"
-          onClick={() => setContextVisible((visible) => !visible)}
-        >
-          {contextVisible ? '隐藏写作辅助' : '显示写作辅助'}
-        </button>
-        <button
-          data-open-candidate-preview
-          type="button"
-          className={panel === 'candidates' ? 'is-active' : ''}
-          disabled={!chapter}
-          onPointerDownCapture={rememberCurrentSelection}
-          onClick={() => onPanelChange('candidates')}
-        >
-          智能助手
-        </button>
-        <button
-          aria-pressed={focusMode}
-          data-toggle-focus-mode
-          type="button"
-          onPointerDownCapture={rememberCurrentSelection}
-          onClick={toggleFocusMode}
-        >
-          {focusMode ? '退出沉浸' : '沉浸写作'}
-        </button>
-        <details className="writing-more-menu">
-          <summary>更多</summary>
-          <div className="writing-more-menu__panel">
-            <button
-              data-open-versions
-              data-create-version
-              type="button"
-              className={panel === 'versions' ? 'is-active' : ''}
-              disabled={!chapter}
-              onPointerDownCapture={rememberCurrentSelection}
-              onClick={() => onPanelChange('versions')}
-            >
-              历史版本
-            </button>
-          </div>
-        </details>
       </div>
     </header>
   );

@@ -113,6 +113,13 @@ export const AiTaskRouteSchema = z
     primaryProviderId: ProviderConfigIdSchema.nullable(),
     fallbackProviderIds: z.array(ProviderConfigIdSchema).max(16),
     minimumSupport: z.enum(['verified', 'limited', 'unverified']),
+    parameters: z
+      .strictObject({
+        temperature: z.number().finite().min(0).max(2).optional(),
+        reasoningEffort: z.enum(['low', 'medium', 'high']).optional(),
+        maxOutputTokens: z.number().int().min(512).max(1_000_000).optional(),
+      })
+      .optional(),
   })
   .superRefine((route, context) => {
     if (new Set(route.fallbackProviderIds).size !== route.fallbackProviderIds.length) {
@@ -250,6 +257,7 @@ export const AiTaskRouteCandidateSchema = z.strictObject({
   providerId: ProviderConfigIdSchema,
   model: z.string().trim().min(1).max(256),
   credentialConfigured: z.boolean(),
+  providerUpdatedAt: z.iso.datetime().optional(),
 });
 
 export const AiTaskRouteResolveInputSchema = z.strictObject({

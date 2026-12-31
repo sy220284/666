@@ -1,9 +1,11 @@
+import { queueExcerpt } from './generation/chapter-workflow-record.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
 import {
   DraftBlockAttributesSchema,
   DraftEntityIdSchema,
+  type ChapterWorkflowRecord,
   type CandidateBlockInput,
   type CandidateRewriteAnchor,
   type ProseCandidateDocument,
@@ -57,6 +59,7 @@ interface DraftBlockRow {
 }
 
 interface SceneBeatRow {
+  readonly viewpoint: string | null;
   readonly id: string;
   readonly title: string;
   readonly goal: string;
@@ -204,7 +207,8 @@ function sceneBeats(
     database
       .prepare(
         `SELECT id, title, goal, core_conflict AS coreConflict,
-              expected_result AS expectedResult, order_key AS orderKey
+              expected_result AS expectedResult, order_key AS orderKey,
+ CASE viewpoint WHEN 'observer' THEN '旁观' WHEN 'omniscient' THEN '全知' ELSE (SELECT e.name FROM entities e WHERE e.project_id=scene_beats.project_id AND e.id=scene_beats.viewpoint AND e.entity_type='character' AND e.status='active') END AS viewpoint
          FROM scene_beats
         WHERE project_id = ? AND chapter_id = ? AND deleted_at IS NULL
           AND id IN (${placeholders})
@@ -224,7 +228,15 @@ function sceneBeats(
 function requiredBeat(row: SceneBeatRow): RequiredBeat {
   return {
     beatId: row.id,
-    event: [row.title, row.goal, row.coreConflict, row.expectedResult].filter(Boolean).join('；'),
+    event: [
+      row.title,
+      row.viewpoint ? '叙事视角：' + row.viewpoint : null,
+      row.goal,
+      row.coreConflict,
+      row.expectedResult,
+    ]
+      .filter(Boolean)
+      .join('；'),
   };
 }
 
@@ -361,6 +373,10 @@ export class GenerationSourceResolver {
         ],
       };
     });
+  }
+
+  previousExcerpt(projectId: string, record: ChapterWorkflowRecord) {
+    return this.#workspace.readProject(projectId, (db) => queueExcerpt(db, projectId, record));
   }
 
   resolveChapter(

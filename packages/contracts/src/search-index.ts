@@ -18,6 +18,13 @@ export const SearchIndexStateSchema = z.strictObject({
 });
 
 export const SearchProjectInputSchema = z.strictObject({
+  filters: z
+    .strictObject({
+      required: z.string().trim().min(1).max(120).optional(),
+      excluded: z.string().trim().min(1).max(120).optional(),
+      caseSensitive: z.boolean(),
+    })
+    .optional(),
   projectId: ProjectIdSchema,
   query: z.string().trim().min(1).max(500),
   sourceTypes: z.array(SearchSourceTypeSchema).min(1).max(4).optional(),

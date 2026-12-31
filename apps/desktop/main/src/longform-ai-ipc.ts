@@ -4,6 +4,8 @@ import {
   AiTaskRouteResolutionResultSchema,
   CoreProjectOperationSchema,
   LONGFORM_AI_COMMANDS,
+  PROVIDER_CORE_OPERATIONS,
+  AiTaskRouteResolveInputSchema,
   LONGFORM_AI_IPC_CHANNELS,
   LongformAiEvaluateStyleCommandSchema,
   LongformAiGetSettingsCommandSchema,
@@ -94,9 +96,42 @@ export function registerLongformAiIpc(options: LongformAiIpcOptions): () => void
           },
         });
       }
+      let payload: unknown = parsed.data.payload;
+      if (registration.command === LONGFORM_AI_COMMANDS.resolveTaskRoute) {
+        const input = AiTaskRouteResolveInputSchema.parse(payload);
+        const saved = await options.supervisor.invokeProviderOperation(randomUUID(), {
+          operation: PROVIDER_CORE_OPERATIONS.list,
+        });
+        if (!saved.ok || saved.operation !== PROVIDER_CORE_OPERATIONS.list) {
+          const code = saved.ok ? 'COMMON_INTERNAL_999' : saved.errorCode;
+          return registration.resultSchema.parse({
+            ok: false,
+            requestId: parsed.data.requestId,
+            error: { code, ...coreOperationFailureSemantics(code, registration.fallback, 'query') },
+          });
+        }
+        // Renderer chooses candidates, but Main supplies their current model and credential state.
+        const byId = new Map(saved.data.providers.map((provider) => [provider.id, provider]));
+        payload = {
+          ...input,
+          candidates: input.candidates.flatMap((candidate) => {
+            const current = byId.get(candidate.providerId);
+            return current
+              ? [
+                  {
+                    providerId: current.id,
+                    model: current.model,
+                    credentialConfigured: current.credentialConfigured,
+                    providerUpdatedAt: current.updatedAt,
+                  },
+                ]
+              : [];
+          }),
+        };
+      }
       const operation = CoreProjectOperationSchema.parse({
         operation: registration.command,
-        input: parsed.data.payload,
+        input: payload,
       });
       const result = await options.supervisor.invokeProjectOperation(
         parsed.data.requestId,

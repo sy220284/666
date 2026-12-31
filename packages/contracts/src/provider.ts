@@ -14,6 +14,8 @@ export const PROVIDER_IPC_CHANNELS = {
   providerSave: 'worldforge:provider:save',
   providerRemove: 'worldforge:provider:remove',
   providerTestConnection: 'worldforge:provider:test-connection',
+  providerListModels: 'worldforge:provider:list-models',
+  providerCancelSignIn: 'worldforge:provider:cancel-sign-in',
 } as const;
 
 export const PROVIDER_COMMANDS = {
@@ -21,6 +23,8 @@ export const PROVIDER_COMMANDS = {
   providerSave: 'ai.provider.save',
   providerRemove: 'ai.provider.remove',
   providerTestConnection: 'ai.provider.testConnection',
+  providerListModels: 'ai.provider.listModels',
+  providerCancelSignIn: 'ai.provider.cancelSignIn',
 } as const;
 
 export const PROVIDER_CORE_OPERATIONS = {
@@ -29,6 +33,7 @@ export const PROVIDER_CORE_OPERATIONS = {
   upsert: 'provider.config.upsert',
   remove: 'provider.config.remove',
   testConnection: 'provider.connection.test',
+  listModels: 'provider.models.list',
 } as const;
 
 export const ProviderEndpointScopeSchema = z.enum(['loopback', 'lan', 'external']);
@@ -64,6 +69,8 @@ export const ProviderEditableConfigSchema = z.discriminatedUnion('protocol', [
 export const ProviderCredentialChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('preserve') }),
   z.strictObject({ action: z.literal('remove') }),
+  z.strictObject({ action: z.literal('chatgpt_sign_in'), attemptId: z.uuid().optional() }),
+  z.strictObject({ action: z.literal('chatgpt_sign_out') }),
   z.strictObject({
     action: z.literal('replace'),
     credential: z.string().min(1).max(32_768),
@@ -76,6 +83,22 @@ export const ProviderSaveInputSchema = z
     credential: ProviderCredentialChangeSchema,
   })
   .superRefine((input, context) => {
+    const plan =
+      input.config.protocol === 'openai_compatible' && Boolean(input.config.options.chatgptPlan);
+    const action = input.credential.action;
+    if (
+      (plan &&
+        (input.config.baseUrl !== 'https://api.openai.com/v1' ||
+          action === 'replace' ||
+          action === 'remove')) ||
+      (!plan && (action === 'chatgpt_sign_in' || action === 'chatgpt_sign_out'))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['credential'],
+        message: 'ChatGPT plan authentication must use its official account flow.',
+      });
+    }
     if (input.config.protocol === 'custom') {
       context.addIssue({
         code: 'custom',
@@ -113,6 +136,35 @@ export const ProviderConnectionTestResultSchema = z.strictObject({
   warnings: z.array(z.string().min(1).max(512)).max(32),
 });
 
+export const ProviderModelIdSchema = z
+  .string()
+  .min(1)
+  .max(256)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._/:+@-]*$/u);
+export const ProviderModelCatalogInputSchema = z.strictObject({
+  providerId: ProviderConfigIdSchema,
+  force: z.boolean(),
+});
+export const ProviderModelCatalogResultSchema = z
+  .strictObject({
+    providerId: ProviderConfigIdSchema,
+    configUpdatedAt: z.iso.datetime(),
+    status: z.enum(['available', 'unsupported']),
+    models: z.array(ProviderModelIdSchema).max(1000),
+    displayNames: z.record(ProviderModelIdSchema, z.string().min(1).max(256)).optional(),
+    complete: z.boolean(),
+    checkedAt: z.iso.datetime(),
+  })
+  .refine(
+    (catalog) =>
+      new Set(catalog.models).size === catalog.models.length &&
+      Object.keys(catalog.displayNames ?? {}).every((id) => catalog.models.includes(id)) &&
+      (catalog.status === 'available'
+        ? catalog.models.length > 0
+        : catalog.models.length === 0 && !catalog.complete),
+    { message: 'The model catalog metadata is inconsistent.' },
+  );
+
 const commandEnvelope = {
   protocolVersion: z.literal(TASK_PROTOCOL_VERSION),
   requestId: z.uuid(),
@@ -140,6 +192,17 @@ export const ProviderTestConnectionCommandSchema = z.strictObject({
   payload: z.strictObject({ providerId: ProviderConfigIdSchema }),
 });
 
+export const ProviderCancelSignInCommandSchema = z.strictObject({
+  ...commandEnvelope,
+  command: z.literal(PROVIDER_COMMANDS.providerCancelSignIn),
+  payload: z.strictObject({ providerId: ProviderConfigIdSchema, attemptId: z.uuid() }),
+});
+export const ProviderListModelsCommandSchema = z.strictObject({
+  ...commandEnvelope,
+  command: z.literal(PROVIDER_COMMANDS.providerListModels),
+  payload: ProviderModelCatalogInputSchema,
+});
+
 const publicFailure = z.strictObject({
   ok: z.literal(false),
   requestId: z.uuid(),
@@ -162,11 +225,16 @@ function resultSchema<Data extends z.ZodType>(data: Data) {
 export const ProviderListResultSchema = resultSchema(
   z.strictObject({ providers: z.array(ProviderSummarySchema) }),
 );
+export const ProviderCancelSignInResultSchema = resultSchema(
+  z.strictObject({ cancelled: z.boolean() }),
+);
 export const ProviderSummaryResultSchema = resultSchema(ProviderSummarySchema);
 export const ProviderRemoveResultSchema = resultSchema(z.strictObject({ removed: z.boolean() }));
 export const ProviderConnectionTestResultEnvelopeSchema = resultSchema(
   ProviderConnectionTestResultSchema,
 );
+
+export const ProviderModelCatalogEnvelopeSchema = resultSchema(ProviderModelCatalogResultSchema);
 
 export const CoreProviderOperationSchema = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal(PROVIDER_CORE_OPERATIONS.list) }),
@@ -181,6 +249,11 @@ export const CoreProviderOperationSchema = z.discriminatedUnion('operation', [
   z.strictObject({
     operation: z.literal(PROVIDER_CORE_OPERATIONS.remove),
     providerId: ProviderConfigIdSchema,
+  }),
+  z.strictObject({
+    operation: z.literal(PROVIDER_CORE_OPERATIONS.listModels),
+    config: ProviderConfigSchema,
+    credential: z.string().min(1).max(32_768).nullable(),
   }),
   z.strictObject({
     operation: z.literal(PROVIDER_CORE_OPERATIONS.testConnection),
@@ -211,6 +284,7 @@ export const CoreProviderResultSchema = z.union([
   coreSuccess(PROVIDER_CORE_OPERATIONS.upsert, ProviderSummarySchema),
   coreSuccess(PROVIDER_CORE_OPERATIONS.remove, z.strictObject({ removed: z.boolean() })),
   coreSuccess(PROVIDER_CORE_OPERATIONS.testConnection, ProviderConnectionTestResultSchema),
+  coreSuccess(PROVIDER_CORE_OPERATIONS.listModels, ProviderModelCatalogResultSchema),
   z.strictObject({
     ok: z.literal(false),
     operation: z.enum(PROVIDER_CORE_OPERATIONS),
@@ -225,5 +299,7 @@ export type ProviderCredentialChange = z.infer<typeof ProviderCredentialChangeSc
 export type ProviderSaveInput = z.infer<typeof ProviderSaveInputSchema>;
 export type ProviderSummary = z.infer<typeof ProviderSummarySchema>;
 export type ProviderConnectionTestResult = z.infer<typeof ProviderConnectionTestResultSchema>;
+export type ProviderModelCatalogInput = z.infer<typeof ProviderModelCatalogInputSchema>;
+export type ProviderModelCatalogResult = z.infer<typeof ProviderModelCatalogResultSchema>;
 export type CoreProviderOperation = z.infer<typeof CoreProviderOperationSchema>;
 export type CoreProviderResult = z.infer<typeof CoreProviderResultSchema>;

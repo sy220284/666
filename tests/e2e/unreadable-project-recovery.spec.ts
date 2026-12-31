@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 
+import { clickProjectControl } from './author-shell-navigation.js';
 import { corruptSqliteHeader } from '../../packages/testkit/src/index.js';
 import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
 
@@ -76,7 +77,6 @@ test('browses and exports a Version from a verified checkpoint when project.sqli
     await page.locator('[data-save-draft]').click();
     await expect(page.locator('[data-draft-state]')).toHaveText(/^已手动保存$/u);
     await page.locator('[data-draft-more-actions] > summary').click();
-    await page.locator('details.writing-more-menu > summary').click();
     await page.locator('[data-create-version]').click();
     await page.locator('[data-version-title]').fill('物理损坏可导出版本');
     await page.locator('[data-version-label]').fill('恢复验证');
@@ -86,13 +86,13 @@ test('browses and exports a Version from a verified checkpoint when project.sqli
     await page.locator('[data-close-versions]').click();
     await page.locator('[data-back-project]').click();
 
-    await page.locator('[data-open-recovery]').click();
+    await clickProjectControl(page, '[data-open-recovery]');
     await page.locator('[data-create-checkpoint]').click();
     await expect(page.locator('[data-recovery-checkpoints] .recovery-row')).toHaveCount(1, {
       timeout: 10_000,
     });
     await page.locator('[data-close-recovery]').click();
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'closed');
   } finally {
     await closeGracefully(first);
@@ -109,6 +109,7 @@ test('browses and exports a Version from a verified checkpoint when project.sqli
   try {
     const page = await second.firstWindow();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+    await page.locator('.home-utilities > summary').click();
     await page.locator('[data-recover-unreadable-project]').click();
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'read-only');
     await expect(page.locator('[data-active-project-readonly]')).toContainText('integrity-failed');
@@ -133,12 +134,12 @@ test('browses and exports a Version from a verified checkpoint when project.sqli
     expect(await readFile(databasePath)).toEqual(damagedSource);
 
     await page.locator('[data-close-recovery]').click();
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     const recoveredCard = page.locator('[data-recent-card]').filter({ hasText: '恢复副本' });
     await expect(recoveredCard).toHaveCount(1);
     await recoveredCard.locator('[data-open-recent]').click();
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'open');
-    await expect(page.locator('[data-active-project-mode]')).toContainText('可写');
+    await expect(page.locator('[data-active-project-mode]')).toContainText('已打开');
   } finally {
     await closeGracefully(second);
   }

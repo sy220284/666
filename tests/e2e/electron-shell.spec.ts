@@ -12,6 +12,12 @@ import {
 } from '@playwright/test';
 import type { AppearancePreferences, WorldforgeBridge } from '@worldforge/contracts';
 
+import {
+  clickProjectControl,
+  openAuthorCommand,
+  openPrimaryNavigation,
+  openProjectControls,
+} from './author-shell-navigation.js';
 import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
 import { confirmAuthorDialog } from './author-dialog.js';
 
@@ -62,11 +68,12 @@ async function closeGracefully(application: ElectronApplication): Promise<void> 
 
 async function openDetails(page: Page, selector: string): Promise<void> {
   const details = page.locator(selector);
-  if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
+  if ((await details.getAttribute('open')) === null)
+    await details.locator(':scope > summary').click();
 }
 
 async function openCompletePlanning(page: Page): Promise<void> {
-  await page.locator('[data-open-planning]').click();
+  await openAuthorCommand(page, 'navigation.planning', '创作规划');
   await expect(page.locator('[data-planning-dialog]')).toBeVisible();
   const beginner = page.locator('[data-planning-disclosure="beginner"]');
   if (await beginner.isVisible()) {
@@ -113,7 +120,7 @@ async function captureMatrixScreenshot(
 
 async function setAppearance(page: Page, appearance: AppearancePreferences): Promise<void> {
   await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
-  await page.locator('[data-open-settings]').click();
+  await openPrimaryNavigation(page, 'settings');
   await page.locator('[data-settings-navigation="editor"]').click();
   await page.locator('[data-body-font-size]').fill(String(appearance.bodyFontSize));
   await page.locator('[data-content-width]').selectOption(appearance.contentWidth);
@@ -131,6 +138,24 @@ async function setAppearance(page: Page, appearance: AppearancePreferences): Pro
     return bridge.app.getWindowPreferences();
   });
   expect(stored).toMatchObject({ ok: true, data: appearance });
+  await page.locator('[data-close-settings]').click();
+}
+
+// Alignment changes do not require resaving the unchanged editor preferences.
+async function setWorkspaceAlignment(
+  page: Page,
+  workspaceAlignment: AppearancePreferences['workspaceAlignment'],
+): Promise<void> {
+  await openPrimaryNavigation(page, 'settings');
+  await page.locator('[data-settings-navigation="appearance"]').click();
+  await page.locator('select[data-workspace-alignment]').selectOption(workspaceAlignment);
+  await page.locator('[data-save-appearance]').click();
+  await expect(page.locator('[data-settings-status]')).toHaveText('显示设置已保存到应用数据库。');
+  const stored = await page.evaluate(async () => {
+    const bridge = (globalThis as unknown as { readonly worldforge: WorldforgeBridge }).worldforge;
+    return bridge.app.getWindowPreferences();
+  });
+  expect(stored).toMatchObject({ ok: true, data: { ...defaultAppearance, workspaceAlignment } });
   await page.locator('[data-close-settings]').click();
 }
 
@@ -229,6 +254,7 @@ test('completes atomic onboarding and exports only the confirmed diagnostic allo
   try {
     const page = await application.firstWindow();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+    await page.locator('.home-utilities > summary').click();
     await expect(page.locator('[data-onboarding-entry]')).toHaveCount(5);
     await page.locator('[data-onboarding-entry="sample"]').click();
     await expect(page.locator('[data-project-name]')).toHaveValue('雾港来信（练习）');
@@ -294,7 +320,7 @@ test('completes atomic onboarding and exports only the confirmed diagnostic allo
     });
     database.close();
 
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await page.locator('[data-settings-navigation="advanced"]').click();
     await page.getByRole('button', { name: '预览诊断清单' }).click();
     await expect(page.locator('[data-diagnostic-preview]')).toContainText('project-content');
@@ -325,7 +351,15 @@ test('renders only persisted recent projects and restores general settings after
   await firstWindow.waitForFunction(() => document.body.dataset.rendererReady === 'true');
   await expect(firstWindow.locator('[data-recent-empty]')).toBeVisible();
   await expect(firstWindow.locator('[data-recent-card]')).toHaveCount(0);
-  await firstWindow.locator('[data-open-settings]').click();
+  // Seed a real persisted legacy preference, then reopen the renderer as an upgraded author would.
+  const legacySettings = await firstWindow.evaluate(async () => {
+    const bridge = (globalThis as unknown as { readonly worldforge: WorldforgeBridge }).worldforge;
+    return bridge.settings.set({ themeId: 'theme-b' });
+  });
+  expect(legacySettings).toMatchObject({ ok: true, data: { settings: { themeId: 'theme-b' } } });
+  await firstWindow.reload();
+  await firstWindow.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+  await openPrimaryNavigation(firstWindow, 'settings');
   await expect(firstWindow.locator('[data-settings-dialog]')).toBeVisible();
   await firstWindow.locator('[data-default-mode]').selectOption('professional');
   await firstWindow.locator('[data-save-settings]').click();
@@ -343,7 +377,7 @@ test('renders only persisted recent projects and restores general settings after
     data: { settings: { defaultMode: 'professional' } },
   });
   await firstWindow.locator('[data-settings-navigation="appearance"]').click();
-  await firstWindow.locator('[data-theme-id]').selectOption('theme-b');
+  await expect(firstWindow.locator('[data-theme-id]')).toHaveCount(0);
   await firstWindow.locator('[data-theme-variant]').selectOption('dark');
   await firstWindow.locator('[data-reduce-motion]').check();
   await firstWindow.locator('[data-save-settings]').click();
@@ -394,14 +428,16 @@ test('renders only persisted recent projects and restores general settings after
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
     await expect(page.locator('[data-recent-card]')).toHaveCount(2);
     await expect(page.locator('[data-project-missing="true"]')).toContainText('路径已丢失');
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await expect(page.locator('[data-default-mode]')).toHaveValue('professional');
     await page.locator('[data-settings-navigation="appearance"]').click();
-    await expect(page.locator('[data-theme-id]')).toHaveValue('theme-b');
+    await expect(page.locator('[data-theme-id]')).toHaveCount(0);
+    await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-b');
     await expect(page.locator('[data-theme-variant]')).toHaveValue('dark');
     await expect(page.locator('[data-reduce-motion]')).toBeChecked();
     await page.locator('[data-close-settings]').click();
 
+    await page.locator('[data-project-missing="true"] .home-project-menu > summary').click();
     await page.locator('[data-project-missing="true"] [data-remove-recent]').click();
     await expect(page.locator('[data-recent-card]')).toHaveCount(1);
     const storedCount = await page.evaluate(async () => {
@@ -494,7 +530,7 @@ test('creates, reopens, moves, and protects a future-schema project through the 
     );
     await page.locator('[data-close-planning]').click();
 
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'closed');
     await expect(page.locator('[data-recent-card]')).toHaveCount(1);
     await page.locator('[data-open-recent]').click();
@@ -505,14 +541,14 @@ test('creates, reopens, moves, and protects a future-schema project through the 
     );
     await expect(page.locator('[data-chapter-title="第二章"]')).toBeVisible();
 
-    await page.locator('[data-move-project]').click();
+    await clickProjectControl(page, '[data-move-project]');
     await expect(page.locator('[data-project-operation-status]')).toContainText('校验通过');
     await expect(page.locator('[data-active-project-path]')).toHaveText(
       await realpath(movedWorkspace),
     );
     expect(await readdir(moveParent)).toContain('夜航.worldforge');
     expect(await readdir(createParent)).not.toContain('夜航.worldforge');
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'closed');
     await closeGracefully(application);
     applicationClosed = true;
@@ -538,8 +574,9 @@ test('creates, reopens, moves, and protects a future-schema project through the 
     await expect(reopenedPage.locator('[data-active-project-readonly]')).toContainText(
       'future-schema',
     );
+    await openProjectControls(reopenedPage);
     await expect(reopenedPage.locator('[data-move-project]')).toBeDisabled();
-    await reopenedPage.locator('[data-close-project]').click();
+    await clickProjectControl(reopenedPage, '[data-close-project]');
     await expect(reopenedPage.locator('body')).toHaveAttribute('data-project-state', 'closed');
   } finally {
     await closeGracefully(reopened);
@@ -806,7 +843,7 @@ test('edits, sanitizes, saves, and rebuilds a four-block Draft through the deskt
     );
 
     await page.locator('[data-back-project]').click();
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     await page.locator('[data-open-recent]').click();
     await expect(page.locator('[data-draft-workspace]')).toBeVisible();
     await expect(page.locator('[data-draft-state]')).toHaveText('已从正文段落重建。');
@@ -894,7 +931,7 @@ test('persists DIP bounds and independent appearance preferences only in app.sql
         ...expectedAppearance,
       },
     });
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await page.locator('[data-settings-navigation="editor"]').click();
     await expect(page.locator('[data-body-font-size]')).toHaveValue('22');
     await expect(page.locator('[data-content-width]')).toHaveValue('wide');
@@ -960,13 +997,13 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
       });
       expect(layout.mode).toBe(scenario.mode);
       expect(layout.horizontalOverflow).toBeLessThanOrEqual(1);
-      expect(layout.homeWidth).toBeGreaterThan(500);
-      expect(layout.homeWidth).toBeLessThanOrEqual(1_181);
+      expect(layout.homeWidth).toBeGreaterThanOrEqual(scenario.width >= 3_440 ? 2_250 : 1_800);
+      expect(layout.homeWidth).toBeLessThanOrEqual(2_361);
       expect(layout.homeLeft).toBeGreaterThanOrEqual(layout.mainLeft - 1);
       expect(layout.homeRight).toBeLessThanOrEqual(layout.mainRight + 1);
       expect(layout.topRight).toBeLessThanOrEqual(layout.innerWidth + 1);
       if (scenario.width > 900) {
-        expect(layout.navWidth).toBeGreaterThanOrEqual(220);
+        expect(layout.navWidth).toBeCloseTo(175, 0);
         expect(layout.navLeft).toBeGreaterThanOrEqual(-1);
       }
       await captureMatrixScreenshot(
@@ -980,15 +1017,14 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
 
     // Narrow-window fallback validates CSS/DIP degradation only; it is not a physical display support tier.
     await setContentViewport(application, 840, 700);
-    await setAppearance(page, defaultAppearance);
     await page.waitForFunction(() => document.body.dataset.layoutMode === 'compact');
+    await setAppearance(page, defaultAppearance);
     const navToggle = page.getByRole('button', { name: '打开一级导航' });
     await navToggle.click();
     await expect(page.locator('.react-primary-nav')).toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(navToggle).toBeFocused();
 
-    await setAppearance(page, defaultAppearance);
     await page.locator('[data-create-project]').click();
     const dialogBounds = await page.locator('[data-create-project-dialog]').boundingBox();
     const viewport = await page.evaluate(() => ({
@@ -1005,8 +1041,9 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
     await page.getByRole('button', { name: '取消' }).click();
 
     await setContentViewport(application, 3_440, 1_440);
+    await page.waitForFunction(() => document.body.dataset.layoutMode === 'ultrawide');
     for (const workspaceAlignment of ['left', 'center', 'right'] as const) {
-      await setAppearance(page, { ...defaultAppearance, workspaceAlignment });
+      await setWorkspaceAlignment(page, workspaceAlignment);
       await page.waitForFunction(
         (alignment) => document.body.dataset.workspaceAlignment === alignment,
         workspaceAlignment,
@@ -1076,8 +1113,11 @@ test('uses real Chromium device scaling for the 2560×1440 DPI matrix', async ()
       expect(displayScaleFactor).toBeCloseTo(scenario.scaleFactor, 2);
       expect(rendererMetrics.horizontalOverflow).toBeLessThanOrEqual(1);
       expect(rendererMetrics.homeRight).toBeLessThanOrEqual(rendererMetrics.innerWidth + 1);
-      expect(rendererMetrics.homeWidth).toBeLessThanOrEqual(1_181);
-      expect(rendererMetrics.navWidth).toBeGreaterThanOrEqual(220);
+      expect(rendererMetrics.homeWidth).toBeGreaterThanOrEqual(
+        Math.min(1_400, effectiveWidth - 330),
+      );
+      expect(rendererMetrics.homeWidth).toBeLessThanOrEqual(Math.min(2_361, effectiveWidth));
+      expect(rendererMetrics.navWidth).toBeCloseTo(175, 0);
       await captureMatrixScreenshot(page, screenshotDirectory, scenario.name, 2_560, 1_440);
     } finally {
       await closeGracefully(application);
@@ -1121,7 +1161,6 @@ test('creates immutable Versions, finalizes one, and restores it as a new Draft'
       return draft.ok ? draft.data.draftId : null;
     });
 
-    await openDetails(page, 'details.writing-more-menu');
     await page.locator('[data-create-version]').click();
     await page.locator('[data-version-title]').fill('首稿');
     await page.locator('[data-version-label]').fill('第一阶段');
@@ -1141,7 +1180,6 @@ test('creates immutable Versions, finalizes one, and restores it as a new Draft'
     await expect(page.locator('[data-draft-state]')).toHaveText(/^自动保存完成$/u, {
       timeout: 3_000,
     });
-    await openDetails(page, 'details.writing-more-menu');
     await page.locator('[data-open-versions]').click();
     await page.locator('[data-version-action="restore"]').click();
     await expect(page.locator('[data-draft-state]')).toHaveText('已从只读历史版本恢复为新当前稿。');
@@ -1195,7 +1233,6 @@ test('creates a verified recovery point, restores a new project and exports a Ve
     await expect(page.locator('[data-draft-state]')).toHaveText(/^自动保存完成$/u, {
       timeout: 3_000,
     });
-    await openDetails(page, 'details.writing-more-menu');
     await page.locator('[data-create-version]').click();
     await page.locator('[data-version-title]').fill('恢复导出版本');
     await page.locator('[data-confirm-version]').click();
@@ -1203,7 +1240,7 @@ test('creates a verified recovery point, restores a new project and exports a Ve
     await page.locator('[data-close-versions]').click();
 
     await page.locator('[data-back-project]').click();
-    await page.locator('[data-open-recovery]').click();
+    await clickProjectControl(page, '[data-open-recovery]');
     await page.locator('[data-create-checkpoint]').click();
     await expect(page.locator('[data-recovery-checkpoints] .recovery-row')).toHaveCount(1, {
       timeout: 10_000,

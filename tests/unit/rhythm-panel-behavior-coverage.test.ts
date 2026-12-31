@@ -1,3 +1,7 @@
+import {
+  writingCalendar,
+  rhythmRanges,
+} from '../../apps/desktop/renderer/src/features/checks/rhythm-overview.js';
 import { createRequire } from 'node:module';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,7 +70,9 @@ function dashboard(overrides: Partial<RhythmDashboard> = {}): RhythmDashboard {
       timeZone: 'Asia/Shanghai',
       statisticsStartedAt: '2026-08-01T08:00:00.000Z',
     },
+    days: [],
     today: {
+      day: '2026-08-02',
       manualNetCharacters: 1888,
       effectiveSeconds: 750,
     },
@@ -77,6 +83,7 @@ function dashboard(overrides: Partial<RhythmDashboard> = {}): RhythmDashboard {
         ordinal: 1,
         title: '开篇',
         characterCount: 3200,
+        excitementBeatCount: 7,
         excitementPer1000: 2.25,
         endingHookDetected: true,
         inGoldenThree: true,
@@ -98,6 +105,7 @@ function dashboard(overrides: Partial<RhythmDashboard> = {}): RhythmDashboard {
         ordinal: 4,
         title: '转折',
         characterCount: 2800,
+        excitementBeatCount: 3,
         excitementPer1000: 1,
         endingHookDetected: false,
         inGoldenThree: false,
@@ -185,6 +193,29 @@ afterEach(async () => {
     for (const renderer of activeRenderers.splice(0)) renderer.unmount();
   });
   vi.unstubAllGlobals();
+});
+
+describe('rhythm overview', () => {
+  it('keeps missing days distinct from edits and handles leap days and year changes', () => {
+    const record = { day: '2024-02-29', manualNetCharacters: -33, effectiveSeconds: 41 };
+    const calendar = writingCalendar('2024-03-01', [record]);
+    expect(calendar).toHaveLength(28);
+    expect(calendar.at(-2)?.record).toEqual(record);
+    expect(calendar.at(-1)?.record).toBeUndefined();
+    expect(writingCalendar('2025-01-01', []).at(-2)?.day).toBe('2024-12-31');
+  });
+  it('weights density by chapter length and keeps every chapter in directory order', () => {
+    const chapters = Array.from({ length: 13 }, (_, index) => ({
+      ...dashboard().chapters[0]!,
+      ordinal: index + 1,
+      characterCount: index === 0 ? 100 : index === 1 ? 1900 : 0,
+      excitementBeatCount: index === 0 ? 2 : 0,
+    }));
+    const ranges = rhythmRanges(chapters);
+    expect(ranges.flatMap((r) => r.group)).toEqual(chapters);
+    expect(ranges[0]?.density).toBe(1);
+    expect(ranges.at(-1)?.density).toBe(0);
+  });
 });
 
 describe('RhythmPanel author behavior coverage', () => {

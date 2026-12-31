@@ -298,6 +298,8 @@ describe('PlotTree interaction edge coverage', () => {
   it('covers read-only and command-pending lock presentation', async () => {
     const readOnly = await render(true);
     expect(article(readOnly, rootA.id).props.draggable).toBe(false);
+    expect(buttonByText(article(readOnly, rootA.id), '+子节点').props.disabled).toBe(true);
+    expect(buttonByText(article(readOnly, rootA.id), '编辑').props.disabled).toBe(true);
     expect(buttonByText(article(readOnly, rootA.id), '删除').props.disabled).toBe(true);
 
     controls.pending = true;

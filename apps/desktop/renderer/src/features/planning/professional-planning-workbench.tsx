@@ -10,12 +10,14 @@ import { PlotNodeDialog } from './outline/plot-node-dialog.js';
 import { PlotTree } from './outline/plot-tree.js';
 import { PlanningContextPanel } from './planning-context-panel.js';
 import { PlanningInlineError } from './planning-inline-error.js';
+import { StoryMap } from './story-map.js';
 import { SceneBeatPanel } from './scenes/scene-beat-panel.js';
 
 interface PlanningWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly selectedVolumeId?: string | null;
   readonly onClose: () => void;
 }
 
@@ -23,6 +25,7 @@ export function PlanningWorkbench({
   bridge,
   projectId,
   readOnly,
+  selectedVolumeId,
   onClose,
 }: PlanningWorkbenchProps) {
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
@@ -38,19 +41,39 @@ export function PlanningWorkbench({
     () => bridge.canon.list({ projectId, includeArchived: false }, { mode: 'replace' }),
     [bridge, projectId],
   );
+  const [offset, setOffset] = useState(0);
+  const [sceneFilter, setSceneFilter] = useState('');
+  const [mapOpen, setMapOpen] = useState(false);
+  const scope = mapOpen ? sceneFilter : '';
   const loadNarrative = useCallback(
     () =>
       bridge.narrativePlanning.list(
-        { projectId, query: '', includeResolved: true, referenceChapterId: selectedChapterId },
+        {
+          projectId,
+          query: '',
+          includeResolved: true,
+          ...(scope
+            ? {
+                sceneOffset: offset,
+                sceneFilter: scope.startsWith('view:')
+                  ? { kind: 'viewpoint' as const, id: scope.slice(5) || null }
+                  : {
+                      kind: scope.startsWith('plot:') ? ('plot' as const) : ('entity' as const),
+                      id: scope.slice(scope.indexOf(':') + 1),
+                    },
+              }
+            : {}),
+          referenceChapterId: selectedChapterId,
+        },
         { mode: 'replace' },
       ),
-    [bridge, projectId, selectedChapterId],
+    [bridge, projectId, selectedChapterId, scope, offset],
   );
   const brief = useBridgeQuery(`brief:${projectId}`, loadBrief);
   const outline = useBridgeQuery(`outline:${projectId}`, loadOutline);
   const entities = useBridgeQuery(`planning-entities:${projectId}`, loadEntities);
   const narrative = useBridgeQuery(
-    `planning-narrative:${projectId}:${selectedChapterId ?? 'all'}`,
+    `planning-narrative:${projectId}:${selectedChapterId ?? 'all'}:${scope}:${offset}`,
     loadNarrative,
   );
   const [briefSkipped, setBriefSkipped] = useState(false);
@@ -84,13 +107,89 @@ export function PlanningWorkbench({
           projectId={projectId}
           readOnly={readOnly}
           selectedChapterId={selectedChapterId}
+          selectedVolumeId={selectedVolumeId ?? null}
           onSelectChapter={setSelectedChapterId}
+          renderOverview={(structure, select) => (
+            <details open={mapOpen} onToggle={(event) => setMapOpen(event.currentTarget.open)}>
+              <summary>故事地图 · 伏笔与人物弧光</summary>
+              {mapOpen && (
+                <label>
+                  按场景关联筛选
+                  <select
+                    value={sceneFilter}
+                    onChange={(e) => {
+                      setOffset(0);
+                      setSceneFilter(e.currentTarget.value);
+                    }}
+                  >
+                    <option value="">全部卷章</option>
+                    <optgroup label="叙事视角">
+                      <option value="view:">未指定视角</option>
+                      <option value="view:omniscient">全知视角</option>
+                      <option value="view:observer">旁观视角</option>
+                      {entities.data?.entities
+                        .filter((e) => e.entityType === 'character')
+                        .map((e) => (
+                          <option key={e.id} value={'view:' + e.id}>
+                            视角 · {e.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                    <optgroup label="人物与地点">
+                      {entities.data?.entities
+                        .filter((e) => e.entityType === 'character' || e.entityType === 'location')
+                        .map((e) => (
+                          <option key={e.id} value={'entity:' + e.id}>
+                            {e.entityType === 'character' ? '人物' : '地点'} · {e.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                    <optgroup label="大纲节点">
+                      {outline.data?.nodes.map((n) => (
+                        <option key={n.id} value={'plot:' + n.id}>
+                          {n.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
+              )}
+              {mapOpen && scope && (
+                <div className="inline-actions">
+                  {offset > 0 && (
+                    <button type="button" onClick={() => setOffset(offset - 500)}>
+                      上一页
+                    </button>
+                  )}
+                  {narrative.data?.sceneMatches?.truncated && (
+                    <button type="button" onClick={() => setOffset(offset + 500)}>
+                      下一页
+                    </button>
+                  )}
+                </div>
+              )}
+              {mapOpen &&
+                (narrative.data ? (
+                  <StoryMap
+                    structure={structure}
+                    entities={entities.data?.entities ?? []}
+                    catalog={narrative.data}
+                    selected={selectedChapterId}
+                    select={select}
+                  />
+                ) : narrative.error ? (
+                  <PlanningInlineError error={narrative.error} onRetry={narrative.refresh} />
+                ) : (
+                  <p>正在读取故事地图…</p>
+                ))}
+            </details>
+          )}
           onStatus={setStatus}
         />
 
-        <main className="planning-center">
+        <div className="planning-center">
           {briefSkipped ? (
-            <section className="feature-card" data-brief-skipped>
+            <section className="feature-card" id="planning-core" tabIndex={-1} data-brief-skipped>
               <h2>作品核心已暂时收起</h2>
               <p>可继续自由规划；恢复后仍从本地服务读取已保存内容。</p>
               <button
@@ -114,7 +213,7 @@ export function PlanningWorkbench({
             />
           )}
 
-          <section className="feature-card outline-card">
+          <section className="feature-card outline-card" id="planning-outline" tabIndex={-1}>
             <div className="feature-card__heading">
               <div>
                 <h2>故事大纲</h2>
@@ -153,6 +252,7 @@ export function PlanningWorkbench({
           {selectedChapterId ? (
             <SceneBeatPanel
               bridge={bridge}
+              onChanged={scope ? narrative.refresh : undefined}
               chapterId={selectedChapterId}
               entities={entities.data?.entities ?? []}
               plotNodes={outline.data?.nodes ?? []}
@@ -161,12 +261,16 @@ export function PlanningWorkbench({
               onStatus={setStatus}
             />
           ) : (
-            <section className="feature-card">
+            <section
+              className="feature-card planning-scene-empty"
+              id="planning-scenes"
+              tabIndex={-1}
+            >
               <h2>章节与场景</h2>
-              <p>从左侧选择章节后编辑场景。</p>
+              <p>先在卷章目录选择一章，再安排这章的目标、冲突与结果。</p>
             </section>
           )}
-        </main>
+        </div>
 
         <PlanningContextPanel entities={entities.data?.entities ?? []} narrative={narrative.data} />
       </div>

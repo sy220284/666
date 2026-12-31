@@ -103,6 +103,8 @@ function draft(revision = 7): DraftDocument {
     blocks: [
       {
         logicalBlockId: 'block-1',
+        blockType: 'paragraph',
+        contentHash: 'a'.repeat(64),
         text: '当前正文',
       },
     ],
@@ -111,6 +113,8 @@ function draft(revision = 7): DraftDocument {
 
 function summary(id = versionId, title = '历史版本一'): VersionSummary {
   return contractInput<VersionSummary>({
+    chapterId,
+    projectId,
     versionId: id,
     title,
     wordCount: 4,
@@ -122,9 +126,11 @@ function summary(id = versionId, title = '历史版本一'): VersionSummary {
 
 function document(id = versionId, title = '历史版本一'): VersionDocument {
   return contractInput<VersionDocument>({
+    chapterId,
+    projectId,
     versionId: id,
     title,
-    blocks: [{ logicalBlockId: 'block-1', text: `${title}正文` }],
+    blocks: [{ logicalBlockId: 'block-1', blockType: 'paragraph', text: `${title}正文` }],
   });
 }
 
@@ -212,6 +218,78 @@ afterEach(async () => {
 });
 
 describe('VersionPanel critical author behavior coverage', () => {
+  it('requires a fresh paragraph preview and sends the displayed block hash', async () => {
+    const harness = createBridge();
+    const { renderer } = await renderPanel({
+      bridge: harness.bridge,
+      navigationVersionId: versionId,
+    });
+    const select = renderer.root.findAll(
+      (node) => node.type === 'select' && textContent(node).includes('选择要恢复的段落'),
+    )[0]!;
+    const handler = select.props.onChange;
+    if (typeof handler !== 'function') throw new Error('Missing paragraph choice');
+    await act(async () => {
+      handler({ currentTarget: { value: 'block-1' } });
+    });
+    const restore = async () => {
+      await act(async () => {
+        invoke(
+          renderer.root.findAll(
+            (node) => node.type === 'button' && textContent(node).includes('留档并恢复第'),
+          )[0]!,
+          'onClick',
+        );
+        await flushPromises();
+      });
+    };
+    harness.draftOpen.mockResolvedValueOnce({ state: 'success', data: draft(8) });
+    await restore();
+    expect(harness.versionRestore).not.toHaveBeenCalled();
+    expect(textContent(renderer.root)).toContain('重新核对段落');
+    await restore();
+    expect(harness.versionRestore).toHaveBeenCalledWith({
+      projectId,
+      chapterId,
+      versionId,
+      expectedDraftId: draftId,
+      expectedRevision: 7,
+      paragraph: { logicalBlockId: 'block-1', expectedHash: 'a'.repeat(64) },
+    });
+  });
+  it('loads an independent comparison side and a third reference without restoring or finalizing', async () => {
+    const harness = createBridge();
+    const third = '77777777-7777-4777-8777-777777777777';
+    harness.versionList.mockResolvedValue({
+      state: 'success',
+      data: { versions: [summary(), summary(secondVersionId, '二稿'), summary(third, '三稿')] },
+    });
+    harness.versionGet.mockImplementation(async ({ versionId: id }: { versionId: string }) => ({
+      state: 'success',
+      data: document(id),
+    }));
+    const { renderer } = await renderPanel({
+      bridge: harness.bridge,
+      navigationVersionId: versionId,
+    });
+    const change = async (index: number, value: string) => {
+      const field = renderer.root.findAll((node) => node.type === 'select')[index]!;
+      const handler = field.props.onChange;
+      if (typeof handler !== 'function') throw new Error('Missing version control');
+      await act(async () => {
+        handler({ currentTarget: { value } });
+      });
+    };
+    await change(0, secondVersionId);
+    await change(1, third);
+    for (const id of [secondVersionId, third])
+      expect(harness.versionGet).toHaveBeenCalledWith(
+        { projectId, chapterId, versionId: id },
+        { mode: 'share' },
+      );
+    expect(harness.versionRestore).not.toHaveBeenCalled();
+    expect(harness.versionSetFinal).not.toHaveBeenCalled();
+  });
   it('keeps the latest navigation preview when an older request resolves later', async () => {
     const harness = createBridge();
     const first = deferred<{ state: 'success'; data: VersionDocument }>();

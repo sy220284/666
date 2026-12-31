@@ -11,6 +11,7 @@ import type {
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
+import { TaskGenerationSettings } from './task-generation-settings.js';
 import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 
 const TASK_TYPES = [
@@ -21,6 +22,7 @@ const TASK_TYPES = [
   'validate',
   'state_extract',
   'idea_explore',
+  'journal_summarize',
 ] as const;
 
 type TaskType = (typeof TASK_TYPES)[number];
@@ -31,6 +33,7 @@ export interface LongformAiSettingsPanelProps {
   readonly project: ProjectWorkspaceSummary;
   readonly providers: readonly ProviderSummary[];
   readonly readOnly: boolean;
+  readonly section?: 'all' | 'style';
 }
 
 export function LongformAiSettingsPanel({
@@ -38,9 +41,11 @@ export function LongformAiSettingsPanel({
   project,
   providers,
   readOnly,
+  section = 'all',
 }: LongformAiSettingsPanelProps) {
   const [settings, setSettings] = useState<LongformAiSettings | null>(null);
   const [digests, setDigests] = useState<readonly StoryDigest[]>([]);
+  const [digestsLoaded, setDigestsLoaded] = useState(false);
   const [structure, setStructure] = useState<ProjectStructure | null>(null);
   const [pending, setPending] = useState<string | null>('load');
   const [message, setMessage] = useState('正在读取这部作品的长篇创作设置…');
@@ -60,6 +65,7 @@ export function LongformAiSettingsPanel({
     clearDirty();
     setSettings(null);
     setDigests([]);
+    setDigestsLoaded(false);
     setStructure(null);
     setSampleSelection(null);
     setSceneName('');
@@ -91,7 +97,10 @@ export function LongformAiSettingsPanel({
     ]).then(([settingsOutcome, digestOutcome, structureOutcome]) => {
       if (controller.signal.aborted) return;
       if (settingsOutcome.state === 'success') setSettings(settingsOutcome.data);
-      if (digestOutcome.state === 'success') setDigests(digestOutcome.data.digests);
+      if (digestOutcome.state === 'success') {
+        setDigests(digestOutcome.data.digests);
+        setDigestsLoaded(true);
+      }
       if (structureOutcome.state === 'success') setStructure(structureOutcome.data);
       const failure = [settingsOutcome, digestOutcome, structureOutcome].find(
         (outcome) => outcome.state === 'failure',
@@ -160,7 +169,7 @@ export function LongformAiSettingsPanel({
         !sceneInstructions.trim()
       )
         clearDirty();
-      setMessage('长篇记忆、文风和智能任务分配已保存。');
+      setMessage(section === 'style' ? '文风已保存。' : '长篇记忆、文风和智能任务分配已保存。');
     } else if (outcome.state === 'failure') {
       setMessage(`保存失败 · ${authorErrorSummary(outcome.error)}`);
     }
@@ -185,6 +194,7 @@ export function LongformAiSettingsPanel({
       setPending(null);
       if (digestOutcome.state === 'success') {
         setDigests(digestOutcome.data.digests);
+        setDigestsLoaded(true);
         setMessage(
           `长篇记忆已更新，共整理 ${outcome.data.rebuilt.length} 项；${outcome.data.skippedUnfinalizedChapters} 章尚未定稿，未纳入记忆。`,
         );
@@ -367,12 +377,23 @@ export function LongformAiSettingsPanel({
       data-unsaved={dirty ? 'true' : 'false'}
     >
       <header>
-        <h2>长篇创作</h2>
-        <p>
-          为“{project.name}
-          ”整理已定稿正文的长期记忆，并按任务选择已有智能连接。正文、人物和设定仍是最终依据。
-        </p>
+        <h2>{section === 'style' ? '文风档案' : '长篇创作'}</h2>
+        {section === 'style' ? (
+          <p>选择当前文风，保存参考样章与表达习惯。</p>
+        ) : (
+          <p>
+            为“{project.name}
+            ”整理已定稿正文的长期记忆，并按任务选择已有智能连接。正文、人物和设定仍是最终依据。
+          </p>
+        )}
       </header>
+      {section === 'all' ? (
+        <nav className="longform-section-links" aria-label="长篇创作分区">
+          <a href="#longform-memory-title">长篇记忆</a>
+          <a href="#longform-style-title">文风档案</a>
+          <a href="#longform-routing-title">智能任务分配</a>
+        </nav>
+      ) : null}
       {readOnly ? (
         <p className="react-safety-banner">当前作品为只读模式，只能查看这些设置。</p>
       ) : null}
@@ -380,50 +401,60 @@ export function LongformAiSettingsPanel({
         {message}
       </p>
 
-      <section className="longform-ai-card" aria-labelledby="longform-memory-title">
-        <div className="longform-ai-card__heading">
-          <div>
-            <h3 id="longform-memory-title">长篇记忆</h3>
-            <p>
-              已整理 {memoryCounts.chapters} 章、{memoryCounts.volumes} 卷
-              {memoryCounts.project ? '和全书脉络' : ''}；有 {memoryCounts.stale} 项等待更新。
-            </p>
+      {section === 'all' ? (
+        <section className="longform-ai-card" aria-labelledby="longform-memory-title">
+          <div className="longform-ai-card__heading">
+            <div>
+              <h3 id="longform-memory-title">长篇记忆</h3>
+              {!digestsLoaded ? (
+                <p>
+                  {pending === 'load'
+                    ? '正在读取已定稿内容的记忆状态…'
+                    : '记忆状态尚未读取，请核对上方提示。'}
+                </p>
+              ) : (
+                <p>
+                  已整理 {memoryCounts.chapters} 章、{memoryCounts.volumes} 卷
+                  {memoryCounts.project ? '和全书脉络' : ''}；有 {memoryCounts.stale} 项等待更新。
+                </p>
+              )}
+            </div>
+            <button
+              className="quiet-button"
+              data-rebuild-longform-memory
+              disabled={readOnly || pending !== null}
+              type="button"
+              onClick={() => void rebuildMemory()}
+            >
+              {pending === 'rebuild' ? '正在重建…' : '根据定稿重建'}
+            </button>
           </div>
-          <button
-            className="quiet-button"
-            data-rebuild-longform-memory
-            disabled={readOnly || pending !== null}
-            type="button"
-            onClick={() => void rebuildMemory()}
-          >
-            {pending === 'rebuild' ? '正在重建…' : '根据定稿重建'}
-          </button>
-        </div>
-        {digests.length ? (
-          <ul className="longform-memory-list">
-            {digests.slice(0, 12).map((digest) => (
-              <li key={digest.id}>
-                <span>
-                  <strong>{memoryScopeLabel(digest.scopeType)}</strong>
-                  <small>
-                    {digest.sourceVersionIds.length} 个定稿来源 · {friendlyDate(digest.updatedAt)}
-                  </small>
-                </span>
-                <em data-freshness={digest.freshness}>
-                  {digest.freshness === 'fresh' ? '已更新' : '待更新'}
-                </em>
-                <details>
-                  <summary>查看记忆内容与来源说明</summary>
-                  <p>{digest.content || '当前范围没有可整理的正文。'}</p>
-                  <small>本地根据定稿正文整理；生成时仍会回查正式人物、设定和连续性资料。</small>
-                </details>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="longform-ai-empty">尚无长篇记忆。章节定稿后会自动整理，也可手动重建。</p>
-        )}
-      </section>
+          {digests.length ? (
+            <ul className="longform-memory-list">
+              {digests.slice(0, 12).map((digest) => (
+                <li key={digest.id}>
+                  <span>
+                    <strong>{memoryScopeLabel(digest.scopeType)}</strong>
+                    <small>
+                      {digest.sourceVersionIds.length} 个定稿来源 · {friendlyDate(digest.updatedAt)}
+                    </small>
+                  </span>
+                  <em data-freshness={digest.freshness}>
+                    {digest.freshness === 'fresh' ? '已更新' : '待更新'}
+                  </em>
+                  <details>
+                    <summary>查看记忆内容与来源说明</summary>
+                    <p>{digest.content || '当前范围没有可整理的正文。'}</p>
+                    <small>本地根据定稿正文整理；生成时仍会回查正式人物、设定和连续性资料。</small>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          ) : digestsLoaded ? (
+            <p className="longform-ai-empty">尚无长篇记忆。章节定稿后会自动整理，也可手动重建。</p>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="longform-ai-card" aria-labelledby="longform-style-title">
         <div className="longform-ai-card__heading">
@@ -683,82 +714,96 @@ export function LongformAiSettingsPanel({
         </form>
       </section>
 
-      <section className="longform-ai-card" aria-labelledby="longform-routing-title">
-        <h3 id="longform-routing-title">智能任务分配</h3>
-        <p>只会选择已保存凭据的连接；当前模型不支持本次生成指令时，才按顺序回退。</p>
-        {!credentialProviders.length ? (
-          <p className="longform-ai-empty">还没有可用连接。请先到“智能连接”保存凭据并完成测试。</p>
-        ) : null}
-        <div className="longform-route-list">
-          {TASK_TYPES.map((taskType) => {
-            const route = settings?.taskRoutes.find((item) => item.taskType === taskType);
-            return (
-              <fieldset key={taskType}>
-                <legend>{taskTypeLabel(taskType)}</legend>
-                <label>
-                  <span>首选连接</span>
-                  <select
-                    disabled={!settings || readOnly || pending !== null}
-                    value={route?.primaryProviderId ?? ''}
-                    onChange={(event) =>
-                      updateTaskRoute(taskType, {
-                        primaryProviderId: event.target.value || null,
-                        fallbackProviderIds: (route?.fallbackProviderIds ?? []).filter(
-                          (id) => id !== event.target.value,
-                        ),
-                      })
-                    }
-                  >
-                    <option value="">自动选择</option>
-                    {credentialProviders.map((provider) => (
-                      <option key={provider.id} value={provider.id}>
-                        {provider.name} · {provider.model}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>回退连接</span>
-                  <select
-                    disabled={!settings || readOnly || pending !== null}
-                    value={route?.fallbackProviderIds[0] ?? ''}
-                    onChange={(event) =>
-                      updateTaskRoute(taskType, {
-                        fallbackProviderIds: event.target.value ? [event.target.value] : [],
-                      })
-                    }
-                  >
-                    <option value="">不指定</option>
-                    {credentialProviders
-                      .filter((provider) => provider.id !== route?.primaryProviderId)
-                      .map((provider) => (
+      {section === 'all' ? (
+        <section className="longform-ai-card" aria-labelledby="longform-routing-title">
+          <h3 id="longform-routing-title">智能任务分配</h3>
+          <p>只会选择已保存凭据的连接；当前模型不支持本次生成指令时，才按顺序回退。</p>
+          {!credentialProviders.length ? (
+            <p className="longform-ai-empty">
+              还没有可用连接。请先到“智能连接”保存凭据并完成测试。
+            </p>
+          ) : null}
+          <div className="longform-route-list">
+            {TASK_TYPES.map((taskType) => {
+              const route = settings?.taskRoutes.find((item) => item.taskType === taskType);
+              return (
+                <fieldset key={taskType}>
+                  <legend>{taskTypeLabel(taskType)}</legend>
+                  <label>
+                    <span>首选连接</span>
+                    <select
+                      disabled={!settings || readOnly || pending !== null}
+                      value={route?.primaryProviderId ?? ''}
+                      onChange={(event) =>
+                        updateTaskRoute(taskType, {
+                          primaryProviderId: event.target.value || null,
+                          fallbackProviderIds: (route?.fallbackProviderIds ?? []).filter(
+                            (id) => id !== event.target.value,
+                          ),
+                        })
+                      }
+                    >
+                      <option value="">自动选择</option>
+                      {credentialProviders.map((provider) => (
                         <option key={provider.id} value={provider.id}>
                           {provider.name} · {provider.model}
                         </option>
                       ))}
-                  </select>
-                </label>
-                <label>
-                  <span>最低适配程度</span>
-                  <select
+                    </select>
+                  </label>
+                  <label>
+                    <span>回退连接</span>
+                    <select
+                      disabled={!settings || readOnly || pending !== null}
+                      value={route?.fallbackProviderIds[0] ?? ''}
+                      onChange={(event) =>
+                        updateTaskRoute(taskType, {
+                          fallbackProviderIds: event.target.value ? [event.target.value] : [],
+                        })
+                      }
+                    >
+                      <option value="">不指定</option>
+                      {credentialProviders
+                        .filter((provider) => provider.id !== route?.primaryProviderId)
+                        .map((provider) => (
+                          <option key={provider.id} value={provider.id}>
+                            {provider.name} · {provider.model}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>最低适配程度</span>
+                    <select
+                      disabled={!settings || readOnly || pending !== null}
+                      value={route?.minimumSupport ?? 'verified'}
+                      onChange={(event) =>
+                        updateTaskRoute(taskType, {
+                          minimumSupport: event.target.value as
+                            'verified' | 'limited' | 'unverified',
+                        })
+                      }
+                    >
+                      <option value="verified">完整适配</option>
+                      <option value="limited">允许有限适配</option>
+                      <option value="unverified">允许尚未验证</option>
+                    </select>
+                  </label>
+                  <TaskGenerationSettings
+                    taskType={taskType}
+                    parameters={route?.parameters}
+                    provider={credentialProviders.find(
+                      (provider) => provider.id === route?.primaryProviderId,
+                    )}
                     disabled={!settings || readOnly || pending !== null}
-                    value={route?.minimumSupport ?? 'verified'}
-                    onChange={(event) =>
-                      updateTaskRoute(taskType, {
-                        minimumSupport: event.target.value as 'verified' | 'limited' | 'unverified',
-                      })
-                    }
-                  >
-                    <option value="verified">完整适配</option>
-                    <option value="limited">允许有限适配</option>
-                    <option value="unverified">允许尚未验证</option>
-                  </select>
-                </label>
-              </fieldset>
-            );
-          })}
-        </div>
-      </section>
+                    onChange={(parameters) => updateTaskRoute(taskType, { parameters })}
+                  />
+                </fieldset>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       <footer>
         <button
@@ -768,7 +813,7 @@ export function LongformAiSettingsPanel({
           type="button"
           onClick={() => void saveSettings()}
         >
-          {pending === 'save' ? '正在保存…' : '保存长篇创作设置'}
+          {pending === 'save' ? '正在保存…' : section === 'style' ? '保存文风' : '保存长篇创作设置'}
         </button>
       </footer>
     </section>
@@ -830,6 +875,7 @@ function taskTypeLabel(taskType: TaskType): string {
     validate: '智能检查',
     state_extract: '提取故事状态',
     idea_explore: '探索创作方向',
+    journal_summarize: '写作复盘',
   }[taskType];
 }
 

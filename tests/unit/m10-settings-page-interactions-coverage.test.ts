@@ -304,9 +304,9 @@ describe('M10 设置页父级交互覆盖', () => {
     await unmount(renderer);
   });
 
-  it('覆盖外观主题联动和设置保存失败保护', async () => {
+  it('覆盖统一显示模式联动和设置保存失败保护', async () => {
     const bridge = baseBridge();
-    const input = props(bridge);
+    const input = props(bridge, { settings: { ...settings, themeId: 'theme-b' } });
     const renderer = await mount(input);
     await invoke(
       control(
@@ -316,11 +316,7 @@ describe('M10 设置页父级交互覆盖', () => {
       ),
       'onClick',
     );
-    await invoke(
-      control(renderer.root, 'select', (node) => Boolean(node.props['data-theme-id'])),
-      'onChange',
-      { target: { value: 'theme-b' } },
-    );
+    expect(renderer.root.findAll((node) => Boolean(node.props['data-theme-id']))).toHaveLength(0);
     await invoke(
       control(renderer.root, 'select', (node) => Boolean(node.props['data-theme-variant'])),
       'onChange',
@@ -372,6 +368,43 @@ describe('M10 设置页父级交互覆盖', () => {
     expect(blockedAppearance).not.toHaveBeenCalled();
     await unmount(failed);
   });
+
+  it.each(['theme-a', 'theme-b'] as const)(
+    '历史配置 %s 使用同一套四种显示模式且保存不丢失原配置',
+    async (themeId) => {
+      const input = props(baseBridge(), { settings: { ...settings, themeId } });
+      const renderer = await mount(input);
+      await invoke(
+        control(
+          renderer.root,
+          'button',
+          (node) => node.props['data-settings-navigation'] === 'appearance',
+        ),
+        'onClick',
+      );
+      expect(renderer.root.findAll((node) => Boolean(node.props['data-theme-id']))).toHaveLength(0);
+      const modes = control(renderer.root, 'select', (node) =>
+        Boolean(node.props['data-theme-variant']),
+      );
+      expect(
+        modes.findAll((node) => node.type === 'option').map((node) => node.props['value']),
+      ).toEqual(['light', 'dark', 'eye-care', 'high-contrast']);
+      expect(textContent(renderer.root)).not.toContain('安静编辑部');
+      expect(textContent(renderer.root)).not.toContain('水墨印章');
+      for (const themeVariant of ['light', 'dark', 'eye-care', 'high-contrast'] as const) {
+        await invoke(modes, 'onChange', { target: { value: themeVariant } });
+        await invoke(form(renderer.root, 'appearance'), 'onSubmit', { preventDefault: vi.fn() });
+        expect(input.onSaveSettings).toHaveBeenLastCalledWith({
+          themeId,
+          themeVariant,
+          reduceMotion: false,
+          themeSealText: undefined,
+        });
+        expect(input.onSaveAppearance).toHaveBeenLastCalledWith(appearance);
+      }
+      await unmount(renderer);
+    },
+  );
 
   it('覆盖诊断预览与导出的全部结果分支以及核心重启', async () => {
     const previewDiagnostics = vi

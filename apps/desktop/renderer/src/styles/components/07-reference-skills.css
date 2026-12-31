@@ -1,0 +1,396 @@
+@layer components {
+  .reference-skills-page {
+    display: grid;
+    gap: 24px;
+    width: 100%;
+    max-width: 1440px;
+    margin-inline: auto;
+    color: var(--color-text-primary);
+  }
+
+  .reference-skills-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .reference-skills-heading h1 {
+    margin: 4px 0 8px;
+    font-family: var(--font-display);
+    font-size: 30px;
+    letter-spacing: 0.04em;
+  }
+
+  .reference-skills-heading p,
+  .reference-skills-footnote {
+    margin: 0;
+    color: var(--color-text-secondary);
+    line-height: 1.7;
+  }
+
+  .reference-skills-eyebrow {
+    font-size: var(--type-caption);
+    color: var(--color-accent-gold);
+  }
+
+  .reference-skills-page button {
+    min-height: 44px;
+  }
+
+  .reference-skills-page button:focus-visible,
+  .reference-skills-page input:focus-visible {
+    outline: 2px solid var(--color-accent-primary);
+    outline-offset: 3px;
+  }
+
+  .reference-skills-toolbar {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .reference-skills-filters,
+  .reference-workflow-preset-options,
+  .reference-workflow-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .reference-skills-filters button,
+  .reference-workflow-preset-options button {
+    padding: 10px 18px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 999px;
+    background: var(--color-bg-paper);
+    color: var(--color-text-secondary);
+  }
+
+  .reference-skills-filters button[aria-pressed='true'],
+  .reference-workflow-preset-options button[aria-pressed='true'] {
+    background: var(--color-accent-primary);
+    border-color: var(--color-accent-primary);
+    color: var(--color-on-accent);
+  }
+
+  .reference-skills-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 220px;
+    padding-inline: 12px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-paper);
+  }
+
+  .reference-skills-search input {
+    width: 100%;
+    min-height: 44px;
+    min-width: 0;
+    padding: 8px 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+  }
+
+  .reference-skills-context {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    color: var(--color-text-muted);
+    font-size: var(--type-caption);
+  }
+
+  .reference-skills-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .reference-skill-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    padding: 24px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-paper);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--color-accent-gold) 6%, transparent);
+    transition:
+      transform var(--motion-normal) var(--motion-ease),
+      border-color var(--motion-normal) var(--motion-ease);
+  }
+
+  .reference-skill-card:hover {
+    border-color: var(--color-border-strong);
+    transform: translateY(-2px);
+  }
+
+  .reference-skill-card-top {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .reference-skill-icon {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    place-items: center;
+    color: var(--color-accent-gold);
+    background: color-mix(in srgb, var(--color-accent-gold) 12%, var(--color-bg-paper));
+    border-radius: var(--radius-md);
+  }
+
+  .reference-skill-card[data-skill-category='writing'] .reference-skill-icon {
+    color: var(--color-accent-primary);
+    background: color-mix(in srgb, var(--color-accent-primary) 10%, var(--color-bg-paper));
+  }
+
+  .reference-skill-card[data-skill-category='library'] .reference-skill-icon {
+    color: var(--color-accent-olive);
+    background: color-mix(in srgb, var(--color-accent-olive) 10%, var(--color-bg-paper));
+  }
+
+  .reference-skill-type {
+    color: var(--color-text-muted);
+    font-size: var(--type-caption);
+  }
+
+  .reference-skill-card h2 {
+    margin: 6px 0 0;
+    font-family: var(--font-display);
+    font-size: 20px;
+  }
+
+  .reference-skill-card p {
+    flex: 1;
+    margin: 0;
+    color: var(--color-text-secondary);
+    line-height: 1.7;
+  }
+
+  .reference-skill-card > button {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0 0;
+    margin-top: 6px;
+    border: 0;
+    border-top: 1px solid var(--color-border-subtle);
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-accent-primary);
+  }
+
+  .reference-skills-empty {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 56px 24px;
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-paper);
+    text-align: center;
+  }
+
+  .reference-skills-empty h2,
+  .reference-skills-empty p {
+    margin: 0;
+  }
+
+  .reference-workflow-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+
+  .reference-workflow-config,
+  .reference-workflow-preview {
+    display: grid;
+    gap: 24px;
+    padding: 24px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-paper);
+  }
+
+  .reference-workflow-config h2,
+  .reference-workflow-preview h2 {
+    margin: 0 0 16px;
+    font-family: var(--font-display);
+    font-size: 20px;
+  }
+
+  .reference-workflow-stage-list,
+  .reference-workflow-preview ol {
+    display: grid;
+    gap: 12px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .reference-workflow-stage-list li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+  }
+
+  .reference-workflow-stage-list li[data-included='true'] {
+    border-color: color-mix(in srgb, var(--color-accent-gold) 40%, var(--color-border-subtle));
+    background: color-mix(in srgb, var(--color-accent-gold) 5%, var(--color-bg-paper));
+  }
+
+  .reference-workflow-step-number {
+    color: var(--color-accent-gold);
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .reference-workflow-stage-copy {
+    display: grid;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .reference-workflow-stage-copy > span {
+    color: var(--color-text-secondary);
+    font-size: var(--type-caption);
+    line-height: 1.6;
+  }
+
+  .reference-workflow-stage-list button {
+    flex-shrink: 0;
+    min-width: 58px;
+  }
+
+  .reference-workflow-preview-title,
+  .reference-workflow-preview li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .reference-workflow-preview-title h2 {
+    margin: 0;
+  }
+
+  .reference-workflow-preview li {
+    min-height: 52px;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-panel);
+    color: var(--color-accent-olive);
+  }
+
+  .reference-workflow-preview li > span {
+    color: var(--color-text-muted);
+    font-size: var(--type-caption);
+  }
+
+  .reference-workflow-preview p,
+  .reference-workflow-readonly {
+    margin: 0;
+    color: var(--color-text-secondary);
+    line-height: 1.7;
+  }
+
+  .reference-workflow-launch {
+    display: grid;
+    gap: 8px;
+  }
+
+  .reference-workflow-launch button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--color-bg-elevated);
+  }
+
+  .reference-workflow-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    padding: 18px 24px;
+    border-top: 1px solid var(--color-border-subtle);
+    background: var(--color-bg-paper);
+    border-radius: var(--radius-md);
+  }
+
+  .reference-workflow-actions p {
+    margin: 4px 0 0;
+    color: var(--color-text-secondary);
+  }
+
+  @container author-main (max-width: 960px) {
+    .reference-skills-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .reference-workflow-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @container author-main (max-width: 620px) {
+    .reference-skills-heading,
+    .reference-workflow-actions {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .reference-skills-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .reference-skills-search {
+      flex: 1;
+    }
+
+    .reference-workflow-config,
+    .reference-workflow-preview,
+    .reference-skill-card {
+      padding: 18px;
+    }
+
+    .reference-workflow-stage-list li {
+      flex-wrap: wrap;
+      padding: 12px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reference-skill-card {
+      transition: none;
+    }
+
+    .reference-skill-card:hover {
+      transform: none;
+    }
+  }
+
+  body[data-motion-preference='reduced'] .reference-skill-card {
+    transition: none;
+    transform: none;
+  }
+}

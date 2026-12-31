@@ -260,7 +260,7 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
     if (['validation-open', 'search-failed', 'search-stale'].includes(globalStatus.id))
       return { label: '打开检查', run: () => void navigation.transitionToRoute('checks') };
     if (globalStatus.id === 'ai-readiness')
-      return { label: '检查智能连接', run: () => navigation.navigate('settings') };
+      return { label: '检查智能连接', run: () => navigation.navigate('settings', 'providers') };
     return undefined;
   }, [failure, globalStatus, navigation, refreshWorkspace]);
 
@@ -269,7 +269,14 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
       activeProjectId: activeProject?.projectId ?? null,
       disclosureMode,
     });
-    void navigation.transitionToRoute(returnRoute).then((changed) => {
+    const referenceDestination =
+      returnRoute === navigation.settingsReturnRoute.current
+        ? navigation.settingsReturnReferenceDestination.current
+        : null;
+    const transition = referenceDestination
+      ? navigation.transitionToRoute(returnRoute, referenceDestination)
+      : navigation.transitionToRoute(returnRoute);
+    void transition.then((changed) => {
       if (changed) window.requestAnimationFrame(() => navigation.settingsTrigger.current?.focus());
     });
   }, [activeProject?.projectId, disclosureMode, navigation]);
@@ -302,6 +309,7 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
       onHelpOpenChange={setHelpOpen}
       onCommandPaletteOpenChange={setCommandPaletteOpen}
       onNavigate={navigation.navigate}
+      onReferenceNavigate={navigation.navigateReference}
       onTransitionToRoute={navigation.transitionToRoute}
       onOpenCanonSection={(section) => {
         setCanonSection(section);
@@ -325,6 +333,7 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
         recentProjects={recentProjects}
         tasks={runtime.tasks}
         healthSignals={healthSignals}
+        workspaceAttention={runtime.workspaceAttention}
         capabilities={capabilities}
         disclosureMode={disclosureMode}
         aiReadiness={settingsController.aiReadiness}
@@ -340,7 +349,9 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
         writingPanel={writingPanel}
         selection={navigation.selection}
         navigationQuery={navigation.navigationQuery}
+        referenceDestination={navigation.referenceDestination}
         navigationGenerationMode={navigation.navigationGenerationMode}
+        settingsInitialSection={navigation.settingsInitialSection}
         onCreateFromOnboarding={actions.createFromOnboarding}
         onCloseProject={projectController.closeProject}
         onMoveProject={projectController.moveProject}
@@ -349,6 +360,7 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
         onRelocateRecent={projectController.relocateRecent}
         onRemoveRecent={projectController.removeRecent}
         onNavigate={navigation.navigate}
+        onReferenceNavigate={navigation.navigateReference}
         onNavigateToAuthorTarget={navigation.navigateToAuthorTarget}
         onTransitionToRoute={navigation.transitionToRoute}
         onCloseSettings={closeSettings}

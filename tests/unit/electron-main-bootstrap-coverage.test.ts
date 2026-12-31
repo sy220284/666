@@ -409,6 +409,9 @@ describe('Electron main bootstrap and lifecycle coverage', () => {
     expect(state.registerBase).toHaveBeenCalled();
     expect(state.registerContinuity).toHaveBeenCalled();
     expect(state.registerGeneration).toHaveBeenCalled();
+    const generationOptions = state.registerGeneration.mock.calls[0]![0] as Record<string, unknown>;
+    expect(state.ipcOptions?.coordinator).toBeDefined();
+    expect(generationOptions.coordinator).toBe(state.ipcOptions?.coordinator);
     expect(state.registerNarrative).toHaveBeenCalled();
     expect(state.ipcHandle).toHaveBeenCalledWith(
       'worldforge:story-knowledge:project',

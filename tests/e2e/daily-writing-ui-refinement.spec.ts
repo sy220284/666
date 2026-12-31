@@ -79,10 +79,10 @@ test('日常写作默认保持安静并按需展开中文工具', async () => {
 
     const moreActions = page.locator('[data-draft-more-actions]');
     await expect(page.locator('[data-save-draft]')).toBeHidden();
-    await moreActions.locator('summary').click();
+    await moreActions.locator(':scope > summary').click();
     await expect(page.getByRole('button', { name: '立即保存', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '复制正文', exact: true })).toBeVisible();
-    await moreActions.locator('summary').click();
+    await moreActions.locator(':scope > summary').click();
 
     const directoryToggle = page.locator('[data-toggle-writing-outline]');
     if ((await directoryToggle.getAttribute('aria-pressed')) !== 'true') {

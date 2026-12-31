@@ -269,7 +269,7 @@ describe('unsaved state lifecycle regressions', () => {
     );
     expect(registeredUnsavedChangeLabels()).toContain('智能连接设置');
 
-    await invoke(button(renderer.root, '新建本机连接'), 'onClick');
+    await invoke(button(renderer.root, '新建连接'), 'onClick');
     expect(nodeWithProp(renderer.root, 'data-provider-settings').props['data-unsaved']).toBe(
       'true',
     );

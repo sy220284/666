@@ -6,6 +6,49 @@ import {
 } from '../../apps/desktop/renderer/src/shell/navigation-target.js';
 
 describe('内容精准跳转', () => {
+  it.each([
+    ['candidate', 'candidates', 'candidateId'],
+    ['validation_batch', 'checks', 'validationBatchId'],
+    ['state_proposal_batch', 'canon', 'stateProposalBatchId'],
+    ['idea_card', 'planning', 'ideaId'],
+    ['journal_entry', 'journal', 'journalEntryId'],
+    ['candidate_semantic_review', 'candidates', 'candidateReviewRunId'],
+  ] as const)('preserves precise task result %s', (resultType, route, filterKey) => {
+    const result =
+      resultType === 'candidate'
+        ? { resultType, resultId: 'result', candidateKind: 'prose' as const }
+        : resultType === 'candidate_semantic_review'
+          ? { resultType, resultId: 'result', candidateId: 'reviewed-draft' }
+          : { resultType, resultId: 'result' };
+    expect(
+      resolveAuthorNavigationTarget({
+        type: 'task-result',
+        projectId: 'project-1',
+        chapterId: 'chapter-2',
+        result,
+        generationMode: 'chapter',
+      }),
+    ).toMatchObject({
+      route,
+      selection: { chapterId: 'chapter-2' },
+      filters: { ['navigation.' + filterKey]: 'result' },
+    });
+  });
+  it('从 Agent 和技能中心进入合稿时保留明确章节', () => {
+    expect(
+      resolveAuthorNavigationTarget({
+        type: 'writing-action',
+        projectId: 'project-1',
+        chapterId: 'chapter-1',
+        generationMode: 'merge',
+      }),
+    ).toMatchObject({
+      route: 'candidates',
+      selection: { projectId: 'project-1', chapterId: 'chapter-1' },
+      filters: { 'navigation.generationMode': 'merge' },
+    });
+  });
+
   it('将正文搜索结果转换为章节与正文块目标', () => {
     const target = searchResultNavigationTarget(
       'project-1',

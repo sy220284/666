@@ -17,6 +17,8 @@ import {
   ProviderRemoveCommandSchema,
   ProviderSaveCommandSchema,
   ProviderTestConnectionCommandSchema,
+  ProviderListModelsCommandSchema,
+  ProviderCancelSignInCommandSchema,
 } from './provider.js';
 import {
   TASK_PROTOCOL_VERSION,
@@ -302,6 +304,8 @@ export const CentralBridgeCommandSchema = z.discriminatedUnion('command', [
   ProviderSaveCommandSchema,
   ProviderRemoveCommandSchema,
   ProviderTestConnectionCommandSchema,
+  ProviderListModelsCommandSchema,
+  ProviderCancelSignInCommandSchema,
   ProjectGetActiveCommandSchema,
   ProjectGetContinuationCommandSchema,
   ProjectSaveContinuationCommandSchema,

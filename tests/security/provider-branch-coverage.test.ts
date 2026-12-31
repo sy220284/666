@@ -109,6 +109,19 @@ async function defaultResponse(operation: CoreProviderOperation): Promise<CorePr
         operation: operation.operation,
         data: { removed: true },
       };
+    case PROVIDER_CORE_OPERATIONS.listModels:
+      return {
+        ok: true,
+        operation: operation.operation,
+        data: {
+          providerId: stored.id,
+          configUpdatedAt: stored.updatedAt,
+          status: 'available',
+          models: [stored.model, 'writer-next'],
+          complete: true,
+          checkedAt: now,
+        },
+      };
     case PROVIDER_CORE_OPERATIONS.testConnection:
       return { ok: true, operation: operation.operation, data: connection };
   }
@@ -459,9 +472,17 @@ describe('M4-03 Provider IPC branch coverage', () => {
   it('removes all Provider handlers during disposal', () => {
     const subject = ipcHarness();
     subject.dispose();
-    expect(subject.ipcMain.removeHandler).toHaveBeenCalledTimes(4);
-    expect(subject.ipcMain.removeHandler).toHaveBeenCalledWith(IPC_CHANNELS.providerList);
-    expect(subject.ipcMain.removeHandler).toHaveBeenCalledWith(IPC_CHANNELS.providerTestConnection);
+    const expected = [
+      IPC_CHANNELS.providerList,
+      IPC_CHANNELS.providerSave,
+      IPC_CHANNELS.providerRemove,
+      IPC_CHANNELS.providerTestConnection,
+      IPC_CHANNELS.providerListModels,
+      IPC_CHANNELS.providerCancelSignIn,
+    ];
+    expect(subject.ipcMain.removeHandler).toHaveBeenCalledTimes(expected.length);
+    for (const channel of expected)
+      expect(subject.ipcMain.removeHandler).toHaveBeenCalledWith(channel);
   });
 });
 

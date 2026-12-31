@@ -1,3 +1,4 @@
+import { RhythmOverview } from './rhythm-overview.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import type { RhythmDashboard } from '@worldforge/contracts';
@@ -25,7 +26,9 @@ export function RhythmPanel({
   bridge,
   projectId,
   readOnly,
+  onOpen,
 }: {
+  readonly onOpen?: (id: string) => void;
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
@@ -146,6 +149,7 @@ export function RhythmPanel({
         统计从 {new Date(dashboard.profile.statisticsStartedAt).toLocaleString()} 开始；只计入
         人工编辑，AI采用、导入、安全替换、结构、恢复和系统变更均排除。
       </p>
+      <RhythmOverview dashboard={dashboard} onOpen={onOpen} />
       <form
         className="form-grid"
         data-unsaved={unsaved.dirty ? 'true' : 'false'}

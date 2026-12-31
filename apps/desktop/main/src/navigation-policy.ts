@@ -26,7 +26,8 @@ export function isExternalWebUrl(rawUrl: string): boolean {
       url.protocol === 'https:' &&
       url.username === '' &&
       url.password === '' &&
-      TRUSTED_EXTERNAL_HOSTS.has(url.hostname.toLocaleLowerCase('en-US'))
+      (TRUSTED_EXTERNAL_HOSTS.has(url.hostname.toLocaleLowerCase('en-US')) ||
+        url.href === 'https://chatgpt.com/settings/usage')
     );
   } catch {
     return false;

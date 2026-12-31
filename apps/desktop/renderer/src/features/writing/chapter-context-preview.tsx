@@ -1,11 +1,20 @@
-import { useState } from 'react';
+import { SemanticMemoryPanel } from './semantic-memory-panel.js';
+import { memoryIntentKey, type MemoryRecallSelection } from '@worldforge/contracts';
+import { useState, useSyncExternalStore } from 'react';
 import type {
   GenerationIntent,
   ProviderSummary,
+  ResearchReference,
   StoryKnowledgeProjection,
 } from '@worldforge/contracts';
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
+
+import {
+  researchSelectionSnapshot,
+  subscribeResearchSelection,
+} from '../../bridge/research-reference-selection.js';
+import { ChapterResearch } from './chapter-research.js';
 
 export interface PreviewScope {
   readonly bridge: RendererBridgeAdapter;
@@ -15,8 +24,11 @@ export interface PreviewScope {
 }
 type Props = PreviewScope & {
   readonly providers: readonly ProviderSummary[];
+  readonly readOnly?: boolean | undefined;
   readonly providerId: string;
   readonly intent: Extract<GenerationIntent, { runType: 'chapter' }>;
+  readonly onMemoryRecallSelectionChange?:
+    ((value: MemoryRecallSelection | undefined) => void) | undefined;
   readonly onAddNote: (note: string) => void;
 };
 type Assist = Extract<StoryKnowledgeProjection, { view: 'chapter_assist' }>;
@@ -30,7 +42,7 @@ export function ChapterContextPreview(props: Props) {
         chapterId,
         revision,
         providerId,
-        intent,
+        memoryIntentKey(intent),
         providers.map((p) => [p.id, p.model, p.options]),
       ])}
       {...props}
@@ -47,8 +59,20 @@ function Preview({
   providerId,
   intent,
   onAddNote,
+  onMemoryRecallSelectionChange,
+  readOnly,
 }: Props) {
-  const [data, setData] = useState<Assist | null>(null);
+  const references = useSyncExternalStore(
+    subscribeResearchSelection,
+    () => researchSelectionSnapshot(projectId),
+    () => researchSelectionSnapshot(projectId),
+  );
+  const [loaded, setData] = useState<{
+    projection: Assist;
+    references: readonly ResearchReference[];
+  } | null>(null);
+  const data = loaded?.references === references ? loaded.projection : null;
+  const selectionChanged = loaded !== null && loaded.references !== references;
   const [status, setStatus] = useState('');
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState('');
@@ -81,7 +105,17 @@ function Preview({
       const capacity =
         provider?.protocol === 'custom' ? undefined : provider?.options.contextWindowTokens;
       const result = await bridge.storyKnowledge.project(
-        { view: 'chapter_assist', projectId, chapterId, limit: 20, preview: { intent, capacity } },
+        {
+          view: 'chapter_assist',
+          projectId,
+          chapterId,
+          limit: 20,
+          preview: {
+            intent,
+            capacity,
+            ...(references.length ? { researchReferences: [...references] } : {}),
+          },
+        },
         { mode: 'replace', laneKey: 'context-preview:' + projectId },
       );
       if (
@@ -96,7 +130,7 @@ function Preview({
         );
         return;
       }
-      setData(result.data);
+      setData({ projection: result.data, references });
       setStatus(
         [
           provider?.model || '离线预览',
@@ -112,7 +146,26 @@ function Preview({
   };
   return (
     <div className="context-preview" data-context-preview>
+      {intent.memoryRecallSelection ? (
+        <p>
+          本次已选{intent.memoryRecallSelection.evidenceIds.length}条前文引用{' '}
+          <button type="button" onClick={() => onMemoryRecallSelectionChange?.(undefined)}>
+            移除引用
+          </button>
+        </p>
+      ) : null}
+      <SemanticMemoryPanel
+        bridge={bridge}
+        projectId={projectId}
+        chapterId={chapterId}
+        providers={providers}
+        providerId={providerId}
+        intent={intent}
+        onSelect={onMemoryRecallSelectionChange}
+        readOnly={readOnly}
+      />
       <p>仅在本机预览本次新生成的资料。发送时会按最新保存内容重新计算，续写另含上次的部分结果。</p>
+      <ChapterResearch bridge={bridge} projectId={projectId} chapterId={chapterId} />
       <details>
         <summary>为倒叙或伏笔补充后文摘录</summary>
         <p>仅加入你选摘的文字。加入后可在下方风格补充中修改或删除。</p>
@@ -135,7 +188,7 @@ function Preview({
       <button type="button" disabled={pending} onClick={() => void load()}>
         {data ? '重新核对资料' : '预览将引用的资料'}
       </button>
-      <p role="status">{status}</p>
+      <p role="status">{selectionChanged ? '所选素材已改变，请重新预览。' : status}</p>
       {data?.context ? (
         <Evidence value={data.context} title={data.chapterTitle} intent={intent} />
       ) : null}
@@ -165,6 +218,13 @@ function Evidence({
         超出预算移除 {constraints.trimLog.length} 条 · 冲突 {constraints.conflicts.length} 项
       </p>
       {planned.length ? <p role="alert">后续规划仅供布局，请检查人物在本章是否已经知情。</p> : null}
+      {value.researchMessage ? (
+        <details data-preview-research>
+          <summary>本次发送的素材</summary>
+          <p>素材将作为独立参考附加，未计入上方故事资料估算。</p>
+          <pre>{value.researchMessage}</pre>
+        </details>
+      ) : null}
       <details>
         <summary>完整创作来源与指令 · 目标 {intent.targetCharacters} 字</summary>
         <pre>{value.source}</pre>

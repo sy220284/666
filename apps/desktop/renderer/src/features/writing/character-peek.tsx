@@ -90,10 +90,10 @@ export function CharacterPeek({
       dismiss.current = window.setTimeout(close, 500);
     };
     const stay = () => window.clearTimeout(dismiss.current);
-    const move = (event: PointerEvent) => {
+    const move = (event: MouseEvent) => {
       window.clearTimeout(timer);
       const ticket = ++sequence;
-      if (event.buttons || event.pointerType === 'touch') return;
+      if (event.buttons || ('pointerType' in event && event.pointerType === 'touch')) return;
       const { clientX: x, clientY: y } = event;
       timer = window.setTimeout(() => {
         const hit = pointedText(x, y);
@@ -125,12 +125,16 @@ export function CharacterPeek({
         void find().catch(close);
       }, 380);
     };
+    const click = (event: MouseEvent) => {
+      if (event.detail === 1 && window.getSelection()?.isCollapsed) move(event);
+    };
     const outside = (event: Event) => {
       if (!popup.current?.contains(event.target as Node)) close();
     };
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape' || element.contains(event.target as Node)) close();
     };
+    element.addEventListener('click', click);
     element.addEventListener('pointermove', move);
     element.addEventListener('pointerleave', leave);
     document.addEventListener('pointerdown', outside, true);
@@ -140,6 +144,7 @@ export function CharacterPeek({
       active = false;
       window.clearTimeout(timer);
       window.clearTimeout(dismiss.current);
+      element.removeEventListener('click', click);
       element.removeEventListener('pointermove', move);
       element.removeEventListener('pointerleave', leave);
       document.removeEventListener('pointerdown', outside, true);
@@ -230,6 +235,7 @@ export function CharacterPeek({
             current.knowledge.map((item) => (
               <p key={item.information}>
                 {knowledge[item.status]} · {item.information}
+                {item.sourceChapter ? <small> · 自{item.sourceChapter}</small> : null}
               </p>
             ))
           ) : (

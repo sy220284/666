@@ -1,6 +1,13 @@
 export const RENDERER_ROUTE_IDS = [
   'home',
   'project',
+  'projects',
+  'agents',
+  'skills',
+  'materials',
+  'knowledge',
+  'tasks',
+  'workflow',
   'planning',
   'canon',
   'research',
@@ -137,12 +144,22 @@ export function reduceRendererUiState(
     return {
       ...state,
       route: action.route,
+      selection:
+        action.route === 'structure' ? { ...state.selection, volumeId: null } : state.selection,
+      filters:
+        action.route === state.route
+          ? state.filters
+          : Object.fromEntries(
+              Object.entries(state.filters).filter(([key]) => !key.startsWith('navigation.')),
+            ),
       returnLocation:
         'returnLocation' in action ? (action.returnLocation ?? null) : state.returnLocation,
     };
   }
   if (action.type === 'apply-navigation') {
-    const filters = { ...state.filters };
+    const filters = Object.fromEntries(
+      Object.entries(state.filters).filter(([key]) => !key.startsWith('navigation.')),
+    );
     for (const [key, value] of Object.entries(action.filters)) {
       if (value === null) delete filters[key];
       else filters[key] = value;

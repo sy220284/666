@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+import { containDialogFocus } from './dialog-focus.js';
 
 import { DRAFT_FLUSH_FAILED_EVENT, flushRegisteredDraft } from '../runtime/draft-flush-registry.js';
 import { useRendererUiStore } from '../state/ui-store.js';
@@ -18,6 +20,17 @@ export function DraftFlushFailureDialogView({
   readonly onOpenRecovery: () => void;
   readonly onCancel: () => void;
 }) {
+  const dialogRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const previous = dialog.ownerDocument.activeElement;
+    (dialog.querySelector<HTMLElement>('button:not(:disabled)') ?? dialog).focus();
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, []);
+
   return (
     <div className="react-dialog-backdrop" data-draft-flush-failure-dialog>
       <section
@@ -26,12 +39,27 @@ export function DraftFlushFailureDialogView({
         aria-modal="true"
         className="react-dialog"
         role="dialog"
+        ref={dialogRef}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          containDialogFocus(event);
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            onCancel();
+          }
+        }}
       >
         <h2 id="draft-flush-failure-title">正文尚未安全保存</h2>
         <p id="draft-flush-failure-description">{notice}</p>
         <p>程序不会自动丢弃当前窗口中的修改，也不会继续切换页面、关闭作品或退出。</p>
         <div className="inline-actions">
-          <button disabled={retrying} type="button" onClick={onRetry}>
+          <button
+            className="primary-button"
+            aria-busy={retrying}
+            disabled={retrying}
+            type="button"
+            onClick={onRetry}
+          >
             {retrying ? '正在重试…' : '重试保存'}
           </button>
           <button type="button" onClick={onReturn}>

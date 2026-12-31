@@ -5,6 +5,7 @@ import path from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 import type { WorldforgeBridge } from '@worldforge/contracts';
 
+import { openAuthorCommand } from './author-shell-navigation.js';
 import { confirmAuthorDialog } from './author-dialog.js';
 
 const temporaryDirectories: string[] = [];
@@ -99,7 +100,7 @@ test('creates and deletes a SceneBeat with entity selectors while preserving Dra
       };
     });
 
-    await page.locator('[data-open-planning]').click();
+    await openAuthorCommand(page, 'navigation.planning', '创作规划');
     await expect(page.locator('[data-planning-dialog]')).toBeVisible();
     await page.locator('[data-planning-mode="professional"]').click();
     await expect(page.locator('[data-planning-disclosure="professional"]')).toBeVisible();

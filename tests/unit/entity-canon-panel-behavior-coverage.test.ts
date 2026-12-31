@@ -200,6 +200,7 @@ async function renderPanel(options: {
   entities?: readonly Entity[];
   readOnly?: boolean;
   selectedEntityId?: string | null;
+  entityTypeFilter?: Entity['entityType'];
 }): Promise<TestRenderer> {
   controls.resource.data = catalog(...(options.entities ?? [entity()]));
   let renderer!: TestRenderer;
@@ -210,6 +211,7 @@ async function renderPanel(options: {
         projectId,
         readOnly: options.readOnly ?? false,
         selectedEntityId: options.selectedEntityId,
+        entityTypeFilter: options.entityTypeFilter,
       }),
     );
     await flushPromises();
@@ -295,6 +297,48 @@ describe('EntityCanonPanel author behavior coverage', () => {
       aliases: ['旧楼', '雨楼'],
       summary: '城南旧楼',
     });
+  });
+
+  it('keeps the character shortcut inside its category for selection and saved edits', async () => {
+    const characters = entity();
+    const place = entity({ id: otherEntityId, entityType: 'location', name: '听雨楼' });
+    const harness = createBridge(catalog(place, characters));
+    const renderer = await renderPanel({
+      bridge: harness.bridge,
+      entities: [place, characters],
+      selectedEntityId: place.id,
+      entityTypeFilter: 'character',
+    });
+
+    expect(textContent(renderer.root)).toContain('角色库');
+    expect(textContent(renderer.root)).not.toContain('听雨楼');
+    expect(nodeWithProp(renderer.root, 'data-canon-entity-select').props.value).toBe(characters.id);
+    expect(nodeWithProp(renderer.root, 'name', 'entityType').props.disabled).toBe(true);
+    await submit(nodeWithProp(renderer.root, 'data-canon-entity-form'), {
+      entityType: 'location',
+      name: '沈砚',
+      aliases: '',
+      summary: '更新人物介绍',
+    });
+    expect(harness.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityId: characters.id,
+        patch: expect.objectContaining({ entityType: 'character' }),
+      }),
+    );
+    await act(async () => invoke(nodeWithProp(renderer.root, 'data-new-entity'), 'onClick'));
+    await submit(nodeWithProp(renderer.root, 'data-canon-entity-form'), {
+      entityType: 'location',
+      name: '新人物',
+      aliases: '',
+      summary: '',
+    });
+    expect(harness.createEntity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityType: 'character',
+        name: '新人物',
+      }),
+    );
   });
 
   it('rejects invalid fact input before persistence and writes a valid custom fact exactly once', async () => {
@@ -440,6 +484,74 @@ describe('EntityCanonPanel author behavior coverage', () => {
       confirmName: '沈砚',
     });
     expect(textContent(renderer.root)).toContain('设定条目已永久删除。');
+  });
+
+  it('人物目录切换先确认未保存修改，并且不自动写入设定', async () => {
+    const harness = createBridge();
+    const other = entity({ id: otherEntityId, name: '顾明川' });
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal('window', { confirm, prompt: vi.fn() });
+    const renderer = await renderPanel({ bridge: harness.bridge, entities: [entity(), other] });
+
+    await act(async () => {
+      invoke(nodeWithProp(renderer.root, 'data-canon-entity-form'), 'onChange');
+      await flushPromises();
+    });
+    await act(async () => {
+      invoke(nodeWithProp(renderer.root, 'data-canon-select-item', entityId), 'onClick');
+      await flushPromises();
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    await act(async () => {
+      invoke(nodeWithProp(renderer.root, 'data-canon-select-item', otherEntityId), 'onClick');
+      await flushPromises();
+    });
+    expect(textContent(renderer.root)).toContain('编辑：沈砚');
+    expect(
+      nodeWithProp(renderer.root, 'data-canon-select-item', entityId).props['aria-current'],
+    ).toBe('true');
+
+    await act(async () => {
+      invoke(nodeWithProp(renderer.root, 'data-canon-select-item', otherEntityId), 'onClick');
+      await flushPromises();
+    });
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(textContent(renderer.root)).toContain('编辑：顾明川');
+    expect(nodeWithProp(renderer.root, 'data-canon-entity-select').props.value).toBe(otherEntityId);
+    expect(
+      nodeWithProp(renderer.root, 'data-canon-select-item', otherEntityId).props['aria-current'],
+    ).toBe('true');
+    expect(harness.update).not.toHaveBeenCalled();
+    expect(harness.createEntity).not.toHaveBeenCalled();
+    expect(harness.setFact).not.toHaveBeenCalled();
+  });
+
+  it('外部定位只初始化一次，之后可手动切换并打开空白新建表单', async () => {
+    const harness = createBridge();
+    const other = entity({ id: otherEntityId, name: '顾明川' });
+    const renderer = await renderPanel({
+      bridge: harness.bridge,
+      entities: [entity(), other],
+      selectedEntityId: otherEntityId,
+    });
+    expect(textContent(renderer.root)).toContain('编辑：顾明川');
+
+    await act(async () => {
+      invoke(nodeWithProp(renderer.root, 'data-canon-select-item', entityId), 'onClick');
+      await flushPromises();
+    });
+    expect(textContent(renderer.root)).toContain('编辑：沈砚');
+    expect(nodeWithProp(renderer.root, 'data-canon-entity-select').props.value).toBe(entityId);
+
+    await act(async () => {
+      invoke(nodeWithProp(renderer.root, 'data-new-entity'), 'onClick');
+      await flushPromises();
+    });
+    expect(textContent(renderer.root)).toContain('新建设定条目');
+    expect(nodeWithProp(renderer.root, 'name', 'name').props.defaultValue).toBe('');
+    expect(nodeWithProp(renderer.root, 'name', 'summary').props.defaultValue).toBe('');
+    expect(harness.update).not.toHaveBeenCalled();
+    expect(harness.createEntity).not.toHaveBeenCalled();
   });
 
   it('selects an explicitly requested entity while read-only mode exposes no enabled write control', async () => {

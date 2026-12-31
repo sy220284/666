@@ -11,7 +11,10 @@ import { ConstraintPackageService } from '../../packages/core-service/src/constr
 import { GenerationRunService } from '../../packages/core-service/src/generation-run.js';
 import { GenerationSourceResolver } from '../../packages/core-service/src/generation-source-resolver.js';
 import { remapProjectIdentity } from '../../packages/core-service/src/recovery.js';
-import { projectCloneAction } from '../../packages/core-service/src/recovery/project-clone-policy.js';
+import {
+  prepareProjectClone,
+  projectCloneAction,
+} from '../../packages/core-service/src/recovery/project-clone-policy.js';
 
 import {
   cleanupCandidateApplyDirectories,
@@ -47,6 +50,22 @@ describe('M1-08 recovered project identity remap', () => {
     expect(projectCloneAction('project_journal_preferences')).toBe('clone-remap');
     expect(projectCloneAction('project_journal_entries')).toBe('clone-remap');
     expect(projectCloneAction('candidate_semantic_reviews')).toBe('clone-remap');
+  });
+
+  it('preserves historical semantic recall receipts for project identity remapping', () => {
+    const db = new DatabaseSync(':memory:');
+    try {
+      db.exec(
+        "CREATE TABLE semantic_memory_recalls(run_id TEXT PRIMARY KEY); INSERT INTO semantic_memory_recalls VALUES ('old-run')",
+      );
+      expect(projectCloneAction('semantic_memory_recalls')).toBe('clone-remap');
+      prepareProjectClone(db, '2026-08-15T00:00:00.000Z');
+      expect(db.prepare('SELECT * FROM semantic_memory_recalls').all()).toEqual([
+        { run_id: 'old-run' },
+      ]);
+    } finally {
+      db.close();
+    }
   });
 
   it('remaps Journal ownership while preserving the derived entry and author note', async () => {

@@ -167,7 +167,7 @@ function chapterInput(
 
 function fakeDatabase(rows: readonly Record<string, unknown>[]): DatabaseSync {
   return contractInput<DatabaseSync>({
-    prepare: () => contractInput({ all: () => rows }),
+    prepare: () => contractInput({ all: () => rows, get: () => rows[0] }),
   });
 }
 

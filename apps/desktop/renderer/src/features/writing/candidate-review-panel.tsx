@@ -1,3 +1,4 @@
+import type { MemoryRecallSelection } from '@worldforge/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type {
@@ -48,7 +49,8 @@ import {
   type ChapterGenerationSource,
   type GenerationMode,
 } from './generation-studio.js';
-import { startGenerationTask } from './generation-start.js';
+import { buildChapterIntent, startGenerationTask } from './generation-start.js';
+import { ChapterWorkflowPanel } from './chapter-workflow-panel.js';
 import { useGenerationTaskSubscription } from './generation-task-subscription.js';
 import { useGenerationSources } from './use-generation-sources.js';
 import { useGenerationRunActions } from './use-generation-run-actions.js';
@@ -64,6 +66,9 @@ export function CandidateReviewPanel({
   onClose,
   getRewriteSelectionAnchor,
   initialGenerationMode,
+  initialGenerationInstruction,
+  initialCandidateId,
+  initialReviewRunId,
 }: {
   readonly bridge: RendererBridgeAdapter;
   readonly chapter: Chapter;
@@ -75,6 +80,9 @@ export function CandidateReviewPanel({
   readonly onClose: () => void;
   readonly getRewriteSelectionAnchor: () => Promise<RewriteSelectionAnchor | null>;
   readonly initialGenerationMode?: string | null;
+  readonly initialGenerationInstruction?: string;
+  readonly initialCandidateId?: string | null;
+  readonly initialReviewRunId?: string | null;
 }) {
   const readOnly = project.databaseMode !== 'read-write';
   const [candidates, setCandidates] = useState<readonly CandidateSummary[]>([]);
@@ -96,6 +104,7 @@ export function CandidateReviewPanel({
       : `预览只读取已保存的当前稿（保存序号 ${draft.revision}），不会写入作品数据库。`,
   );
   const [pending, setPending] = useState(false);
+  const [workflowBusy, setWorkflowBusy] = useState(false);
   const documentRequest = useRef(0);
   const generationEpoch = useRef(0);
   const previewRequest = useRef<string | null>(null);
@@ -114,7 +123,8 @@ export function CandidateReviewPanel({
     if (
       initialGenerationMode === 'skeleton' ||
       initialGenerationMode === 'chapter' ||
-      initialGenerationMode === 'rewrite'
+      initialGenerationMode === 'rewrite' ||
+      initialGenerationMode === 'merge'
     ) {
       setGenerationMode(initialGenerationMode);
     }
@@ -123,10 +133,24 @@ export function CandidateReviewPanel({
     useState<ChapterGenerationSource>('direct_chapter_goal');
   const [chapterGoal, setChapterGoal] = useState('');
   const [tendency, setTendency] = useState('悬疑推进');
-  const [generationInstruction, setGenerationInstruction] = useState('');
+  const [generationInstruction, setGenerationInstruction] = useState(
+    initialGenerationInstruction ?? '',
+  );
+  const [memoryRecallSelection, setMemoryRecallSelection] = useState<MemoryRecallSelection>();
   const [targetCharacters, setTargetCharacters] = useState(3_000);
   const [candidateCount, setCandidateCount] = useState(3);
   const [selectedSkeletonId, setSelectedSkeletonId] = useState('');
+  useEffect(
+    () => setMemoryRecallSelection(undefined),
+    [
+      chapter.id,
+      chapterGoal,
+      chapterSource,
+      generationInstruction,
+      selectedSkeletonId,
+      targetCharacters,
+    ],
+  );
   const [acknowledgeStaleSkeleton, setAcknowledgeStaleSkeleton] = useState(false);
   const [mergeCandidateIds, setMergeCandidateIds] = useState<Set<string>>(new Set());
   const [mergeBeatSources, setMergeBeatSources] = useState<Record<string, string>>({});
@@ -244,9 +268,17 @@ export function CandidateReviewPanel({
     setGenerationStatus('可按任务自动选择智能连接，也可手动指定。');
     void refreshList(() => active).then((items) => {
       if (!active) return;
-      const first = items[0];
+      const first = initialCandidateId
+        ? items.find((item) => item.candidateId === initialCandidateId)
+        : initialReviewRunId
+          ? undefined
+          : items[0];
       if (!first) {
-        setStatus('当前章节没有建议稿。');
+        setStatus(
+          initialCandidateId || initialReviewRunId
+            ? '该任务结果已不存在或无法读取。'
+            : '当前章节没有建议稿。',
+        );
         return;
       }
       setCandidateId(first.candidateId);
@@ -261,7 +293,16 @@ export function CandidateReviewPanel({
       previewRequest.current = null;
       if (requestId) void bridge.candidateAction.cancelPreview(requestId);
     };
-  }, [bridge, commandCoordinator, commandPrefix, loadCandidate, refreshList, setCandidateId]);
+  }, [
+    bridge,
+    commandCoordinator,
+    commandPrefix,
+    loadCandidate,
+    refreshList,
+    setCandidateId,
+    initialCandidateId,
+    initialReviewRunId,
+  ]);
 
   const refreshActiveRun = useCallback(
     () =>
@@ -368,6 +409,7 @@ export function CandidateReviewPanel({
     continuationOfRunId: string | null = null,
     intentOverride: GenerationIntent | null = null,
   ): Promise<void> => {
+    if (workflowBusy) return;
     generationEpoch.current += 1;
     documentRequest.current += 1;
     setActiveTaskId(null);
@@ -386,6 +428,7 @@ export function CandidateReviewPanel({
       chapterGoal,
       tendency,
       generationInstruction,
+      memoryRecallSelection,
       targetCharacters,
       candidateCount,
       sceneBeats,
@@ -467,7 +510,14 @@ export function CandidateReviewPanel({
   const relatedCandidate = relatedCandidateId
     ? candidates.find((item) => item.candidateId === relatedCandidateId)
     : undefined;
-  const semanticReviewPanel = reviewCandidate ? (
+  const semanticReviewUnavailable = Boolean(
+    initialReviewRunId &&
+    initialCandidateId === reviewCandidate?.candidateId &&
+    reviewCandidate?.semanticReview?.runId !== initialReviewRunId,
+  );
+  const semanticReviewPanel = semanticReviewUnavailable ? (
+    <p role="status">该次审阅结果已被替换或不可用。</p>
+  ) : reviewCandidate ? (
     <CandidateSemanticReviewPanel
       key={`${reviewCandidate.candidateId}:${reviewCandidate.contentHash}:${reviewCandidate.semanticReview?.runId ?? 'none'}`}
       candidate={reviewCandidate}
@@ -479,7 +529,7 @@ export function CandidateReviewPanel({
       providerId={providerId}
       onProviderChange={setProviderId}
       readOnly={readOnly}
-      busy={pending || generationRunning}
+      busy={pending || generationRunning || workflowBusy}
       cancelPending={pending}
       running={generationRunning && reviewOperation ? reviewOperation.kind : null}
       tracked={Boolean(reviewOperation)}
@@ -511,10 +561,51 @@ export function CandidateReviewPanel({
       <header className="feature-card__heading">
         <div>
           <h2>智能创作与建议稿工作台</h2>
-          <p>生成只读取已保存的权威数据；骨架与正文候选使用独立的审阅、采用规则。</p>
+          <p>先确定创作方向，再审阅建议稿。只有你选择采用的内容才会进入当前稿。</p>
         </div>
       </header>
       <GenerationStudio
+        chapterWorkflow={
+          <ChapterWorkflowPanel
+            key={`${project.projectId}:${chapter.id}`}
+            bridge={bridge}
+            projectId={project.projectId}
+            chapterId={chapter.id}
+            intent={buildChapterIntent({
+              chapterSource,
+              chapterGoal,
+              selectedSkeletonId,
+              skeletonCandidates,
+              acknowledgeStaleSkeleton,
+              sceneBeats,
+              targetCharacters,
+              generationInstruction,
+              memoryRecallSelection,
+            })}
+            providers={providers}
+            currentProviderId={providerId}
+            disabled={
+              readOnly || (!workflowBusy && (pending || semanticPreparing || generationRunning))
+            }
+            flush={flush}
+            onBusy={(value) => {
+              setWorkflowBusy(value);
+              if (value) {
+                generationEpoch.current += 1;
+                setActiveTaskId(null);
+                setSemanticOperation(null);
+              }
+            }}
+            onCandidate={(id) => {
+              setCandidateId(id);
+              void refreshList().then(() => loadCandidate(id));
+            }}
+            onRun={setActiveRun}
+            onRefresh={refreshList}
+          />
+        }
+        memoryRecallSelection={memoryRecallSelection}
+        onMemoryRecallSelectionChange={setMemoryRecallSelection}
         previewScope={{
           bridge,
           projectId: project.projectId,
@@ -534,7 +625,7 @@ export function CandidateReviewPanel({
         mergeBeatSources={mergeBeatSources}
         mergeCandidateIds={mergeCandidateIds}
         mergeMappingMode={mergeMappingMode}
-        pending={pending || semanticPreparing}
+        pending={pending || semanticPreparing || workflowBusy}
         proseCandidates={proseCandidates}
         providerId={providerId}
         providers={providers}
@@ -583,6 +674,7 @@ export function CandidateReviewPanel({
         }}
       />
       <CandidateReviewDisplay
+        currentBlocks={draft.blocks}
         apply={apply}
         disclosureMode={disclosureMode}
         baseVersion={baseVersion}
@@ -592,7 +684,7 @@ export function CandidateReviewPanel({
         discard={discard}
         loadCandidate={loadCandidate}
         onClose={onClose}
-        pending={pending || semanticPreparing || generationRunning}
+        pending={pending || semanticPreparing || generationRunning || workflowBusy}
         preview={preview}
         previewRequest={previewRequest}
         providers={providers}

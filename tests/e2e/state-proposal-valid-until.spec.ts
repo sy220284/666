@@ -5,6 +5,8 @@ import path from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 import type { StateProposalBridge, WorldforgeBridge } from '@worldforge/contracts';
 
+import { clickProjectControl } from './author-shell-navigation.js';
+
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
 
@@ -181,7 +183,7 @@ test('preserves a finite EntityState interval across the real Electron boundary'
       };
     });
 
-    await page.locator('[data-open-state-proposals]').click();
+    await clickProjectControl(page, '[data-open-state-proposals]');
     await expect(page.locator('[data-state-proposal-dialog]')).toBeVisible();
     await page.locator('[data-refresh-state-proposals]').click();
     await page.locator('[data-state-proposal-chapter]').selectOption(seeded.chapter1Id);

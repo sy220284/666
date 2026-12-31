@@ -176,6 +176,23 @@ afterEach(async () => {
 });
 
 describe('CanonWorkbench edge coverage', () => {
+  it.each([
+    ['relationshipId', 'continuity', 'relationship'],
+    ['timelineEventId', 'continuity', 'timeline'],
+    ['characterArcId', 'narrative', 'arc'],
+    ['arcMilestoneId', 'narrative', 'milestone'],
+  ] as const)(
+    'opens exact linked record %s in its existing section',
+    async (key, section, type) => {
+      controls.filters = { ['navigation.' + key]: 'linked-record' };
+      await render('entities');
+      expect(onSectionChange).toHaveBeenCalledWith(section);
+      expect(controls.core.mock.calls.at(-1)?.[0]).toMatchObject({
+        linkedTarget: { type, id: 'linked-record' },
+      });
+    },
+  );
+
   it('executes the health query, renders return context and continuity relationship editor', async () => {
     controls.returnLocation = { route: 'home' };
     const renderer = await render('continuity');

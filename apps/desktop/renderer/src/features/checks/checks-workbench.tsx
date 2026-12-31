@@ -19,12 +19,15 @@ import {
   registerGenerationPollingFailure,
 } from './generation-polling-policy.js';
 import { RhythmPanel } from './rhythm-panel.js';
+import { IssueFilters, emptyIssueFilters } from './issue-filters.js';
 import { SearchPanel } from './search-panel.js';
 
 interface ChecksWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly selectedBatchId?: string | null;
+  readonly selectedChapterId?: string | null;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
 }
 
@@ -39,12 +42,19 @@ const ISSUE_ACTIONS = [
 
 const TERMINAL_RUN_STATUSES = new Set(['succeeded', 'failed', 'cancelled']);
 
-export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: ChecksWorkbenchProps) {
+export function ChecksWorkbench({
+  bridge,
+  projectId,
+  readOnly,
+  onNavigate,
+  selectedBatchId,
+  selectedChapterId,
+}: ChecksWorkbenchProps) {
   const [structure, setStructure] = useState<ProjectStructure | null>(null);
   const [catalog, setCatalog] = useState<ValidationCatalog | null>(null);
   const [providers, setProviders] = useState<readonly ProviderSummary[]>([]);
   const [providerId, setProviderId] = useState('');
-  const [chapterId, setChapterId] = useState('');
+  const [chapterId, setChapterId] = useState(selectedChapterId ?? '');
   const [includeClosed, setIncludeClosed] = useState(true);
   const [pending, setPending] = useState(false);
   const immediateOperation = useRef(false);
@@ -66,6 +76,9 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
     'checks' | 'search' | 'rhythm' | 'review'
   >('checks');
 
+  const [batchFilter, setBatchFilter] = useState(selectedBatchId ?? null);
+
+  const [issueFilters = emptyIssueFilters, setIssueFilters] = useState(emptyIssueFilters);
   const chapters = useMemo(
     () => structure?.volumes.flatMap((volume) => volume.chapters) ?? [],
     [structure],
@@ -76,9 +89,17 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
       (catalog?.issues ?? []).filter(
         (issue) =>
           (!chapterId || issue.anchor.chapterId === chapterId) &&
-          (includeClosed || issue.status === 'open'),
+          (!batchFilter || issue.batchId === batchFilter) &&
+          (includeClosed || issue.status === 'open') &&
+          (!issueFilters.severity || issue.severity === issueFilters.severity) &&
+          (!issueFilters.kind || issue.issueType === issueFilters.kind) &&
+          (!issueFilters.source || issue.source === issueFilters.source) &&
+          (!issueFilters.text.trim() ||
+            [issue.rationale, issue.suggestion, issue.anchor.textQuote].some((value) =>
+              value?.toLowerCase().includes(issueFilters.text.trim().toLowerCase()),
+            )),
       ),
-    [catalog?.issues, chapterId, includeClosed],
+    [catalog?.issues, chapterId, includeClosed, issueFilters, batchFilter],
   );
   const issueById = useMemo(
     () => new Map((catalog?.issues ?? []).map((issue) => [issue.issueId, issue] as const)),
@@ -154,7 +175,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
     setCatalog(null);
     setProviders([]);
     setProviderId('');
-    setChapterId('');
+    setChapterId(selectedChapterId ?? '');
     setActiveRun(null);
     immediateOperation.current = false;
     setPending(false);
@@ -173,7 +194,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
         const firstFinal = structureOutcome.data.volumes
           .flatMap((volume) => volume.chapters)
           .find((item) => item.finalVersionId);
-        setChapterId(firstFinal?.id ?? '');
+        setChapterId(selectedBatchId ? (selectedChapterId ?? '') : (firstFinal?.id ?? ''));
       } else if (structureOutcome.state === 'failure') {
         failures.push(`章节读取失败：${authorErrorSummary(structureOutcome.error)}`);
       }
@@ -193,7 +214,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
     return () => {
       active = false;
     };
-  }, [bridge, projectId]);
+  }, [bridge, projectId, selectedBatchId, selectedChapterId]);
 
   useEffect(() => void refreshCatalog(), [refreshCatalog]);
 
@@ -278,6 +299,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
 
   const runRules = async (): Promise<void> => {
     if (!chapter?.finalVersionId || readOnly || !beginImmediateOperation()) return;
+    setBatchFilter(null);
     try {
       const outcome = await bridge.validation.runRules({
         projectId,
@@ -294,6 +316,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
 
   const runAi = async (): Promise<void> => {
     if (!chapter?.finalVersionId || !providerId || readOnly || !beginImmediateOperation()) return;
+    setBatchFilter(null);
     let started = false;
     try {
       const outcome = await bridge.generation.start({
@@ -562,7 +585,7 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
         <div>
           <p className="eyebrow">内容检查</p>
           <h1>规则与智能语义检查</h1>
-          <p>检查结果保留内容依据；只有作者可以处理、忽略或转为修改任务。</p>
+          <p>从问题回到原文，逐条核对依据。采纳、忽略，或留作下一次修改，由你决定。</p>
         </div>
       </header>
       <nav className="feature-tabs" aria-label="内容检查工作台分区">
@@ -594,14 +617,32 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
         />
       </section>
       <section data-checks-section-panel="rhythm" hidden={activeSection !== 'rhythm'}>
-        <RhythmPanel bridge={bridge} projectId={projectId} readOnly={readOnly} />
+        <RhythmPanel
+          key={projectId}
+          onOpen={(id) => navigateToDraftLocation(id, null, '节奏')}
+          bridge={bridge}
+          projectId={projectId}
+          readOnly={readOnly}
+        />
       </section>
       <div data-checks-section-panel="checks" hidden={activeSection !== 'checks'}>
-        <section className="feature-card">
+        <section className="feature-card checks-run-card">
+          <div className="feature-card__heading">
+            <div>
+              <h2>检查一章</h2>
+              <p>选择已定稿章节。规则检查无需模型，语义检查使用指定的智能连接。</p>
+            </div>
+          </div>
           <div className="filter-bar">
             <label>
               定稿章节
-              <select value={chapterId} onChange={(event) => setChapterId(event.target.value)}>
+              <select
+                value={chapterId}
+                onChange={(event) => {
+                  setChapterId(event.target.value);
+                  setBatchFilter(null);
+                }}
+              >
                 <option value="">选择章节</option>
                 {chapters.map((item) => (
                   <option disabled={!item.finalVersionId} key={item.id} value={item.id}>
@@ -630,7 +671,11 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
               />
               包含已处理问题
             </label>
-            <button disabled={pending || readOnly || !chapter?.finalVersionId} onClick={runRules}>
+            <button
+              className="primary-button"
+              disabled={pending || readOnly || !chapter?.finalVersionId}
+              onClick={runRules}
+            >
               运行规则检查
             </button>
             <button
@@ -640,21 +685,58 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
               运行智能语义检查
             </button>
           </div>
+          {!chapter?.finalVersionId ? (
+            <p className="workbench-hint">
+              请先选择已定稿章节；未定稿内容可回到写作页保存为定稿后再检查。
+            </p>
+          ) : !providerId ? (
+            <p className="workbench-hint">
+              可以直接运行规则检查。要核对剧情语义，请先选择智能连接。
+            </p>
+          ) : null}
           <p className="feature-status" role="status">
             {notice}
           </p>
         </section>
 
         <section className="feature-card">
-          <h2>问题清单</h2>
-          {visibleIssues.length === 0 ? (
-            <p>当前筛选范围没有检查问题。</p>
+          <div className="feature-card__heading">
+            <h2>问题清单</h2>
+            {batchFilter ? (
+              <button type="button" onClick={() => setBatchFilter(null)}>
+                查看全部检查
+              </button>
+            ) : null}
+            {catalog ? <span className="feature-count">{visibleIssues.length} 项</span> : null}
+          </div>
+          {batchFilter && catalog ? (
+            batchById.has(batchFilter) ? (
+              <p role="status">已定位本次检查 · {batchById.get(batchFilter)?.issueCount ?? 0} 项</p>
+            ) : (
+              <p role="alert">该次检查结果已删除或不可用。</p>
+            )
+          ) : null}
+          {catalog && (
+            <IssueFilters
+              issueFilters={issueFilters}
+              setIssueFilters={setIssueFilters}
+              availableCommentIssueTypes={availableCommentIssueTypes}
+            />
+          )}
+          {catalog && visibleIssues.length === 0 ? (
+            <div className="workbench-empty workbench-empty--compact">
+              <h3>当前筛选范围没有检查问题。</h3>
+              {!batchFilter ? (
+                <p>运行一次检查，或勾选“包含已处理问题”查看之前的处理记录。</p>
+              ) : null}
+            </div>
           ) : (
             <div className="ledger-list">
               {visibleIssues.map((issue) => (
                 <article
                   className="ledger-record"
                   data-validation-issue={issue.issueId}
+                  data-issue-severity={issue.severity}
                   key={issue.issueId}
                 >
                   <h3>
@@ -678,7 +760,9 @@ export function ChecksWorkbench({ bridge, projectId, readOnly, onNavigate }: Che
                   {issue.anchor.textQuote ? (
                     <blockquote>{issue.anchor.textQuote}</blockquote>
                   ) : null}
-                  {issue.suggestion ? <p>修改建议：{issue.suggestion}</p> : null}
+                  {issue.suggestion ? (
+                    <p className="validation-suggestion">修改建议：{issue.suggestion}</p>
+                  ) : null}
                   <details>
                     <summary>技术详情</summary>
                     <p>定稿标识：{issue.anchor.versionId ?? '作品级问题'}</p>

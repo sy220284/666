@@ -44,7 +44,8 @@ export function ContinuityEditors({
   const setEntityState = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    const selectedStateKey = String(values.get('stateKey') ?? '');
+    const selectedStateKey =
+      stateSemanticKind === 'holder' ? 'holder' : String(values.get('stateKey') ?? '');
     const stateKey =
       selectedStateKey === 'custom'
         ? String(values.get('customStateKey') ?? '').trim()
@@ -193,10 +194,20 @@ export function ContinuityEditors({
         <summary>记录动态状态</summary>
         <form className="stacked-form" onSubmit={(event) => void setEntityState(event)}>
           <label>
-            人物或设定
-            <EntityNameSelect name="entityId" references={references} required />
+            {stateSemanticKind === 'holder' ? '唯一物品' : '人物或设定'}
+            {stateSemanticKind === 'holder' ? (
+              <EntityNameSelect
+                key="item"
+                name="entityId"
+                entityType="item"
+                references={references}
+                required
+              />
+            ) : (
+              <EntityNameSelect key="all" name="entityId" references={references} required />
+            )}
           </label>
-          <label>
+          <label hidden={stateSemanticKind === 'holder'}>
             状态类型
             <select name="stateKey" defaultValue="location">
               {COMMON_STATE_FIELDS.map((field) => (
@@ -207,7 +218,7 @@ export function ContinuityEditors({
               <option value="custom">其他自定义状态</option>
             </select>
           </label>
-          <label>
+          <label hidden={stateSemanticKind === 'holder'}>
             内容形式
             <select name="valueType" defaultValue="text">
               <option value="text">文字</option>
@@ -235,6 +246,11 @@ export function ContinuityEditors({
               <option value="ability">能力</option>
             </select>
           </label>
+          {stateSemanticKind === 'holder' && (
+            <p>
+              从转交章节起记录新持有人，上一条同名状态在此章之前结束。同章再次确认会替换当章记录。批量物品请用自由状态。
+            </p>
+          )}
           {stateSemanticKind === 'location' || stateSemanticKind === 'holder' ? (
             <label>
               {stateSemanticKind === 'location' ? '地点' : '持有人'}
@@ -264,7 +280,7 @@ export function ContinuityEditors({
             <ChapterNameSelect name="validFromChapterId" references={references} required />
           </label>
           <label>
-            到哪一章结束
+            到哪一章结束（不含该章）
             <ChapterNameSelect name="validUntilChapterId" references={references} />
           </label>
           <label>

@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 import type {
   AppSettings,
@@ -9,6 +9,7 @@ import type {
 } from '@worldforge/contracts';
 
 import { ContextHelp } from '../components/context-help.js';
+import { WorkbenchIcon } from '../components/workbench-icon.js';
 import { SafetyBanner } from '../components/safety-banner.js';
 import { TaskBar } from '../components/task-bar.js';
 import { commandPaletteShortcutLabel } from '../features/command-palette/command-catalog.js';
@@ -19,6 +20,12 @@ import type {
   PrimaryNavigationId,
   PrimaryNavigationItem,
 } from '../shell/app-shell-model.js';
+import {
+  REFERENCE_SIDEBAR,
+  referenceSidebarIdForRoute,
+  referenceTaskSummary,
+  type ReferenceDestination,
+} from '../shell/reference-navigation.js';
 import type { RendererRouteId } from '../state/ui-state-boundary.js';
 import type { FailureView } from './app-shell-helpers.js';
 
@@ -50,6 +57,7 @@ interface AppShellLayoutProps {
   readonly onHelpOpenChange: (open: boolean) => void;
   readonly onCommandPaletteOpenChange: (open: boolean) => void;
   readonly onNavigate: (id: PrimaryNavigationId) => void;
+  readonly onReferenceNavigate: (target: ReferenceDestination) => void;
   readonly onTransitionToRoute: (route: RendererRouteId) => Promise<boolean>;
   readonly onOpenCanonSection: (section: 'continuity' | 'narrative' | 'proposals') => void;
   readonly onOpenDataToolsSection: (section: 'recovery' | 'import-export') => void;
@@ -60,10 +68,63 @@ interface AppShellLayoutProps {
   readonly onCancelTask: (taskId: string, projectId: string | null) => Promise<void>;
 }
 
+const coreStatusLabels: Readonly<Record<CoreStatus['status'], string>> = {
+  stopped: '已停止',
+  starting: '正在启动',
+  healthy: '已就绪',
+  draining: '正在收尾',
+  degraded: '受限运行',
+  crashed: '连接异常',
+};
+
 export function AppShellLayout(props: AppShellLayoutProps) {
+  const dashboard = props.route === 'home' || props.route === 'project';
+  const selectedNavigation = referenceSidebarIdForRoute(props.route);
+  const taskSummary = referenceTaskSummary(props.tasks);
+  // Routine notices stay readable and actionable without shifting the reference hero.
+  // Safety and failure states must still interrupt the dashboard prominently.
+  const deferDashboardNotice =
+    dashboard &&
+    props.globalStatus !== null &&
+    props.globalStatus.priority !== 'P0' &&
+    props.globalStatus.id !== 'failure' &&
+    props.globalStatus.id !== 'core';
+  const globalBanner = props.globalStatus ? (
+    <SafetyBanner
+      action={props.globalStatusAction}
+      diagnosticId={
+        props.globalStatus.id === 'failure' ? (props.failure?.diagnosticId ?? null) : null
+      }
+      kind={
+        props.globalStatus.id === 'failure' || props.globalStatus.id === 'core'
+          ? 'danger'
+          : props.globalStatus.priority === 'P0' || props.globalStatus.priority === 'P2'
+            ? 'warning'
+            : 'info'
+      }
+      message={props.globalStatus.message}
+      title={
+        props.globalStatus.id === 'failure'
+          ? (props.failure?.title ?? '操作失败')
+          : props.globalStatus.priority === 'P0'
+            ? '保护状态'
+            : '工作区状态'
+      }
+    />
+  ) : null;
+  const creatorMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (creatorMenu.current) creatorMenu.current.open = false;
+  }, [props.route]);
   return (
-    <div className="react-app-shell" data-react-runtime="running" data-react-shell>
-      <header className="react-top-bar">
+    <div
+      className="react-app-shell reference-app-shell"
+      data-react-runtime="running"
+      data-react-shell
+      data-shell-route={props.route}
+      data-dashboard={dashboard}
+    >
+      <header className="react-top-bar reference-top-bar">
         <button
           aria-expanded={props.navOpen}
           aria-label="打开一级导航"
@@ -72,81 +133,141 @@ export function AppShellLayout(props: AppShellLayoutProps) {
           type="button"
           onClick={() => props.onNavOpenChange(!props.navOpen)}
         >
-          ☰
+          <WorkbenchIcon name="menu" />
         </button>
-        <button className="react-brand" type="button" onClick={() => props.onNavigate('home')}>
-          <strong>WorldForge</strong>
-          <span>{props.activeProject?.name ?? '本地写作工作台'}</span>
-        </button>
-        <div className="react-top-bar__status" aria-live="polite">
-          <span data-status={props.coreStatus?.status ?? 'starting'}>
-            本地服务 · {props.coreStatus?.status ?? '正在连接'}
+        {!dashboard ? (
+          <span className="reference-page-title">
+            {REFERENCE_SIDEBAR.find((item) => item.id === selectedNavigation)?.label}
           </span>
-          <span>{props.activeProject?.databaseMode === 'read-only' ? '只读' : '本地'}</span>
-          <span>任务 {props.tasks.length}</span>
+        ) : null}
+        <div className="reference-top-actions">
+          <button
+            aria-expanded={props.commandPaletteOpen}
+            aria-label="搜索与命令"
+            data-command-id="system.commandPalette"
+            className="icon-button react-command-palette-trigger"
+            data-open-command-palette
+            ref={props.commandPaletteTrigger}
+            title={`搜索与命令 · ${commandPaletteShortcutLabel(globalThis.navigator?.platform ?? '', props.settings.shortcutOverrides)}`}
+            type="button"
+            onClick={() => props.onCommandPaletteOpenChange(true)}
+          >
+            <WorkbenchIcon name="search" />
+          </button>
+          <button
+            className="icon-button reference-task-trigger"
+            aria-label={taskSummary.label}
+            title={taskSummary.label}
+            data-open-task-queue
+            data-command-id="route.tasks"
+            type="button"
+            onClick={() => props.onReferenceNavigate('tasks')}
+          >
+            <WorkbenchIcon name="bell" />
+            {taskSummary.needsAttention ? (
+              <span
+                className="reference-task-dot"
+                aria-hidden="true"
+                data-task-attention={taskSummary.failed > 0 ? 'failed' : 'active'}
+              />
+            ) : null}
+          </button>
+          <details
+            className="reference-creator-menu"
+            ref={creatorMenu}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              }
+            }}
+          >
+            <summary aria-label="创作者菜单">
+              <span className="reference-creator-avatar" aria-hidden="true">
+                <img src="./assets/worldforge-reference-avatar.webp" alt="" />
+              </span>
+              <span>创作者</span>
+              <WorkbenchIcon name="chevron" />
+            </summary>
+            <div className="reference-creator-popover">
+              <strong>本地创作者</strong>
+              <div className="react-top-bar__status" aria-live="polite">
+                <span data-status={props.coreStatus?.status ?? 'starting'}>
+                  {props.coreStatus ? coreStatusLabels[props.coreStatus.status] : '正在连接'}
+                </span>
+                <span>
+                  {props.activeProject?.databaseMode === 'read-only' ? '作品只读' : '本地保存'}
+                </span>
+              </div>
+              <button
+                aria-label="设置"
+                className="quiet-button"
+                data-command-id="navigation.settings"
+                data-open-local-settings
+                type="button"
+                onClick={() => props.onNavigate('settings')}
+              >
+                <WorkbenchIcon name="settings" />
+                <span>设置</span>
+              </button>
+              <button
+                aria-expanded={props.helpOpen}
+                aria-label="帮助"
+                className="quiet-button"
+                data-open-context-help
+                ref={props.helpTrigger}
+                type="button"
+                onClick={() => props.onHelpOpenChange(!props.helpOpen)}
+              >
+                <WorkbenchIcon name="help" />
+                <span>帮助</span>
+              </button>
+              {dashboard && props.activeProject ? <ProjectContext {...props} /> : null}
+            </div>
+          </details>
         </div>
-        <button
-          aria-expanded={props.commandPaletteOpen}
-          data-command-id="system.commandPalette"
-          className="quiet-button react-command-palette-trigger"
-          data-open-command-palette
-          ref={props.commandPaletteTrigger}
-          type="button"
-          onClick={() => props.onCommandPaletteOpenChange(true)}
-        >
-          搜索与命令{' '}
-          <kbd>
-            {commandPaletteShortcutLabel(
-              globalThis.navigator?.platform ?? '',
-              props.settings.shortcutOverrides,
-            )}
-          </kbd>
-        </button>
-        <button
-          aria-expanded={props.helpOpen}
-          className="quiet-button"
-          data-open-context-help
-          ref={props.helpTrigger}
-          type="button"
-          onClick={() => props.onHelpOpenChange(!props.helpOpen)}
-        >
-          帮助
-        </button>
-        <button
-          className="quiet-button"
-          data-command-id="navigation.settings"
-          data-open-settings
-          ref={props.settingsTrigger}
-          type="button"
-          onClick={() => props.onNavigate('settings')}
-        >
-          设置
-        </button>
       </header>
-
-      {props.activeProject ? <ProjectContext {...props} /> : null}
 
       <div className="react-shell-grid" data-nav-open={props.navOpen}>
         <nav className="react-primary-nav" aria-label="一级导航">
-          {props.navigation.map((item) => (
-            <button
-              aria-current={item.current ? 'page' : undefined}
-              className="react-primary-nav__item"
-              data-command-id={`navigation.${item.id}`}
-              data-current={item.current}
-              data-open-canon={item.id === 'canon' ? '' : undefined}
-              data-open-planning={item.id === 'planning' ? '' : undefined}
-              data-primary-navigation={item.id}
-              disabled={item.disabled}
-              key={item.id}
-              title={item.disabledReason ?? undefined}
-              type="button"
-              onClick={() => props.onNavigate(item.id)}
-            >
-              <strong>{item.label}</strong>
-              <span>{item.description}</span>
-            </button>
-          ))}
+          <button className="react-brand" type="button" onClick={() => props.onNavigate('home')}>
+            <span className="react-brand__mark">
+              <img src="./assets/worldforge-reference-flame.webp" alt="" />
+            </span>
+            <span className="react-brand__wordmark">
+              <strong>WorldForge</strong>
+              <small>创世工坊</small>
+            </span>
+          </button>
+          <div className="reference-nav-items">
+            {REFERENCE_SIDEBAR.map((item) => (
+              <button
+                aria-current={selectedNavigation === item.id ? 'page' : undefined}
+                className="react-primary-nav__item"
+                data-command-id={
+                  item.id === 'home' || item.id === 'settings'
+                    ? `navigation.${item.id}`
+                    : `route.${item.id}`
+                }
+                data-current={selectedNavigation === item.id}
+                data-primary-navigation={item.id}
+                data-open-settings={item.id === 'settings' ? '' : undefined}
+                ref={item.id === 'settings' ? props.settingsTrigger : undefined}
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  props.onNavOpenChange(false);
+                  if (item.id === 'home' || item.id === 'settings') props.onNavigate(item.id);
+                  else props.onReferenceNavigate(item.id);
+                }}
+              >
+                <WorkbenchIcon name={item.icon} />
+                <span className="react-primary-nav__copy">
+                  <strong>{item.label}</strong>
+                </span>
+              </button>
+            ))}
+          </div>
         </nav>
         {props.navOpen ? (
           <button
@@ -158,29 +279,8 @@ export function AppShellLayout(props: AppShellLayoutProps) {
         ) : null}
 
         <main className="react-main" ref={props.mainContent}>
-          {props.globalStatus ? (
-            <SafetyBanner
-              action={props.globalStatusAction}
-              diagnosticId={
-                props.globalStatus.id === 'failure' ? (props.failure?.diagnosticId ?? null) : null
-              }
-              kind={
-                props.globalStatus.id === 'failure' || props.globalStatus.id === 'core'
-                  ? 'danger'
-                  : props.globalStatus.priority === 'P0' || props.globalStatus.priority === 'P2'
-                    ? 'warning'
-                    : 'info'
-              }
-              message={props.globalStatus.message}
-              title={
-                props.globalStatus.id === 'failure'
-                  ? (props.failure?.title ?? '操作失败')
-                  : props.globalStatus.priority === 'P0'
-                    ? '保护状态'
-                    : '工作区状态'
-              }
-            />
-          ) : null}
+          {!dashboard && props.activeProject ? <ProjectContext {...props} /> : null}
+          {!deferDashboardNotice ? globalBanner : null}
           {props.helpOpen ? (
             <ContextHelp
               disclosureMode={props.disclosureMode}
@@ -199,6 +299,11 @@ export function AppShellLayout(props: AppShellLayoutProps) {
             />
           ) : null}
           {props.children}
+          {deferDashboardNotice ? (
+            <div className="reference-dashboard-notice" data-dashboard-notice>
+              {globalBanner}
+            </div>
+          ) : null}
         </main>
       </div>
 
@@ -215,90 +320,107 @@ function ProjectContext(props: AppShellLayoutProps) {
   const project = props.activeProject;
   if (!project) return null;
   return (
-    <section className="react-project-context" data-active-project data-react-project-context>
-      <div>
+    <details
+      className="react-project-context"
+      data-active-project
+      data-react-project-context
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }
+      }}
+    >
+      <summary>
+        <WorkbenchIcon name="folder" />
         <strong data-active-project-name>{project.name}</strong>
+        <span data-active-project-mode>
+          {project.databaseMode === 'read-only' ? '只读' : '已打开'}
+        </span>
+        <WorkbenchIcon name="chevron" />
+      </summary>
+      <div className="reference-project-popover">
         <span data-active-project-path title={project.workspacePath}>
           {project.workspacePath}
         </span>
-      </div>
-      <span data-active-project-mode>
-        {project.databaseMode === 'read-only' ? '只读兼容模式' : '可写 · 本地数据库'}
-      </span>
-      {project.databaseMode === 'read-only' ? (
-        <span data-active-project-readonly>{project.readOnlyReason ?? '兼容性保护'}</span>
-      ) : null}
-      {props.message ? (
-        <span data-project-operation-status role="status">
-          {props.message}
-        </span>
-      ) : null}
-      <div className="react-project-context__actions">
-        {[
-          ['continuity', '连续性账本', '当前作品处于恢复保护状态，连续性账本暂不可读取。'],
-          ['narrative', '伏笔与弧光', '当前作品处于恢复保护状态，伏笔与弧光暂不可读取。'],
-          ['proposals', '智能审阅', '当前作品处于恢复保护状态，智能审阅暂不可读取。'],
-        ].map(([section, label, title]) => (
+        {project.databaseMode === 'read-only' ? (
+          <span data-active-project-readonly>{project.readOnlyReason ?? '兼容性保护'}</span>
+        ) : null}
+        {props.message ? (
+          <span data-project-operation-status role="status">
+            {props.message}
+          </span>
+        ) : null}
+        <div className="react-project-context__actions">
+          {[
+            ['continuity', '连续性账本', '当前作品处于恢复保护状态，连续性账本暂不可读取。'],
+            ['narrative', '伏笔与弧光', '当前作品处于恢复保护状态，伏笔与弧光暂不可读取。'],
+            ['proposals', '智能审阅', '当前作品处于恢复保护状态，智能审阅暂不可读取。'],
+          ].map(([section, label, title]) => (
+            <button
+              className="quiet-button"
+              data-open-continuity={section === 'continuity' ? '' : undefined}
+              data-open-narrative-planning={section === 'narrative' ? '' : undefined}
+              data-open-state-proposals={section === 'proposals' ? '' : undefined}
+              disabled={!props.capabilities.project.canonReadable || Boolean(props.pendingKey)}
+              key={section}
+              title={props.capabilities.project.canonReadable ? undefined : title}
+              type="button"
+              onClick={() =>
+                props.onOpenCanonSection(section as 'continuity' | 'narrative' | 'proposals')
+              }
+            >
+              {label}
+            </button>
+          ))}
           <button
             className="quiet-button"
-            data-open-continuity={section === 'continuity' ? '' : undefined}
-            data-open-narrative-planning={section === 'narrative' ? '' : undefined}
-            data-open-state-proposals={section === 'proposals' ? '' : undefined}
-            disabled={!props.capabilities.project.canonReadable || Boolean(props.pendingKey)}
-            key={section}
-            title={props.capabilities.project.canonReadable ? undefined : title}
-            type="button"
-            onClick={() =>
-              props.onOpenCanonSection(section as 'continuity' | 'narrative' | 'proposals')
+            data-open-recovery
+            disabled={
+              (!props.capabilities.project.restoreAvailable &&
+                !props.capabilities.project.exportAvailable) ||
+              Boolean(props.pendingKey)
             }
+            type="button"
+            onClick={() => props.onOpenDataToolsSection('recovery')}
           >
-            {label}
+            恢复与导出
           </button>
-        ))}
-        <button
-          className="quiet-button"
-          data-open-recovery
-          disabled={
-            (!props.capabilities.project.restoreAvailable &&
-              !props.capabilities.project.exportAvailable) ||
-            Boolean(props.pendingKey)
-          }
-          type="button"
-          onClick={() => props.onOpenDataToolsSection('recovery')}
-        >
-          恢复与导出
-        </button>
-        <button
-          className="quiet-button"
-          data-open-text-io
-          disabled={!props.capabilities.project.exportAvailable || Boolean(props.pendingKey)}
-          title={
-            props.capabilities.project.exportAvailable ? undefined : '当前作品无法安全导入或导出。'
-          }
-          type="button"
-          onClick={() => props.onOpenDataToolsSection('import-export')}
-        >
-          导入导出
-        </button>
-        <button
-          className="quiet-button"
-          data-move-project
-          disabled={!props.capabilities.project.moveAvailable || Boolean(props.pendingKey)}
-          type="button"
-          onClick={() => void props.onMoveProject(project.projectId)}
-        >
-          移动项目
-        </button>
-        <button
-          className="quiet-button"
-          data-close-project
-          disabled={Boolean(props.pendingKey)}
-          type="button"
-          onClick={() => void props.onCloseProject(project.projectId)}
-        >
-          关闭项目
-        </button>
+          <button
+            className="quiet-button"
+            data-open-text-io
+            disabled={!props.capabilities.project.exportAvailable || Boolean(props.pendingKey)}
+            title={
+              props.capabilities.project.exportAvailable
+                ? undefined
+                : '当前作品无法安全导入或导出。'
+            }
+            type="button"
+            onClick={() => props.onOpenDataToolsSection('import-export')}
+          >
+            导入导出
+          </button>
+          <button
+            className="quiet-button"
+            data-move-project
+            disabled={!props.capabilities.project.moveAvailable || Boolean(props.pendingKey)}
+            type="button"
+            onClick={() => void props.onMoveProject(project.projectId)}
+          >
+            移动项目
+          </button>
+          <button
+            className="quiet-button"
+            data-close-project
+            disabled={Boolean(props.pendingKey)}
+            type="button"
+            onClick={() => void props.onCloseProject(project.projectId)}
+          >
+            关闭项目
+          </button>
+        </div>
       </div>
-    </section>
+    </details>
   );
 }

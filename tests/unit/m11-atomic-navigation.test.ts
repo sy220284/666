@@ -104,6 +104,66 @@ describe('M11 atomic author navigation', () => {
     expect(next.filters).toEqual({ persistent: '保留' });
   });
 
+  it('replaces the previous focused record instead of retaining competing navigation targets', () => {
+    const state = {
+      ...createInitialRendererUiState(),
+      filters: {
+        'navigation.relationshipId': 'old-relation',
+        'navigation.arcMilestoneId': 'old-milestone',
+        'navigation.referenceDestination': 'settings-management',
+        persistent: 'keep',
+      },
+    };
+    const resolved = resolveAuthorNavigationTarget({
+      type: 'research-link-target',
+      projectId,
+      targetType: 'timeline',
+      targetId: 'event',
+    });
+    const next = reduceRendererUiState(state, {
+      type: 'apply-navigation',
+      ...resolved,
+      returnLocation: sourceLocation(),
+    });
+    expect(next.filters).toEqual({
+      persistent: 'keep',
+      'navigation.researchTargetType': 'timeline',
+      'navigation.timelineEventId': 'event',
+    });
+  });
+  it('leaving the focused result clears its navigation filters for ordinary page entry', () => {
+    const state = {
+      ...createInitialRendererUiState(),
+      route: 'checks' as const,
+      filters: { 'navigation.validationBatchId': 'old-batch', persistent: 'keep' },
+    };
+    expect(reduceRendererUiState(state, { type: 'navigate', route: 'home' }).filters).toEqual({
+      persistent: 'keep',
+    });
+  });
+  it('a normal directory command does not revive an earlier linked-volume selection', () => {
+    const initial = {
+      ...createInitialRendererUiState(),
+      route: 'research' as const,
+      selection: { ...createInitialRendererUiState().selection, volumeId: 'old-linked-volume' },
+    };
+    expect(
+      reduceRendererUiState(initial, { type: 'navigate', route: 'structure' }).selection.volumeId,
+    ).toBeNull();
+    const linked = resolveAuthorNavigationTarget({
+      type: 'research-link-target',
+      projectId,
+      targetType: 'volume',
+      targetId: 'this-volume',
+    });
+    expect(
+      reduceRendererUiState(initial, {
+        type: 'apply-navigation',
+        ...linked,
+        returnLocation: sourceLocation(),
+      }).selection.volumeId,
+    ).toBe('this-volume');
+  });
   it('restores route, selection and filters from the captured source in one return action', () => {
     const source = sourceLocation();
     const navigated = reduceRendererUiState(createInitialRendererUiState(), {

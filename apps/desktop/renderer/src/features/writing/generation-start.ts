@@ -1,3 +1,4 @@
+import type { MemoryRecallSelection } from '@worldforge/contracts';
 import type {
   DraftDocument,
   GenerationIntent,
@@ -33,6 +34,7 @@ interface GenerationStartInput {
   readonly chapterGoal: string;
   readonly tendency: string;
   readonly generationInstruction: string;
+  readonly memoryRecallSelection?: MemoryRecallSelection | undefined;
   readonly targetCharacters: number;
   readonly candidateCount: number;
   readonly sceneBeats: readonly SceneBeat[];
@@ -114,6 +116,19 @@ export async function startGenerationTask(input: GenerationStartInput): Promise<
               ? `生成未启动 · ${authorErrorSummary(route.error)}`
               : '智能任务分配请求已被新请求替代。',
           );
+          return;
+        }
+        const planRejected = input.providers.some(
+          (provider) =>
+            provider.protocol === 'openai_compatible' &&
+            provider.options.chatgptPlan &&
+            route.data.rejectedProviderIds?.includes(provider.id),
+        );
+        const selected = input.providers.find((provider) => provider.id === route.data.providerId);
+        const selectedPlan =
+          selected?.protocol === 'openai_compatible' && Boolean(selected.options.chatgptPlan);
+        if (planRejected && !selectedPlan) {
+          input.setStatus('ChatGPT 套餐连接不可用。请重新授权，或手动选择其他计费连接。');
           return;
         }
         providerId = route.data.providerId;
@@ -233,6 +248,7 @@ export function buildChapterIntent(
     | 'sceneBeats'
     | 'targetCharacters'
     | 'generationInstruction'
+    | 'memoryRecallSelection'
   >,
 ): Extract<GenerationIntent, { runType: 'chapter' }> {
   const selectedSkeleton = input.skeletonCandidates?.find(
@@ -240,6 +256,7 @@ export function buildChapterIntent(
   );
   return {
     runType: 'chapter',
+    ...(input.memoryRecallSelection ? { memoryRecallSelection: input.memoryRecallSelection } : {}),
     source:
       input.chapterSource === 'skeleton_candidate'
         ? {

@@ -16,6 +16,7 @@ interface PlanningWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly selectedVolumeId?: string | null;
   readonly disclosureMode: AppDisclosureMode;
   readonly onDisclosureModeChange: (mode: AppDisclosureMode) => void;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
@@ -39,6 +40,7 @@ type PlanningObjectNavigationState =
   | { readonly status: 'project-brief'; readonly brief: ProjectBrief };
 
 export function PlanningWorkbench(props: PlanningWorkbenchProps) {
+  const selectedIdeaId = useRendererUiStore((state) => state.filters['navigation.ideaId'] ?? null);
   const selectedChapterId = useRendererUiStore((state) => state.selection.chapterId);
   const selectedSceneBeatId = useRendererUiStore((state) => state.selection.sceneBeatId);
   const navigationPlotNodeId = useRendererUiStore(
@@ -140,7 +142,18 @@ export function PlanningWorkbench(props: PlanningWorkbenchProps) {
   }, [navigationPlotNodeId, navigationProjectBriefId, props.bridge, props.projectId]);
 
   return (
-    <>
+    <div className="planning-page">
+      <nav className="planning-wayfinding" aria-label="规划页面导航">
+        <span className="planning-wayfinding__label">从想法到成章</span>
+        <a href="#planning-core">作品核心</a>
+        {props.disclosureMode === 'professional' ? (
+          <>
+            <a href="#planning-outline">故事大纲</a>
+            <a href="#planning-scenes">章节与场景</a>
+          </>
+        ) : null}
+        <a href="#planning-inspiration">灵感胶囊</a>
+      </nav>
       {returnLocation ? (
         <section className="feature-card navigation-return" data-navigation-return role="status">
           <span>已从来源页面打开转换后的目标。</span>
@@ -195,14 +208,8 @@ export function PlanningWorkbench(props: PlanningWorkbenchProps) {
         </section>
       ) : null}
 
-      <IdeaCapsulePanel
-        bridge={props.bridge}
-        projectId={props.projectId}
-        readOnly={props.readOnly}
-        onNavigate={props.onNavigate}
-      />
-
       <PlanningModeWorkbench
+        selectedVolumeId={props.selectedVolumeId ?? null}
         bridge={props.bridge}
         projectId={props.projectId}
         readOnly={props.readOnly}
@@ -210,6 +217,14 @@ export function PlanningWorkbench(props: PlanningWorkbenchProps) {
         onChangeMode={props.onDisclosureModeChange}
         onClose={props.onClose}
       />
-    </>
+
+      <IdeaCapsulePanel
+        selectedIdeaId={selectedIdeaId}
+        bridge={props.bridge}
+        projectId={props.projectId}
+        readOnly={props.readOnly}
+        onNavigate={props.onNavigate}
+      />
+    </div>
   );
 }

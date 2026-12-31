@@ -1,161 +1,104 @@
-# WorldForge UI视觉系统 — Theme A：安静编辑部
+# WorldForge UI视觉系统：秋山书房
 
-> 状态：Frozen  
-> 本文件定义Theme A与全局Token结构。Theme B见`UI_SYSTEM_THEME_B.md`。两种视觉方向共用业务组件、命令和状态机，遵守ADR-007。
+> 状态：Current implementation specification
+> 更新日期：2026-12-30
+> 变更依据：本轮用户指定的秋日书房参考图及完整UI重构要求。
+> 覆盖范围：替换原Theme A／Theme B的视觉方案、组件外观和页面入口组织。V6.5的本地数据、作者确认、当前稿、建议稿、版本、权限和恢复合同保持不变。历史主题文档、旧参考图和历史验收仅保留记录，不再指导新界面重建。
 
-## 1. 视觉目标
+## 1. 单一设计方向
 
-安静、纸面、编辑、克制、可控。正文是视觉中心；AI、锁定、冲突、保存和恢复清楚但不抢夺注意力。
+深墨导航、纸面工作区、朱砂主操作、淡金细节和橄榄辅助色。首页使用秋景、灯火和书页建立创作氛围；编辑、比较、规划、检查与设置使用同一套材质和组件，不重复铺设大型插画。
 
-## 2. Token结构
+正文始终是写作页的视觉中心。参考图中的虚构团队、在线人数、任务进度和质量分不能直接进入产品：页面只显示真实作品、真实本地服务、已配置连接和实际任务结果。
 
-```text
-color.bg.canvas/paper/panel/elevated
-color.text.primary/secondary/muted
-color.border.subtle/strong
-color.accent.primary
-color.ai.source
-color.warning/danger/success
-space.1—space.10
-radius.sm/md/lg
-shadow.popover/dialog
-motion.fast/normal/slow
-layout.sidebar.left/right
-layout.content.narrow/normal/wide
-font.serif.body
-font.sans.ui
-```
+## 2. Token真源与取值
 
-页面组件不得散落未登记颜色、字号和尺寸。
+实现真源为`apps/desktop/renderer/src/styles/base.css`和`themes.css`。组件使用角色Token，不按历史themeId另建皮肤。
 
-## 3. Theme A颜色
+| 角色                                                                   | 浅色基准                        |
+| ---------------------------------------------------------------------- | ------------------------------- |
+| `--color-bg-canvas`／`--color-bg-paper`                                | `#efe5d5`／`#fffaf0`            |
+| `--color-bg-panel`／`--color-bg-elevated`                              | `#f5ecdc`／`#fffdf7`            |
+| `--color-text-primary`／`--color-text-secondary`／`--color-text-muted` | `#30271e`／`#665544`／`#75634f` |
+| `--color-border-subtle`／`--color-border-strong`                       | `#ddcbb1`／`#99805f`            |
+| `--color-accent-primary`／`--color-on-accent`                          | `#a83f2b`／`#fff8ec`            |
+| `--color-accent-gold`／`--color-accent-olive`                          | `#8e5819`／`#596544`            |
+| `--color-nav-bg`／`--color-nav-text`                                   | `#26251f`／`#fff2d6`            |
+| `--color-warning`／`--color-danger`／`--color-success`                 | `#8b5817`／`#aa302a`／`#49613f` |
 
-### 3.1 浅色
+共同尺度：
 
-| Token | 值 |
-|---|---|
-| `color.bg.canvas` | `#F5F4F1` |
-| `color.bg.paper` | `#FFFDFC` |
-| `color.bg.panel` | `#F8F7F4` |
-| `color.bg.elevated` | `#FFFFFF` |
-| `color.text.primary` | `#242321` |
-| `color.text.secondary` | `#5F5D59` |
-| `color.text.muted` | `#8B8882` |
-| `color.border.subtle` | `#E6E2DC` |
-| `color.border.strong` | `#CFC8BE` |
-| `color.accent.primary` | `#3F5F7D` |
-| `color.ai.source` | `#6B658E` |
-| `color.warning` | `#A56A2A` |
-| `color.danger` | `#B54A46` |
-| `color.success` | `#4E775B` |
+- 间距`--space-1`至`--space-8`：4、8、12、16、20、24、32、40px。
+- 圆角`--radius-sm/md/lg`：9、14、20px。
+- `--shadow-card`表达纸层；`--shadow-popover`表达浮层；`--shadow-inset/control`表达控件触感。高对比模式取消阴影，使用明确边线。
+- 控件默认40px高，按界面缩放在38—58px范围变化；键盘焦点独立于悬停与当前选中状态。
+- 输入、选择、按钮、状态、卡片和页面共享Token，禁止页面自行定义一套色彩/圆角/动效系统。
 
-### 3.2 深色
+## 3. 字体与阅读
 
-| Token | 值 |
-|---|---|
-| `color.bg.canvas` | `#171716` |
-| `color.bg.paper` | `#1E1D1B` |
-| `color.bg.panel` | `#22211F` |
-| `color.bg.elevated` | `#2A2926` |
-| `color.text.primary` | `#F1EEE8` |
-| `color.text.secondary` | `#C2BDB5` |
-| `color.text.muted` | `#918C84` |
-| `color.border.subtle` | `#34322E` |
-| `color.border.strong` | `#4A4741` |
-| `color.accent.primary` | `#7E9FBC` |
-| `color.ai.source` | `#A7A0D0` |
-| `color.warning` | `#D09A5A` |
-| `color.danger` | `#E17B75` |
-| `color.success` | `#83AD8B` |
+`--font-ui`采用本地Noto Sans CJK及中文系统无衬线回退；`--font-display`和`--font-reading`采用本地Noto Serif CJK／宋体回退。不下载外部字体，不因字体服务不可用阻塞写作。
 
-### 3.3 护眼
+正文默认18px、760px版心；字号和版心沿用既有可调设置。中文标题可使用宋体层次，表单标签、操作和状态用清晰无衬线。占位文字不能替代字段标签，长标题和路径应换行或提供完整值，不挤压正文和主要操作。
 
-低亮暖灰或米色纸面；保持长文本对比度；Diff与代码区域保持中性。
+## 4. 组件与信息层级
 
-### 3.4 高对比
+- 一级导航固定六域：**首页、规划、写作、人物与世界、检查、设置**。二级资源和交付进入真实现有路由，见`INFORMATION_ARCHITECTURE.md`。
+- 首页主动作是继续写作或新建作品；五步骤是快捷入口，不是强制闯关，也不显示伪造完成百分比。
+- 工作台页统一标题、简述、主操作、状态、分区导航。表单优先分组与分隔线；只为独立选择或独立结果使用卡片。
+- 写作保留目录、正文、上下文三级关系；建议稿与版本入口可直接找到，不借装饰隐藏主要工作。
+- 建议稿比较必须同时能读到来源稿、当前稿、建议稿。窄有效视口改为纵向排列，不能用CSS隐藏其中一稿。
+- 主操作朱砂，次操作纸色，危险操作独立危险语义。绿色仅表示成功，不能暗示AI稿更优。
+- Dialog和命令搜索使用具名可访问区域、初始焦点、Tab正反闭环及Escape返回触发点。关闭按钮必须有名称；不依赖Esc图标猜测。
 
-加强边界和焦点环；弱文字达到可读对比；来源、警告和危险同时使用图标、文字和边框。
+## 5. 状态合同
 
-## 4. 字体与排版
+| 状态           | 必须呈现的内容                                           |
+| -------------- | -------------------------------------------------------- |
+| 空             | 说明缺什么和一个可执行下一步；不伪造作品或统计           |
+| 加载／运行     | 真实阶段、作用范围和必要的取消动作；未知总量不报百分比   |
+| 成功           | 以真实保存/采用结果为准，短暂反馈不挡阅读                |
+| 部分失败       | 保留已加载内容，指出失败区并允许重试                     |
+| 保存失败／冲突 | 持续可见、说明受保护内容和修复动作，禁止静默离开或覆盖   |
+| 只读／受限     | 可浏览，写按钮禁用且有原因，不伪装成功                   |
+| 取消           | 保留安全状态，用中性反馈，不显示红色故障                 |
+| 恢复           | 明确恢复到新副本还是当前稿操作，保留原有确认与数据安全链 |
 
-UI字体：系统无衬线。正文优先系统宋体/思源宋体/Noto Serif安全回退；只保存字体名称，不分发字体文件。
+AI未配置时仍可创建、输入、保存、规划、查看资料、版本、导入导出和恢复。
 
-| 场景 | 默认 |
-|---|---:|
-| 正文 | 18px |
-| 正文范围 | 14—28px |
-| UI正文 | 14px |
-| 次级说明 | 12—13px |
-| 页面标题 | 20—24px |
+## 6. 动效系统
 
-正文行高1.75—1.9，段距0.65—0.9em，宽度680/760/860 CSS px，最大860px。
+`--motion-fast/normal/slow`为140／220／340ms，统一`cubic-bezier(0.2, 0.7, 0.2, 1)`。
 
-## 5. 间距与形状
+- 快速：悬停、焦点、按钮按下和状态颜色。
+- 常规：抽屉、局部面板与选中关系。
+- 慢速：一次性进入过渡，不重复播放抢占阅读。
+- 主要动画限于transform和opacity，不让布局持续抖动；反馈不能延迟真实可操作时机。
+- `prefers-reduced-motion`或应用减少动态设置生效时，直接呈现终态。功能、状态和反馈信息仍完整。
+- 成功印章只能在真实命令成功后出现，不能充当完成证明。
 
-基础单位4px；页面区域优先16/24/32px。按钮6—8px圆角，卡片和弹层10—12px。阴影只用于浮层和对话框。
+## 7. 显示模式与历史兼容
 
-## 6. 图标与控件
+只有一个设计系统，支持`light`、`dark`、`eye-care`、`high-contrast`四种显示模式。设置页移除“安静编辑部／水墨印章”二选一。
 
-- 使用统一SVG图标库。
-- 图标提供文字标签或可访问名称。
-- 每页最多一个主按钮。
-- 危险操作与普通主按钮分离。
-- 输入控件不能只依赖placeholder。
-- 高级设置默认折叠。
+历史`themeId: theme-a|theme-b`保留读写兼容，不改旧库、不丢失设置；CSS不能依此恢复两套旧皮肤。`data-visual-theme-variant`选择四模式，`data-motion-preference`控制动态。既有印章文本配置可继续使用。显示模式不改变业务命令、稿件内容、模型权限、事务或版本行为。
 
-## 7. 卡片规则
+## 8. 缩放与响应式
 
-允许：候选、冲突、数据风险、恢复和新建入口。  
-减少：普通设置、实体属性、统计、侧栏信息和一级导航。
+正式显示矩阵继续遵守`DISPLAY_SUPPORT_MAINTENANCE.md`：QHD、QHD+、UWQHD、4K和混合DPI。720px窗口以及600 CSS px缩放工作区是安全降级验证，不新增硬件支持承诺。
 
-## 8. AI来源与锁定
+- 窄窗使用可关闭的一级导航抽屉，Escape后焦点返回触发按钮。
+- 首页步骤和卡片按可用宽度重排；工作台可纵向滚动，无整页横向滚动。
+- 150%—200%放大时主要操作、保存状态、字段标签、关闭按钮和全部比较稿仍可达。
+- 正文字号、界面缩放、系统DPI和版心独立，缩放不得改变存储文本和导出字号。
+- 宽屏控制正文阅读宽度，不把按钮推到远离任务的物理屏幕边缘。
 
-AI来源使用细线、低饱和底纹、标签或页边图标；不铺满整段强色。绿色不表示AI质量更高。
+## 9. 验收路径
 
-锁定使用页边线、图标和文字；所有模式均可识别；跳过锁定块后显示非阻断摘要。
+1. 无作品首页 → 创建作品 → 写入并保存正文。
+2. 首页五步骤及人物与世界／资料／日志／恢复快捷入口全部进入真实页面；返回和重载后正文原样保留。
+3. 规划、设定、检查、设置、导入导出页均检查空、正常、加载、失败与受限状态；复用现有业务回归验证写入。
+4. 窄窗键盘导航、命令搜索焦点闭环、150%缩放、四种显示模式、减少动态和旧设置兼容。
+5. 候选三稿在1400／1000／720／600 CSS px均可阅读，并继续执行锁定、过期基线拒绝、撤销和恢复验证。
+6. Linux2560×1440四模式真实稳定帧严格比对；当前源码截图审美复核与像素回归分开验收。不能以源码检查冒充运行通过。
 
-## 9. 状态语义
-
-| 状态 | 表现 |
-|---|---|
-| 正常/已保存 | 成功色或中性文字，不持续闪烁 |
-| AI来源/任务 | AI来源色和图标 |
-| 待确认/轻微偏差 | 警告色 |
-| 数据风险/保存失败 | 危险色和持续Banner |
-| 当前选中 | 主强调色 |
-| 禁用 | 中性灰并保持可读 |
-
-状态不得只靠颜色表达。
-
-## 10. 动效
-
-| Token | 时长 |
-|---|---:|
-| `motion.fast` | 120ms |
-| `motion.normal` | 160ms |
-| `motion.slow` | 200ms |
-
-禁止持续呼吸、粒子、发光、庆祝、大范围弹跳和整页闪烁。减少动态时使用淡入淡出或直接切换。
-
-## 11. 组件基线
-
-```text
-AppShell TopBar PrimaryNav Sidebar Drawer
-WorkspaceHeader StatusIndicator TaskBar
-Button IconButton Input Textarea Select Switch Slider
-Tabs Tooltip Popover Dialog ContextMenu
-Toast Banner EmptyState ErrorState Skeleton
-VirtualList TreeView DataList
-CandidateCard ConflictRow ValidationIssueRow RecoveryCard
-EditorStatusGutter ArcMilestoneList RhythmSuggestionPanel
-```
-
-所有组件支持主题、键盘、焦点、禁用、加载和错误状态。
-
-## 12. 实现与视觉回归
-
-- Token集中定义并通过CSS变量暴露。
-- Radix等只作为行为底座。
-- 业务页面不得复制新按钮、对话框或状态系统。
-- 视觉回归覆盖Theme A/B关键状态；严格像素基线使用QHD 2560×1440，体验矩阵覆盖QHD 100/125/150/200%、QHD+、UWQHD、4K与混合DPI。
-- 视觉回归之外必须验证主题切换不改变业务结果。
+旧PNG、旧审美评分和历史绿色状态不能覆盖新版。更新精确基线须真实执行并保留独立运行见证，不放宽哈希断言、不制造新截图来源。当前PR通过条件见`UI_ACCEPTANCE_CHECKLIST.md`和当前永久门禁。

@@ -104,6 +104,7 @@ describe('application settings repository', () => {
         onboardingCompleted: false,
         onboardingTipsSeen: [],
         onboardingScaffoldDismissed: false,
+        projectPreferences: [],
       },
     });
 

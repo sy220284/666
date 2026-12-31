@@ -91,9 +91,10 @@ describe('M10-17 planning disclosure ownership', () => {
 
     expect(planningWorkbench).toContain('mode={props.disclosureMode}');
     expect(planningWorkbench).toContain('onChangeMode={props.onDisclosureModeChange}');
-    expect(pages).toContain('disclosureMode={props.disclosureMode}');
     expect(pages).toContain(
-      'onDisclosureModeChange={(mode) => void props.onSaveSettings({ defaultMode: mode })}',
+      "disclosureMode={props.route === 'structure' ? 'professional' : props.disclosureMode}",
     );
+    expect(pages).toContain('if (changed) void props.onSaveSettings({ defaultMode: mode });');
+    expect(pages).toContain('else void props.onSaveSettings({ defaultMode: mode });');
   });
 });

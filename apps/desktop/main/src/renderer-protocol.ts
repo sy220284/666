@@ -20,10 +20,21 @@ export const RENDERER_SCHEMES = [
   },
 ] as const;
 
+const bundledWebpAssets = new Set([
+  'assets/worldforge-autumn-study.webp',
+  'assets/reference-cover-1.webp',
+  'assets/reference-cover-2.webp',
+  'assets/reference-cover-3.webp',
+  'assets/worldforge-reference-rail.webp',
+  'assets/worldforge-reference-flame.webp',
+  'assets/worldforge-reference-avatar.webp',
+]);
+
 const contentTypes = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
+  ['.webp', 'image/webp'],
 ]);
 
 export function resolveRendererAsset(requestUrl: string, rendererRoot: string): string | null {
@@ -43,7 +54,9 @@ export function resolveRendererAsset(requestUrl: string, rendererRoot: string): 
   }
   if (decodedPath.includes('\0')) return null;
   const relativeAsset = decodedPath.replace(/^\/+/u, '');
-  if (!relativeAsset || !contentTypes.has(path.extname(relativeAsset).toLowerCase())) return null;
+  const extension = path.extname(relativeAsset).toLowerCase();
+  if (!relativeAsset || !contentTypes.has(extension)) return null;
+  if (extension === '.webp' && !bundledWebpAssets.has(relativeAsset)) return null;
 
   const canonicalRoot = path.resolve(rendererRoot);
   const assetPath = path.resolve(canonicalRoot, relativeAsset);

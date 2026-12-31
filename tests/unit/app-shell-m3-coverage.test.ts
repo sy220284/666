@@ -64,6 +64,8 @@ const shell = vi.hoisted(() => {
       selection: null,
       navigationQuery: null,
       navigationGenerationMode: null,
+      referenceDestination: null,
+      navigateReference: fn(),
       foregroundTaskId: null,
       navOpen: false,
       setNavOpen: fn(),
@@ -71,6 +73,7 @@ const shell = vi.hoisted(() => {
       settingsTrigger: { current: null },
       mainContent: { current: null },
       settingsReturnRoute: { current: 'home' },
+      settingsReturnReferenceDestination: { current: null },
       navigate: fn(),
       transitionToRoute: vi.fn().mockResolvedValue(true),
       navigateToAuthorTarget: fn(),
@@ -405,8 +408,9 @@ describe('AppShell M3 orchestration coverage', () => {
       await flush();
     });
     if (target === 'refresh') expect(shell.refreshWorkspace).toHaveBeenCalled();
-    else if (id === 'missing' || id === 'ai-readiness')
-      expect(shell.navigation.navigate).toHaveBeenCalledWith(target);
+    else if (id === 'ai-readiness')
+      expect(shell.navigation.navigate).toHaveBeenCalledWith('settings', 'providers');
+    else if (id === 'missing') expect(shell.navigation.navigate).toHaveBeenCalledWith(target);
     else expect(shell.navigation.transitionToRoute).toHaveBeenCalledWith(target);
     if (id === 'proposal-pending') expect(lastProps(shell.pages).canonSection).toBe('proposals');
     await act(async () => renderer.unmount());

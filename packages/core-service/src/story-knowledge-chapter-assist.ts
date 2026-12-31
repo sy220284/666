@@ -249,6 +249,7 @@ export function characterKnowledge(
   return sqliteResult<
     Array<{
       readonly information: string;
+      readonly sourceChapter: string;
       readonly status: 'knows' | 'believes' | 'suspects' | 'misunderstands' | 'unknown';
     }>
   >(
@@ -261,7 +262,7 @@ export function characterKnowledge(
           WHERE chapter.id = ? AND volume.project_id = ?
             AND chapter.deleted_at IS NULL AND volume.deleted_at IS NULL
        ), ranked AS (
-         SELECT state.information_key AS information, state.knowledge_status AS status,
+         SELECT start_volume.title || ' / ' || start_chapter.title AS sourceChapter,state.information_key AS information, state.knowledge_status AS status,
                 ROW_NUMBER() OVER (
                   PARTITION BY state.information_key
                   ORDER BY start_volume.order_key DESC, start_chapter.order_key DESC,
@@ -287,7 +288,7 @@ export function characterKnowledge(
                 AND anchor.chapterOrder < end_chapter.order_key)
             )
        )
-       SELECT information, status
+       SELECT information, status, sourceChapter
          FROM ranked
         WHERE rank = 1
         ORDER BY information

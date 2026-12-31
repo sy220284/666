@@ -38,6 +38,33 @@ export function PublicationPreview({
   readonly catalog: ExportVersionCatalog;
   readonly selected: ReadonlySet<string>;
 }) {
+  const versions = publicationOrder(catalog, selected);
+  return (
+    <PreviewPages
+      key={previewKey(catalog.projectId, versions)}
+      bridge={bridge}
+      projectId={catalog.projectId}
+      versions={versions}
+    />
+  );
+}
+
+export function previewKey(projectId: string, versions: readonly ExportVersionChoice[]) {
+  return JSON.stringify([
+    projectId,
+    versions.map((v) => [v.chapterId, v.versionId, v.chapterTitle, v.versionTitle, v.wordCount]),
+  ]);
+}
+
+function PreviewPages({
+  bridge,
+  projectId,
+  versions,
+}: {
+  readonly bridge: RendererBridgeAdapter;
+  readonly projectId: string;
+  readonly versions: readonly ExportVersionChoice[];
+}) {
   const [pages, setPages] = useState<Page[]>([]);
   const [progress, setProgress] = useState('');
   const [failed, setFailed] = useState(false);
@@ -48,7 +75,6 @@ export function PublicationPreview({
     },
     [],
   );
-  const versions = publicationOrder(catalog, selected);
   const load = async () => {
     const ticket = ++current.current;
     const next: Page[] = [];
@@ -58,7 +84,7 @@ export function PublicationPreview({
         setProgress('正在核对 ' + (next.length + 1) + ' / ' + versions.length);
         const { chapterId, versionId, chapterTitle } = version;
         const result = await bridge.version.get(
-          { projectId: catalog.projectId, chapterId, versionId },
+          { projectId, chapterId, versionId },
           { mode: 'share', requestKey: 'publication:' + versionId },
         );
         if (ticket !== current.current) return;

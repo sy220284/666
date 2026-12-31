@@ -9,7 +9,7 @@ export interface TaskBarItem {
   readonly stage: string;
   readonly stageLabel: string;
   readonly elapsedMs: number;
-  readonly cancellable: true;
+  readonly cancellable: boolean;
   readonly foreground: boolean;
 }
 
@@ -22,6 +22,7 @@ export interface TaskBarModel {
 }
 
 const TASK_LABELS: Readonly<Record<string, string>> = {
+  model_evaluation: '模型试写',
   'draft.generate': '生成正文建议稿',
   'candidate.diff': '比较建议稿',
   'candidate.apply': '采用建议稿',
@@ -68,7 +69,7 @@ export function createTaskBarModel(
       stage: snapshot.stage,
       stageLabel: authorStageLabel(snapshot.stage),
       elapsedMs: snapshot.elapsedMs,
-      cancellable: true,
+      cancellable: snapshot.cancellable !== false,
       foreground: snapshot.taskId === foregroundTaskId,
     })) satisfies TaskBarItem[];
 

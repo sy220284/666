@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type {
+  AppSettingsUpdate,
+  ProjectPreference,
   BackupCleanupPreview,
   ImportPlan,
   ImportPlanChapter,
@@ -13,12 +15,16 @@ import { useBridgeCommand, useBridgeQuery } from '../../bridge/use-bridge-resour
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { PublicationPreview } from './publication-preview.js';
+import { PublicationPresets } from './publication-presets.js';
 import { ExportScope } from './export-scope.js';
 import { finalizedVersionIds, wholeBookExportLabel } from './text-export-selection.js';
 
 export type DataToolsSection = 'recovery' | 'import-export';
 
 interface DataToolsWorkbenchProps {
+  readonly publicationPresets?: ProjectPreference['publicationPresets'];
+  readonly onSaveSettings?: (update: AppSettingsUpdate) => Promise<boolean>;
+  readonly originalPath?: string;
   readonly onNavigate?: (target: AuthorNavigationTarget) => void;
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
@@ -34,6 +40,9 @@ export function DataToolsWorkbench({
   projectId,
   readOnly,
   section,
+  publicationPresets,
+  onSaveSettings,
+  originalPath,
   onNavigate,
   onSectionChange,
   onClose,
@@ -45,12 +54,29 @@ export function DataToolsWorkbench({
         <div>
           <p className="eyebrow">本地作品安全</p>
           <h1>恢复与数据工具</h1>
-          <p>恢复点、只读导出和文本导入导出继续由本地服务执行校验与原子写入。</p>
+          <p>为作品留一份可返回的底稿，或整理成可交付的文稿。所有文件都保存在本地。</p>
         </div>
         <button className="quiet-button" data-close-recovery type="button" onClick={onClose}>
           返回
         </button>
       </header>
+      {section === 'recovery' ? (
+        <details data-recovery-practice>
+          <summary>练习恢复到新副本</summary>
+          {originalPath ? (
+            <p>
+              原件位置 <code>{originalPath}</code>
+            </p>
+          ) : null}
+          <ol>
+            <li>在练习作品中创建命名快照，记下时间和名称。</li>
+            <li>修改一段正文并保存。返回这里，找到刚才的快照，核对时间与校验码。</li>
+            <li>
+              选择“恢复为新项目”，指定新位置。在最近作品打开副本，对照修改前后的段落。原件保留。
+            </li>
+          </ol>
+        </details>
+      ) : null}
       <nav className="feature-tabs" aria-label="数据工具分区">
         <button
           aria-current={section === 'recovery' ? 'page' : undefined}
@@ -79,6 +105,8 @@ export function DataToolsWorkbench({
         />
       ) : (
         <TextIoPanel
+          publicationPresets={publicationPresets}
+          onSaveSettings={onSaveSettings}
           onNavigate={onNavigate}
           key={projectId}
           bridge={bridge}
@@ -194,7 +222,7 @@ function RecoveryPanel({
       bridge.recovery.restoreCheckpoint({ projectId, backupId }),
     );
     if (result) {
-      setStatus(`恢复项目“${result.name}”已注册到最近作品。`);
+      setStatus(`恢复项目“${result.name}”已注册到最近作品。副本位置 ${result.workspacePath}`);
       await onProjectRestored();
     }
   };
@@ -207,12 +235,34 @@ function RecoveryPanel({
     <section className="recovery-grid">
       <div className="feature-card recovery-summary">
         <h2>保护状态</h2>
-        <p>作品数据库：{resource.data?.databaseMode ?? '读取中'}</p>
-        <p>兼容原因：{resource.data?.readOnlyReason ?? '无'}</p>
-        <p>
-          空间：{formatBytes(resource.data?.space.totalBytes ?? 0)} /
-          {formatBytes(resource.data?.space.quotaBytes ?? 0)}
-        </p>
+        {resource.data ? (
+          <dl className="recovery-summary__facts">
+            <div>
+              <dt>作品数据库</dt>
+              <dd>{resource.data.databaseMode === 'read-only' ? '只读保护' : '可读写'}</dd>
+            </div>
+            {resource.data.readOnlyReason ? (
+              <div>
+                <dt>只读原因</dt>
+                <dd>{resource.data.readOnlyReason}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>备份空间</dt>
+              <dd>
+                {formatBytes(resource.data.space.totalBytes)} /{' '}
+                {formatBytes(resource.data.space.quotaBytes)}
+              </dd>
+            </div>
+            <div>
+              <dt>可用恢复点</dt>
+              <dd>{resource.data.checkpoints.length} 份</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="feature-status">正在读取保护状态…</p>
+        )}
+        <p className="workbench-hint">恢复操作会创建新项目，当前项目保持不变。</p>
         <button
           className="primary-button"
           data-create-checkpoint
@@ -243,7 +293,11 @@ function RecoveryPanel({
           创建并保护命名快照
         </button>
         <p className="feature-status" data-recovery-status role="status">
-          {command.error ? authorErrorSummary(command.error) : status}
+          {command.error
+            ? authorErrorSummary(command.error)
+            : resource.error
+              ? authorErrorSummary(resource.error)
+              : status}
         </p>
       </div>
       <div className="feature-card">
@@ -411,6 +465,8 @@ function RecoveryPanel({
 }
 
 function TextIoPanel({
+  publicationPresets,
+  onSaveSettings,
   onNavigate,
   bridge,
   projectId,
@@ -420,6 +476,8 @@ function TextIoPanel({
   readonly projectId: string;
   readonly readOnly: boolean;
   readonly onNavigate: DataToolsWorkbenchProps['onNavigate'];
+  readonly publicationPresets: DataToolsWorkbenchProps['publicationPresets'];
+  readonly onSaveSettings: DataToolsWorkbenchProps['onSaveSettings'];
 }) {
   const loadExports = useCallback(
     () => bridge.textIo.listExportVersions(projectId, { mode: 'replace' }),
@@ -547,7 +605,7 @@ function TextIoPanel({
     <section className="text-io-grid" data-text-io-dialog>
       <div className="feature-card">
         <h2>TXT / Markdown / DOCX导入</h2>
-        <p>选择文件后先形成内存计划；DOCX会先经过隔离的ZIP与关系安全检查。</p>
+        <p>先预览卷章与拆分结果，再确认导入。原文件不会被修改，导入前会检查文件完整性。</p>
         <label>
           编码
           <select
@@ -643,6 +701,23 @@ function TextIoPanel({
         {exports.data ? (
           <ExportScope onNavigate={onNavigate} catalog={exports.data} selected={selectedVersions} />
         ) : null}
+        {exports.data && onSaveSettings && (
+          <PublicationPresets
+            presets={publicationPresets ?? []}
+            catalog={exports.data}
+            format={format}
+            fileName={fileName}
+            selected={selectedVersions}
+            ready={exportReady}
+            disabled={command.pending}
+            save={onSaveSettings}
+            apply={(preset, ids) => {
+              setFormat(preset.format);
+              setFileName(preset.fileName);
+              setSelectedVersions(new Set(ids));
+            }}
+          />
+        )}
         <div className="inline-actions export-selection-actions">
           <button
             data-select-finalized-versions
@@ -703,6 +778,7 @@ function TextIoPanel({
             <option value="txt">TXT</option>
             <option value="markdown">Markdown</option>
             <option value="docx">DOCX</option>
+            <option value="html">离线阅读归档 HTML（仅所选版本，不含工程备份）</option>
             <option value="epub">EPUB 3 电子书</option>
           </select>
         </label>
@@ -715,12 +791,7 @@ function TextIoPanel({
           />
         </label>
         {exportReady && exports.data ? (
-          <PublicationPreview
-            key={JSON.stringify([...selectedVersions])}
-            bridge={bridge}
-            catalog={exports.data}
-            selected={selectedVersions}
-          />
+          <PublicationPreview bridge={bridge} catalog={exports.data} selected={selectedVersions} />
         ) : null}
         {mixedFinals ? (
           <p role="alert">已选全部定稿，请取消勾选其他版本，或将其他版本单独导出。</p>

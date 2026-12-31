@@ -2,9 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type {
   EndingSnapshotReadResult,
-  GenerationRun,
   ProjectStructure,
-  ProviderSummary,
   StateProposal,
   StateProposalCatalog,
 } from '@worldforge/contracts';
@@ -15,7 +13,6 @@ import { useBridgeCommand, useBridgeQuery } from '../../bridge/use-bridge-resour
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { authorStatusLabel } from '../../presentation/author-status-labels.js';
 import { authorJsonValue } from '../../presentation/author-value-format.js';
-import { startSingleFlightPolling } from '../../runtime/single-flight-polling.js';
 import {
   filterAIReviewProposals,
   reviewConfidenceLabel,
@@ -25,6 +22,7 @@ import {
   type AIReviewTypeFilter,
 } from './ai-review-model.js';
 import { editProposalValue } from './state-proposal-author-edit.js';
+import { useStateExtraction } from './use-state-extraction.js';
 
 interface StateProposalView {
   readonly catalog: StateProposalCatalog;
@@ -36,24 +34,36 @@ export function StateProposalPanel({
   projectId,
   projectName,
   readOnly,
+  initialChapterId,
+  prepareExtraction,
+  onExtractionActivityChange,
+  selectedChapterId,
+  selectedBatchId,
 }: {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly projectName: string;
   readonly readOnly: boolean;
+  readonly initialChapterId?: string;
+  readonly prepareExtraction?: () => Promise<string | null>;
+  readonly onExtractionActivityChange?: (active: boolean) => void;
+  readonly selectedChapterId?: string | null;
+  readonly selectedBatchId?: string | null;
 }) {
-  const [chapterId, setChapterId] = useState('');
-  const [statusFilter, setStatusFilter] = useState<AIReviewStatusFilter>('pending');
+  const [chapterId, setChapterId] = useState(initialChapterId ?? selectedChapterId ?? '');
+  const [batchFilter, setBatchFilter] = useState(selectedBatchId ?? null);
+  const [statusFilter, setStatusFilter] = useState<AIReviewStatusFilter>(
+    selectedBatchId ? 'all' : 'pending',
+  );
   const [typeFilter, setTypeFilter] = useState<AIReviewTypeFilter>('all');
   const [notice, setNotice] = useState<string | null>(null);
   const [structure, setStructure] = useState<ProjectStructure | null>(null);
-  const [providers, setProviders] = useState<readonly ProviderSummary[]>([]);
   const [providerId, setProviderId] = useState('');
-  const [activeRun, setActiveRun] = useState<GenerationRun | null>(null);
-  const [pendingExtraction, setPendingExtraction] = useState(false);
+  const loadProviders = useCallback(() => bridge.providers.list({ mode: 'replace' }), [bridge]);
+  const providerResource = useBridgeQuery(`state-extraction-providers:${projectId}`, loadProviders);
+  const providers = providerResource.data?.providers ?? [];
   const chapters = structure?.volumes.flatMap((volume) => volume.chapters) ?? [];
   const chapter = chapters.find((item) => item.id === chapterId) ?? null;
-  const activeRunId = activeRun?.runId ?? null;
 
   const refreshStructure = useCallback(async (): Promise<void> => {
     const outcome = await bridge.planning.listStructure(projectId, { mode: 'replace' });
@@ -63,9 +73,15 @@ export function StateProposalPanel({
       .flatMap((volume) => volume.chapters)
       .filter((item) => item.finalVersionId);
     setChapterId((current) =>
-      finalChapters.some((item) => item.id === current) ? current : (finalChapters[0]?.id ?? ''),
+      prepareExtraction && initialChapterId
+        ? initialChapterId
+        : batchFilter
+          ? (selectedChapterId ?? current)
+          : finalChapters.some((item) => item.id === current)
+            ? current
+            : (finalChapters[0]?.id ?? ''),
     );
-  }, [bridge, projectId]);
+  }, [bridge, projectId, initialChapterId, prepareExtraction, batchFilter, selectedChapterId]);
 
   const load = useCallback(async (): Promise<BridgeRequestOutcome<StateProposalView>> => {
     const response = await bridge.stateProposal.list(
@@ -73,7 +89,7 @@ export function StateProposalPanel({
       { mode: 'replace' },
     );
     if (response.state !== 'success') return response;
-    if (!chapterId) {
+    if (!chapterId || batchFilter) {
       return { ...response, data: { catalog: response.data, snapshot: null } };
     }
     const snapshotResult = await bridge.stateProposal.readSnapshot(
@@ -85,14 +101,30 @@ export function StateProposalPanel({
       ...snapshotResult,
       data: { catalog: response.data, snapshot: snapshotResult.data },
     };
-  }, [bridge, chapterId, projectId]);
-  const resource = useBridgeQuery(`ai-review:${projectId}:${chapterId}`, load);
+  }, [bridge, chapterId, projectId, batchFilter]);
+  const resource = useBridgeQuery(
+    `ai-review:${projectId}:${chapterId}:${batchFilter ?? 'all'}`,
+    load,
+  );
   const refreshResource = resource.refresh;
+  const extraction = useStateExtraction({
+    bridge,
+    projectId,
+    chapterId: batchFilter ? '' : chapterId,
+    sourceVersionId: batchFilter ? null : (chapter?.finalVersionId ?? null),
+    readOnly,
+    prepareExtraction,
+    onActivityChange: onExtractionActivityChange,
+    refresh: refreshResource,
+  });
   const command = useBridgeCommand(refreshResource);
   const catalog = resource.data?.catalog ?? null;
   const reviewCatalog = catalog ? stateProposalCatalogToAIReviewCatalog(catalog) : null;
   const visibleProposals = reviewCatalog
-    ? filterAIReviewProposals(reviewCatalog, { status: statusFilter, reviewType: typeFilter })
+    ? filterAIReviewProposals(reviewCatalog, {
+        status: statusFilter,
+        reviewType: typeFilter,
+      }).filter((proposal) => !batchFilter || proposal.batchId === batchFilter)
     : [];
   const proposalById = new Map<string, StateProposal>(
     catalog?.proposals.map((proposal) => [proposal.id, proposal] as const) ?? [],
@@ -100,73 +132,22 @@ export function StateProposalPanel({
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      bridge.planning.listStructure(projectId, { mode: 'replace' }),
-      bridge.providers.list({ mode: 'replace' }),
-    ]).then(([structureOutcome, providerOutcome]) => {
+    void bridge.planning.listStructure(projectId, { mode: 'replace' }).then((structureOutcome) => {
       if (!active) return;
       if (structureOutcome.state === 'success') {
         setStructure(structureOutcome.data);
         const firstFinal = structureOutcome.data.volumes
           .flatMap((volume) => volume.chapters)
           .find((item) => item.finalVersionId);
-        setChapterId((current) => current || firstFinal?.id || '');
-      }
-      if (providerOutcome.state === 'success') {
-        setProviders(providerOutcome.data.providers);
-        setProviderId((current) => current || providerOutcome.data.providers[0]?.id || '');
+        setChapterId((current) =>
+          selectedBatchId ? (selectedChapterId ?? '') : current || firstFinal?.id || '',
+        );
       }
     });
     return () => {
       active = false;
     };
-  }, [bridge, projectId]);
-
-  useEffect(() => {
-    if (!activeRunId) return;
-    return startSingleFlightPolling({
-      intervalMs: 1_000,
-      poll: () => bridge.generation.getRun(projectId, activeRunId),
-      onResult: (outcome) => {
-        if (outcome.state !== 'success') return true;
-        setActiveRun(outcome.data);
-        setNotice(
-          `智能分析 · ${stateExtractionStageLabel(outcome.data.stage)} · ${authorStatusLabel(outcome.data.status)}`,
-        );
-        if (['succeeded', 'failed', 'cancelled'].includes(outcome.data.status)) {
-          setPendingExtraction(false);
-          void refreshResource();
-          return false;
-        }
-        return true;
-      },
-      onError: () => {
-        setNotice('智能分析进度读取失败，正在重试。');
-        return true;
-      },
-    });
-  }, [activeRunId, bridge, projectId, refreshResource]);
-
-  const extractWithProvider = async (): Promise<void> => {
-    if (!chapter?.finalVersionId || !providerId || readOnly) return;
-    setPendingExtraction(true);
-    const outcome = await bridge.generation.start({
-      projectId,
-      chapterId: chapter.id,
-      baseDraftId: null,
-      baseDraftRevision: null,
-      providerId,
-      continuationOfRunId: null,
-      intent: { runType: 'state_extract', sourceVersionId: chapter.finalVersionId },
-    });
-    if (outcome.state === 'success') {
-      setActiveRun(outcome.data.run);
-      setNotice(`智能分析已启动 · ${stateExtractionStageLabel(outcome.data.run.stage)}`);
-    } else {
-      setPendingExtraction(false);
-      setNotice(outcome.state === 'failure' ? authorErrorSummary(outcome.error) : '请求已取消。');
-    }
-  };
+  }, [bridge, projectId, selectedBatchId, selectedChapterId]);
 
   const resolve = async (
     proposal: StateProposal,
@@ -208,7 +189,11 @@ export function StateProposalPanel({
   };
 
   return (
-    <section className="feature-card" data-ai-review-dialog data-state-proposal-dialog>
+    <section
+      className="feature-card canon-review-panel"
+      data-ai-review-dialog
+      data-state-proposal-dialog
+    >
       <div className="feature-card__heading">
         <div>
           <h2>智能审阅与章节状态</h2>
@@ -217,7 +202,14 @@ export function StateProposalPanel({
         <button
           data-refresh-state-proposals
           type="button"
-          onClick={() => void Promise.all([refreshStructure(), resource.refresh()])}
+          onClick={() =>
+            void Promise.all([
+              refreshStructure(),
+              providerResource.refresh(),
+              resource.refresh(),
+              extraction.recover(),
+            ])
+          }
         >
           刷新
         </button>
@@ -228,7 +220,11 @@ export function StateProposalPanel({
           <select
             data-state-proposal-chapter
             value={chapterId}
-            onChange={(event) => setChapterId(event.target.value)}
+            disabled={extraction.active || prepareExtraction !== undefined}
+            onChange={(event) => {
+              setChapterId(event.target.value);
+              setBatchFilter(null);
+            }}
           >
             <option value="">全部章节</option>
             {chapters.map((item) => (
@@ -239,24 +235,53 @@ export function StateProposalPanel({
             ))}
           </select>
         </label>
-        <label>
-          智能连接
-          <select value={providerId} onChange={(event) => setProviderId(event.target.value)}>
-            <option value="">选择智能连接</option>
-            {providers.map((provider) => (
-              <option key={provider.id} value={provider.id}>
-                {provider.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          disabled={readOnly || pendingExtraction || !providerId || !chapter?.finalVersionId}
-          type="button"
-          onClick={() => void extractWithProvider()}
-        >
-          分析定稿
-        </button>
+        {!batchFilter ? (
+          <>
+            <label>
+              智能连接
+              <select
+                data-state-extraction-provider
+                value={providerId}
+                disabled={extraction.active}
+                onChange={(event) => setProviderId(event.target.value)}
+              >
+                <option value="">选择智能连接</option>
+                {providers.map((provider) => (
+                  <option key={provider.id} value={provider.id}>
+                    {provider.name} · {provider.model}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              disabled={
+                readOnly ||
+                !extraction.ready ||
+                extraction.active ||
+                providerResource.state !== 'success' ||
+                !providers.some((provider) => provider.id === providerId) ||
+                (!chapter?.finalVersionId && !prepareExtraction)
+              }
+              type="button"
+              onClick={() => {
+                setNotice(null);
+                setBatchFilter(null);
+                void extraction.start(providerId);
+              }}
+            >
+              {prepareExtraction && !extraction.prepared ? '定稿并分析' : '分析定稿'}
+            </button>
+            {extraction.run && ['queued', 'running'].includes(extraction.run.status) ? (
+              <button
+                type="button"
+                disabled={readOnly || extraction.pending}
+                onClick={() => void extraction.cancel()}
+              >
+                停止分析
+              </button>
+            ) : null}
+          </>
+        ) : null}
         <label>
           处理状态
           <select
@@ -288,36 +313,55 @@ export function StateProposalPanel({
           </select>
         </label>
       </div>
+      {!batchFilter &&
+      (providerResource.state === 'failure' || providerResource.state === 'cancelled') ? (
+        <p role="alert">智能连接读取失败，请刷新后再试。</p>
+      ) : null}
+      {!batchFilter ? (
+        <p className="feature-status">分析会使用所选模型的额度；建议由你确认后保存。</p>
+      ) : null}
       <p className="feature-status" data-ai-review-summary>
         {resource.state === 'success'
           ? `作品：${projectName} · 待确认 ${reviewCatalog?.summary.pending ?? 0} · 已处理 ${reviewCatalog?.summary.resolved ?? 0} · 来源变化 ${reviewCatalog?.summary.stale ?? 0}`
           : `作品：${projectName} · 审阅汇总读取中…`}
       </p>
-      <p className="feature-status" data-state-proposal-status>
+      <p className="feature-status" data-state-proposal-status role="status">
         {command.error
           ? `处理失败：${authorErrorSummary(command.error)}`
           : resource.error
             ? `读取失败：${authorErrorSummary(resource.error)}`
-            : notice
-              ? notice
+            : (notice ?? extraction.notice)
+              ? (notice ?? extraction.notice)
               : resource.state === 'success'
                 ? '智能审阅已同步。'
                 : '读取中…'}
       </p>
       <div className="ledger-list" data-state-proposal-batches>
-        {reviewCatalog?.batches.map((batch) => (
-          <article className="ledger-record" key={batch.batchId}>
-            <h4>分析批次 · {stateProposalSourceLabel(batch.source)}</h4>
-            <p>
-              {authorStatusLabel(batch.status)} · {batch.proposalCount} 项 · 来源定稿已记录
-            </p>
-            <details>
-              <summary>技术详情</summary>
-              <p>来源版本标识：{batch.sourceVersionId}</p>
-              {batch.generationRunId ? <p>智能任务标识：{batch.generationRunId}</p> : null}
-            </details>
-          </article>
-        ))}
+        {batchFilter && reviewCatalog ? (
+          <div role="status">
+            {reviewCatalog.batches.some((item) => item.batchId === batchFilter)
+              ? '已定位本次分析。'
+              : '该次分析结果已删除或不可用。'}{' '}
+            <button type="button" onClick={() => setBatchFilter(null)}>
+              查看全部分析
+            </button>
+          </div>
+        ) : null}
+        {reviewCatalog?.batches
+          .filter((batch) => !batchFilter || batch.batchId === batchFilter)
+          .map((batch) => (
+            <article className="ledger-record" key={batch.batchId}>
+              <h4>分析批次 · {stateProposalSourceLabel(batch.source)}</h4>
+              <p>
+                {authorStatusLabel(batch.status)} · {batch.proposalCount} 项 · 来源定稿已记录
+              </p>
+              <details>
+                <summary>技术详情</summary>
+                <p>来源版本标识：{batch.sourceVersionId}</p>
+                {batch.generationRunId ? <p>智能任务标识：{batch.generationRunId}</p> : null}
+              </details>
+            </article>
+          ))}
       </div>
       <div data-ai-review-list data-state-proposal-list>
         {reviewCatalog?.summary.total === 0 ? (
@@ -421,18 +465,6 @@ function SnapshotSummary({ snapshot }: { readonly snapshot: EndingSnapshotReadRe
       </p>
     </div>
   );
-}
-
-function stateExtractionStageLabel(stage: string): string {
-  const labels: Readonly<Record<string, string>> = {
-    queued: '等待开始',
-    calling_model: '正在调用智能模型',
-    streaming: '正在接收内容',
-    validating: '正在检查结果',
-    persisting: '正在保存',
-    completed: '已完成',
-  };
-  return labels[stage] ?? '处理中';
 }
 
 function stateProposalSourceLabel(source: string): string {

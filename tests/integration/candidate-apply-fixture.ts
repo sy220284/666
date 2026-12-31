@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { openAppRuntime, type AppRuntime } from '../../packages/core-service/src/app-runtime.js';
-import {
-  CandidateApplyService,
-  type CandidateApplyServiceOptions,
-} from '../../packages/core-service/src/candidate-apply.js';
+import { CandidateApplyService } from '../../packages/core-service/src/candidate-apply.js';
 import { CandidateService } from '../../packages/core-service/src/candidate.js';
 import { DraftService } from '../../packages/core-service/src/draft.js';
 import { ProjectStructureService } from '../../packages/core-service/src/project-structure.js';
@@ -27,7 +24,7 @@ export interface CandidateApplyHarness {
 }
 
 export async function createCandidateApplyHarness(
-  options: CandidateApplyServiceOptions = {},
+  options: NonNullable<ConstructorParameters<typeof CandidateApplyService>[1]> = {},
 ): Promise<CandidateApplyHarness> {
   const root = await mkdtemp(path.join(tmpdir(), 'worldforge-candidate-apply-'));
   candidateApplyTemporaryDirectories.push(root);

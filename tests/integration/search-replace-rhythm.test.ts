@@ -16,6 +16,40 @@ import {
 afterEach(cleanupContinuityHarnesses);
 
 describe('M4-04 full-project search, safe replacement and rhythm metrics', () => {
+  it('keeps lifetime totals when the daily detail window is full', async () => {
+    const harness = await createContinuityHarness();
+    try {
+      const { project, chapter1, draft } = await seedContinuity(harness);
+      const { projectId } = project;
+      const before = await harness.rhythm.get(randomUUID(), projectId);
+      await harness.workspace.writeProject(randomUUID(), projectId, (db) => {
+        const insert = db.prepare(
+          `INSERT INTO writing_sessions(id,project_id,chapter_id,draft_id,day_key,started_at,last_input_at,active_seconds,net_characters,created_at,updated_at) VALUES(?,?,?,?,?,?,?,60,?,?,?)`,
+        );
+        for (let i = 0; i < 370; i++) {
+          const timestamp = new Date(Date.UTC(2020, 0, 1 + i)).toISOString();
+          insert.run(
+            randomUUID(),
+            projectId,
+            chapter1.id,
+            draft.draftId,
+            timestamp.slice(0, 10),
+            timestamp,
+            timestamp,
+            i === 0 ? -3 : 1,
+            timestamp,
+            timestamp,
+          );
+        }
+      });
+      const after = await harness.rhythm.get(randomUUID(), projectId);
+      expect(after.days).toHaveLength(366);
+      expect(after.cumulativeManualNetCharacters).toBe(before.cumulativeManualNetCharacters + 366);
+      expect(after.cumulativeEffectiveSeconds).toBe(before.cumulativeEffectiveSeconds + 370 * 60);
+    } finally {
+      await closeContinuityHarness(harness);
+    }
+  });
   it('searches authoritative Draft/Version/Entity data and applies only unlocked active Draft matches', async () => {
     const harness = await createContinuityHarness();
     try {
@@ -91,6 +125,24 @@ describe('M4-04 full-project search, safe replacement and rhythm metrics', () =>
       expect(search.items.some((item) => item.sourceType === 'draft')).toBe(true);
       expect(search.items.some((item) => item.sourceType === 'version')).toBe(true);
 
+      const scope = {
+        projectId: seeded.project.projectId,
+        query: '旧名',
+        sourceTypes: ['draft' as const],
+        includeArchived: false,
+        limit: 1,
+      };
+      const advanced = {
+        ...scope,
+        filters: { required: '锁定', excluded: '走向', caseSensitive: false },
+      };
+      expect(tools.search(advanced).items.map((item) => item.anchorId)).toEqual([
+        locked.logicalBlockId,
+      ]);
+      expect(
+        tools.search({ ...advanced, filters: { required: '[.*', caseSensitive: true } }).items,
+      ).toEqual([]);
+      expect(tools.search(scope).items[0]?.anchorId).toBe(firstBlock.logicalBlockId);
       const beforeMetrics = await harness.validation.list({
         projectId: seeded.project.projectId,
         chapterId: null,

@@ -1,4 +1,6 @@
 import { type CoreSupervisor } from './core-supervisor.js';
+import type { ChatGptPlanSessions } from './chatgpt-plan-sessions.js';
+import type { ProviderOperationCoordinator } from './provider-operation-coordinator.js';
 import { type CredentialBroker } from './credential-broker.js';
 import { coreOperationFailureSemantics, type CoreOperationKind } from './ipc-error-semantics.js';
 import { createDiagnosticId, type PrivacyLogger } from './privacy-logger.js';
@@ -13,13 +15,15 @@ import {
   RequestIdSchema,
   type WindowPreferences,
 } from '@worldforge/contracts';
-import { type IpcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 
 export interface IpcHandlerOptions {
   readonly ipcMain: IpcMain;
   readonly supervisor: CoreSupervisor;
   readonly credentialBroker: CredentialBroker;
+  readonly chatgptPlanSessions?: ChatGptPlanSessions;
+  readonly coordinator?: ProviderOperationCoordinator;
   readonly rendererUrl: string;
   readonly version: string;
   readonly platform: string;

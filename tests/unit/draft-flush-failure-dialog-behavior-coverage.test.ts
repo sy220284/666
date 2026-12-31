@@ -45,7 +45,10 @@ interface TestRenderer {
 
 const { act, create } = rendererRequire('react-test-renderer') as {
   readonly act: (callback: () => void | Promise<void>) => Promise<void>;
-  readonly create: (element: ReactElement) => TestRenderer;
+  readonly create: (
+    element: ReactElement,
+    options?: { readonly createNodeMock: (element: TestInstance) => unknown },
+  ) => TestRenderer;
 };
 
 const failedEvent = 'worldforge:draft-flush-failed';
@@ -152,6 +155,58 @@ describe('DraftFlushFailureDialog author safety coverage', () => {
     expect(onOpenRecovery).toHaveBeenCalledOnce();
     expect(onCancel).toHaveBeenCalledOnce();
   });
+
+  it.each(['connected', 'detached', 'none'] as const)(
+    'focuses the save dialog and safely returns to a %s prior target',
+    async (priorState) => {
+      class FocusTarget {
+        readonly focus = vi.fn();
+        readonly isConnected = priorState === 'connected';
+      }
+      vi.stubGlobal('HTMLElement', FocusTarget);
+      const previous = priorState === 'none' ? null : new FocusTarget();
+      const initialFocus = vi.fn();
+      const fallbackFocus = vi.fn();
+      const dialog = {
+        ownerDocument: { activeElement: previous },
+        querySelector: () => (priorState === 'connected' ? { focus: initialFocus } : null),
+        focus: fallbackFocus,
+      };
+      const onCancel = vi.fn();
+      let renderer!: TestRenderer;
+      await act(async () => {
+        renderer = create(
+          createElement(DraftFlushFailureDialogView, {
+            notice: '请保留当前窗口。',
+            retrying: false,
+            onRetry: vi.fn(),
+            onReturn: vi.fn(),
+            onOpenRecovery: vi.fn(),
+            onCancel,
+          }),
+          { createNodeMock: () => dialog },
+        );
+      });
+      activeRenderers.push(renderer);
+      if (priorState === 'connected') expect(initialFocus).toHaveBeenCalledOnce();
+      else expect(fallbackFocus).toHaveBeenCalledOnce();
+
+      const onKeyDown = renderer.root.findAll((item) => item.props.role === 'dialog')[0]?.props
+        .onKeyDown;
+      if (typeof onKeyDown !== 'function') throw new Error('MISSING_SAVE_DIALOG_KEY_HANDLER');
+      const preventDefault = vi.fn();
+      onKeyDown({ key: 'Escape', nativeEvent: { isComposing: true }, preventDefault });
+      expect(onCancel).not.toHaveBeenCalled();
+      onKeyDown({ key: 'Escape', nativeEvent: { isComposing: false }, preventDefault });
+      expect(onCancel).toHaveBeenCalledOnce();
+      expect(preventDefault).toHaveBeenCalledOnce();
+
+      await act(async () => renderer.unmount());
+      activeRenderers.splice(activeRenderers.indexOf(renderer), 1);
+      if (priorState === 'connected') expect(previous?.focus).toHaveBeenCalledOnce();
+      else if (previous) expect(previous.focus).not.toHaveBeenCalled();
+    },
+  );
 
   it('subscribes to save failures, opens with the safe notice and removes the listener on unmount', async () => {
     const renderer = await renderDialog();

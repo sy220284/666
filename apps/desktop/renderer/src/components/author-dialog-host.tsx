@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { containDialogFocus } from './dialog-focus.js';
+
 import {
   resolveAuthorDialog,
   subscribeAuthorDialog,
@@ -23,6 +25,7 @@ export function AuthorDialogHost() {
     null,
   );
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(
@@ -44,13 +47,14 @@ export function AuthorDialogHost() {
 
   useEffect(() => {
     if (!pending) return;
-    (primaryInputRef.current ?? confirmButtonRef.current)?.focus();
+    const action = pending.request.danger ? cancelButtonRef.current : confirmButtonRef.current;
+    (primaryInputRef.current ?? action)?.focus();
   }, [pending]);
 
   useEffect(() => {
     if (!pending) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.isComposing) return;
       event.preventDefault();
       resolveAuthorDialog(pending.id, cancelResult(pending));
     };
@@ -86,6 +90,8 @@ export function AuthorDialogHost() {
         aria-modal="true"
         className="react-dialog"
         role="dialog"
+        tabIndex={-1}
+        onKeyDown={containDialogFocus}
       >
         <h2 id="author-dialog-title">{request.title}</h2>
         {request.message ? <p id="author-dialog-description">{request.message}</p> : null}
@@ -114,7 +120,7 @@ export function AuthorDialogHost() {
                 placeholder={request.placeholder}
                 onChange={(event) => setValue(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') confirm();
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) confirm();
                 }}
               />
             )}
@@ -155,7 +161,7 @@ export function AuthorDialogHost() {
               placeholder={request.placeholder ?? request.expectedName}
               onChange={(event) => setValue(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') confirm();
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) confirm();
               }}
             />
           </label>
@@ -163,7 +169,7 @@ export function AuthorDialogHost() {
 
         <div className="inline-actions">
           <button
-            className={request.danger ? 'text-button danger' : undefined}
+            className={request.danger ? 'danger-button' : 'primary-button'}
             data-author-dialog-confirm
             type="button"
             disabled={confirmDisabled}
@@ -175,6 +181,7 @@ export function AuthorDialogHost() {
           <button
             className="quiet-button"
             data-author-dialog-cancel
+            ref={cancelButtonRef}
             type="button"
             onClick={() => resolveAuthorDialog(pending.id, cancelResult(pending))}
           >

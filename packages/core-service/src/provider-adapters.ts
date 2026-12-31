@@ -1,8 +1,28 @@
 import type { GenerationRequest, ProviderConfig, ProviderEvent } from '@worldforge/contracts';
-import { GenerationRequestSchema, ProviderEventSchema } from '@worldforge/contracts';
+import {
+  GenerationRequestSchema,
+  ProviderEventSchema,
+  ProviderModelIdSchema,
+  modelParameterSupport,
+} from '@worldforge/contracts';
 
+import { estimateConstraintTokens } from '@worldforge/domain';
 import { ProviderRuntimeError } from './provider-errors.js';
 import { assertGenerationContextFits } from './generation-limits.js';
+import {
+  anthropicOutputConfig,
+  connectionProbeBudget,
+  omitsSampling,
+  openAiRequestBody,
+  supportsNativeSchemaProbe,
+} from './provider-request-parameters.js';
+
+export interface ProviderModelList {
+  readonly status: 'available' | 'unsupported';
+  readonly models: readonly string[];
+  readonly complete: boolean;
+  readonly displayNames?: Readonly<Record<string, string>>;
+}
 
 export interface ProviderAdapterProbeResult {
   readonly modelList: 'verified' | 'unsupported';
@@ -15,6 +35,7 @@ export interface ProviderAdapterProbeResult {
 
 export interface AIProvider {
   readonly protocol: ProviderProtocol;
+  listModels(signal?: AbortSignal): Promise<ProviderModelList>;
   testConnection(signal?: AbortSignal): Promise<ProviderAdapterProbeResult>;
   generate(request: GenerationRequest, signal: AbortSignal): AsyncIterable<ProviderEvent>;
 }
@@ -272,18 +293,21 @@ async function* sseData(lease: ProviderResponseLease): AsyncGenerator<string> {
     );
   } finally {
     lease.signal.removeEventListener('abort', onAbort);
+    // Returning early (including a local budget stop) must close the upstream
+    // stream, not merely release the reader while the remote keeps producing.
+    void reader.cancel().catch(() => undefined);
     reader.releaseLock();
     lease.release();
   }
 }
 
-function connectionRequest(model: string, structuredOutput = false): GenerationRequest {
+function connectionRequest(config: ProviderConfig, structuredOutput = false): GenerationRequest {
   return GenerationRequestSchema.parse({
     runId: '550e8400-e29b-41d4-a716-446655440000',
-    model,
+    model: config.model,
     systemPrompt: 'WorldForge connection test.',
     messages: [{ role: 'user', content: structuredOutput ? 'Return {"ok":true}.' : 'Reply OK.' }],
-    maxOutputTokens: 16,
+    maxOutputTokens: connectionProbeBudget(config),
     temperature: 0,
     ...(structuredOutput
       ? {
@@ -326,6 +350,79 @@ abstract class BaseProvider implements AIProvider {
   abstract testConnection(signal?: AbortSignal): Promise<ProviderAdapterProbeResult>;
   abstract generate(request: GenerationRequest, signal: AbortSignal): AsyncIterable<ProviderEvent>;
 
+  protected abstract headers(): Record<string, string>;
+
+  async listModels(signal?: AbortSignal): Promise<ProviderModelList> {
+    const models = new Set<string>();
+    const deadline = Date.now() + this.config.timeoutMs;
+    const seenCursors = new Set<string>();
+    let cursor: string | null = null;
+    let complete = false;
+    // Bound both pages and cumulative wall time. Only the configured base URL
+    // is used: server-provided links are never followed.
+    for (let page = 0; page < 5; page += 1) {
+      const timeout = deadline - Date.now();
+      if (timeout <= 0) throw timeoutError();
+      const url = endpoint(this.config.baseUrl, 'models');
+      if (cursor) url.searchParams.set('after_id', cursor);
+      const response = await request(
+        this.fetchImplementation,
+        url,
+        { method: 'GET', headers: this.headers() },
+        timeout,
+        signal,
+      );
+      if ([404, 405, 501].includes(response.response.status)) {
+        await discard(response);
+        return { status: 'unsupported', models: [], complete: false };
+      }
+      const body = object(await requireJson(response));
+      for (const value of array(body?.data)) {
+        const parsed = ProviderModelIdSchema.safeParse(object(value)?.id);
+        // Never expose an echoed API key or arbitrary provider response.
+        if (parsed.success && (!this.credential || !parsed.data.includes(this.credential))) {
+          if (models.size >= 1000 && !models.has(parsed.data)) {
+            return { status: 'available', models: [...models], complete: false };
+          }
+          models.add(parsed.data);
+        }
+      }
+      if (body?.has_more !== true) {
+        complete = true;
+        break;
+      }
+      if (this.protocol !== 'anthropic') break;
+      const lastId = ProviderModelIdSchema.safeParse(body.last_id);
+      if (
+        !lastId.success ||
+        seenCursors.has(lastId.data) ||
+        (this.credential && lastId.data.includes(this.credential))
+      )
+        break;
+      cursor = lastId.data;
+      seenCursors.add(cursor);
+    }
+    return models.size
+      ? { status: 'available', models: [...models], complete }
+      : { status: 'unsupported', models: [], complete: false };
+  }
+
+  protected async modelProbe(signal?: AbortSignal): Promise<'verified' | 'unsupported'> {
+    const catalog = await this.listModels(signal);
+    if (catalog.models.includes(this.config.model)) return 'verified';
+    if (
+      catalog.status === 'unsupported' ||
+      !catalog.complete ||
+      !ProviderModelIdSchema.safeParse(this.config.model).success
+    )
+      return 'unsupported';
+    throw new ProviderRuntimeError(
+      'AI_MODEL_UNSUPPORTED_010',
+      'The configured model was not listed.',
+      false,
+    );
+  }
+
   protected async collectStreaming(
     signal?: AbortSignal,
   ): Promise<{ text: string; usage: boolean }> {
@@ -336,10 +433,7 @@ abstract class BaseProvider implements AIProvider {
       let text = '';
       let completed = false;
       let usage = false;
-      for await (const event of this.generate(
-        connectionRequest(this.config.model),
-        controller.signal,
-      )) {
+      for await (const event of this.generate(connectionRequest(this.config), controller.signal)) {
         if (event.type === 'delta') text += event.text;
         if (event.type === 'usage') usage = true;
         if (event.type === 'completed') completed = true;
@@ -361,70 +455,22 @@ abstract class BaseProvider implements AIProvider {
 class OpenAiCompatibleProvider extends BaseProvider {
   readonly protocol = 'openai_compatible' as const;
 
-  private headers(): Record<string, string> {
+  protected headers(): Record<string, string> {
     return {
       'content-type': 'application/json',
       ...(this.credential ? { authorization: `Bearer ${this.credential}` } : {}),
     };
   }
 
-  private async modelProbe(signal?: AbortSignal): Promise<'verified' | 'unsupported'> {
-    const response = await request(
-      this.fetchImplementation,
-      endpoint(this.config.baseUrl, 'models'),
-      { method: 'GET', headers: this.headers() },
-      this.config.timeoutMs,
-      signal,
-    );
-    if ([404, 405, 501].includes(response.response.status)) {
-      await discard(response);
-      return 'unsupported';
-    }
-    const body = object(await requireJson(response));
-    const ids = array(body?.data)
-      .map((item) => string(object(item)?.id))
-      .filter((value): value is string => Boolean(value));
-    if (ids.length === 0) return 'unsupported';
-    if (!ids.includes(this.config.model)) {
-      throw new ProviderRuntimeError(
-        'AI_MODEL_UNSUPPORTED_010',
-        'The configured model was not listed.',
-        false,
-      );
-    }
-    return 'verified';
-  }
-
   private async nonStreamingProbe(structured: boolean, signal?: AbortSignal): Promise<boolean> {
-    const requestBody = connectionRequest(this.config.model, structured);
+    const requestBody = connectionRequest(this.config, structured);
     const response = await request(
       this.fetchImplementation,
       endpoint(this.config.baseUrl, 'chat/completions'),
       {
         method: 'POST',
         headers: this.headers(),
-        body: JSON.stringify({
-          model: requestBody.model,
-          messages: [
-            { role: 'system', content: requestBody.systemPrompt },
-            ...requestBody.messages,
-          ],
-          max_tokens: requestBody.maxOutputTokens,
-          temperature: requestBody.temperature,
-          stream: false,
-          ...(structured && requestBody.structuredOutput
-            ? {
-                response_format: {
-                  type: 'json_schema',
-                  json_schema: {
-                    name: requestBody.structuredOutput.name,
-                    strict: true,
-                    schema: requestBody.structuredOutput.schema,
-                  },
-                },
-              }
-            : {}),
-        }),
+        body: JSON.stringify(openAiRequestBody(this.config, requestBody, false)),
       },
       this.config.timeoutMs,
       signal,
@@ -445,7 +491,8 @@ class OpenAiCompatibleProvider extends BaseProvider {
     }
     if (!structured) return true;
     try {
-      return object(JSON.parse(content))?.ok === true;
+      const value = object(JSON.parse(content));
+      return value?.ok === true && Object.keys(value).length === 1;
     } catch {
       return false;
     }
@@ -455,7 +502,8 @@ class OpenAiCompatibleProvider extends BaseProvider {
     const modelList = await this.modelProbe(signal);
     await this.nonStreamingProbe(false, signal);
     const streamed = await this.collectStreaming(signal);
-    const structuredOutput = await this.nonStreamingProbe(true, signal);
+    const structuredOutput =
+      supportsNativeSchemaProbe(this.config) && (await this.nonStreamingProbe(true, signal));
     return {
       modelList,
       actualModel: this.config.model,
@@ -466,7 +514,13 @@ class OpenAiCompatibleProvider extends BaseProvider {
         ...(modelList === 'unsupported'
           ? ['该端点未提供可用的模型列表，已通过实际生成验证模型。']
           : []),
-        ...(!structuredOutput ? ['该模型未通过JSON Schema结构化输出探测。'] : []),
+        ...(!structuredOutput
+          ? [
+              supportsNativeSchemaProbe(this.config)
+                ? '该模型未通过JSON Schema结构化输出探测。'
+                : '该服务使用普通JSON输出，生成结果仍需本地结构校验。',
+            ]
+          : []),
         ...(!streamed.usage ? ['该流未返回Token统计，后续将使用本地估算。'] : []),
       ],
     };
@@ -484,26 +538,7 @@ class OpenAiCompatibleProvider extends BaseProvider {
       {
         method: 'POST',
         headers: this.headers(),
-        body: JSON.stringify({
-          model: generation.model,
-          messages: [{ role: 'system', content: generation.systemPrompt }, ...generation.messages],
-          max_tokens: generation.maxOutputTokens,
-          ...(generation.temperature === undefined ? {} : { temperature: generation.temperature }),
-          stream: true,
-          stream_options: { include_usage: true },
-          ...(generation.structuredOutput
-            ? {
-                response_format: {
-                  type: 'json_schema',
-                  json_schema: {
-                    name: generation.structuredOutput.name,
-                    strict: true,
-                    schema: generation.structuredOutput.schema,
-                  },
-                },
-              }
-            : {}),
-        }),
+        body: JSON.stringify(openAiRequestBody(this.config, generation, true)),
       },
       this.config.timeoutMs,
       signal,
@@ -559,10 +594,224 @@ class OpenAiCompatibleProvider extends BaseProvider {
   }
 }
 
+/** The account-plan transport is deliberately separate from API-key Chat Completions. */
+class ChatGptPlanProvider extends BaseProvider {
+  readonly protocol = 'openai_compatible' as const;
+
+  protected headers(): Record<string, string> {
+    if (
+      !this.credential ||
+      this.config.protocol !== 'openai_compatible' ||
+      this.config.options.chatgptPlan !== 'enabled'
+    ) {
+      throw new ProviderRuntimeError(
+        'AI_CREDENTIAL_MISSING_002',
+        'ChatGPT plan authorization required.',
+      );
+    }
+    return { 'content-type': 'application/json', authorization: `Bearer ${this.credential}` };
+  }
+
+  private async checkAdmission(lease: ProviderResponseLease): Promise<void> {
+    if (lease.response.ok) return;
+    const status = lease.response.status;
+    let code: string | null = null;
+    try {
+      const value = object(JSON.parse(await lease.response.text()));
+      code = string(object(value?.error)?.code);
+    } catch {
+      /* Admission errors may be non-JSON. */
+    } finally {
+      await discard(lease);
+    }
+    if (code === 'subscription_sharing_usage_limit_exceeded' || status === 429) {
+      throw new ProviderRuntimeError(
+        'AI_RATE_LIMITED_005',
+        'ChatGPT plan usage limit reached.',
+        false,
+      );
+    }
+    if (code === 'subscription_sharing_unsupported_capability') {
+      throw new ProviderRuntimeError(
+        'AI_MODEL_UNSUPPORTED_010',
+        'ChatGPT plan does not support this request.',
+        false,
+      );
+    }
+    throw mapHttpError(status);
+  }
+
+  override async listModels(signal?: AbortSignal): Promise<ProviderModelList> {
+    const lease = await request(
+      this.fetchImplementation,
+      endpoint(this.config.baseUrl, 'models'),
+      { method: 'GET', headers: this.headers() },
+      this.config.timeoutMs,
+      signal,
+    );
+    await this.checkAdmission(lease);
+    const body = object(await requireJson(lease));
+    const models = new Set<string>();
+    const labels: Record<string, string> = {};
+    for (const raw of array(body?.models)) {
+      const model = object(raw);
+      const slug = ProviderModelIdSchema.safeParse(model?.slug);
+      if (
+        model?.visibility === 'list' &&
+        slug.success &&
+        !slug.data.includes(this.credential ?? '')
+      ) {
+        if (models.size === 1000 && !models.has(slug.data))
+          return {
+            status: 'available',
+            models: [...models],
+            displayNames: labels,
+            complete: false,
+          };
+        models.add(slug.data);
+        const label = string(model.display_name);
+        if (label && label.length <= 256 && !label.includes(this.credential ?? ''))
+          labels[slug.data] = label;
+      }
+    }
+    return models.size
+      ? { status: 'available', models: [...models], displayNames: labels, complete: true }
+      : { status: 'unsupported', models: [], complete: false };
+  }
+
+  async testConnection(signal?: AbortSignal): Promise<ProviderAdapterProbeResult> {
+    const modelList = await this.modelProbe(signal);
+    const outcome = await this.collectStreaming(signal);
+    // JSON is requested in the instruction and validated by the same local domain parser.
+    return {
+      modelList,
+      actualModel: this.config.model,
+      streaming: true,
+      structuredOutput: false,
+      tokenUsageAvailable: outcome.usage,
+      warnings: ['结构化内容由本机校验。'],
+    };
+  }
+
+  async *generate(
+    requestValue: GenerationRequest,
+    signal: AbortSignal,
+  ): AsyncIterable<ProviderEvent> {
+    const generation = GenerationRequestSchema.parse(requestValue);
+    if (generation.model === 'chatgpt-model-pending') {
+      throw new ProviderRuntimeError(
+        'AI_MODEL_UNSUPPORTED_010',
+        'Choose a model from the ChatGPT account catalog.',
+      );
+    }
+    assertGenerationContextFits(this.config, generation);
+    const instructions = generation.structuredOutput
+      ? `${generation.systemPrompt}
+仅输出符合此 JSON Schema 的 JSON，不添加代码围栏或其他文字：
+${JSON.stringify(generation.structuredOutput.schema)}`
+      : generation.systemPrompt;
+    const lease = await request(
+      this.fetchImplementation,
+      endpoint(this.config.baseUrl, 'responses'),
+      {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify({
+          model: generation.model,
+          instructions,
+          input: generation.messages,
+          ...(generation.reasoningEffort &&
+          modelParameterSupport({
+            ...this.config,
+            model: generation.model,
+          }).reasoningEfforts.includes(generation.reasoningEffort)
+            ? { reasoning: { effort: generation.reasoningEffort } }
+            : {}),
+          store: false,
+          stream: true,
+        }),
+      },
+      this.config.timeoutMs,
+      signal,
+    );
+    await this.checkAdmission(lease);
+    yield ProviderEventSchema.parse({ type: 'connected' });
+    let outputEstimate = 8;
+    let outputRemainder = '';
+    for await (const data of sseData(lease)) {
+      let value: JsonRecord | null;
+      try {
+        value = object(JSON.parse(data));
+      } catch {
+        throw new ProviderRuntimeError('AI_OUTPUT_INVALID_008', 'Invalid Responses stream event.');
+      }
+      if (value?.type === 'response.output_text.delta') {
+        const text = string(value.delta);
+        if (text) {
+          yield ProviderEventSchema.parse({ type: 'delta', text });
+          if (generation.localOutputTokenLimit !== undefined) {
+            outputRemainder += text;
+            while (outputRemainder.length >= 1024) {
+              outputEstimate += estimateConstraintTokens(outputRemainder.slice(0, 1024)) - 8;
+              outputRemainder = outputRemainder.slice(1024);
+            }
+            if (
+              outputEstimate + estimateConstraintTokens(outputRemainder) - 8 >
+              generation.localOutputTokenLimit
+            ) {
+              throw new ProviderRuntimeError(
+                'AI_OUTPUT_BUDGET_REACHED_015',
+                '已达到本机输出预算，本次输出未完成。',
+                false,
+              );
+            }
+          }
+        }
+      } else if (value?.type === 'response.completed') {
+        const usage = object(object(value.response)?.usage);
+        const inputTokens = integer(usage?.input_tokens);
+        const outputTokens = integer(usage?.output_tokens);
+        if (inputTokens !== undefined || outputTokens !== undefined) {
+          yield ProviderEventSchema.parse({
+            type: 'usage',
+            ...(inputTokens === undefined ? {} : { inputTokens }),
+            ...(outputTokens === undefined ? {} : { outputTokens }),
+          });
+        }
+        yield ProviderEventSchema.parse({ type: 'completed' });
+        return;
+      } else if (
+        value?.type === 'response.failed' ||
+        value?.type === 'response.incomplete' ||
+        value?.type === 'error'
+      ) {
+        const code = string(object(object(value.response)?.error)?.code) ?? string(value.code);
+        if (code === 'subscription_sharing_usage_limit_exceeded') {
+          throw new ProviderRuntimeError(
+            'AI_RATE_LIMITED_005',
+            'ChatGPT plan usage limit reached.',
+            false,
+          );
+        }
+        throw new ProviderRuntimeError(
+          'AI_STREAM_INTERRUPTED_009',
+          'ChatGPT plan response did not complete.',
+          false,
+        );
+      }
+    }
+    throw new ProviderRuntimeError(
+      'AI_STREAM_INTERRUPTED_009',
+      'ChatGPT plan stream ended before completion.',
+      false,
+    );
+  }
+}
+
 class AnthropicProvider extends BaseProvider {
   readonly protocol = 'anthropic' as const;
 
-  private headers(): Record<string, string> {
+  protected headers(): Record<string, string> {
     const version =
       (this.config.protocol === 'anthropic'
         ? string(this.config.options.anthropicVersion)
@@ -574,56 +823,22 @@ class AnthropicProvider extends BaseProvider {
     };
   }
 
-  private async modelProbe(signal?: AbortSignal): Promise<'verified' | 'unsupported'> {
-    const response = await request(
-      this.fetchImplementation,
-      endpoint(this.config.baseUrl, 'models'),
-      { method: 'GET', headers: this.headers() },
-      this.config.timeoutMs,
-      signal,
-    );
-    if ([404, 405, 501].includes(response.response.status)) {
-      await discard(response);
-      return 'unsupported';
-    }
-    const body = object(await requireJson(response));
-    const ids = array(body?.data)
-      .map((item) => string(object(item)?.id))
-      .filter((value): value is string => Boolean(value));
-    if (ids.length === 0) return 'unsupported';
-    if (!ids.includes(this.config.model)) {
-      throw new ProviderRuntimeError(
-        'AI_MODEL_UNSUPPORTED_010',
-        'The configured model was not listed.',
-        false,
-      );
-    }
-    return 'verified';
-  }
-
   private requestBody(generation: GenerationRequest, stream: boolean, structured: boolean) {
     return {
       model: generation.model,
       system: generation.systemPrompt,
       messages: generation.messages,
       max_tokens: generation.maxOutputTokens,
-      ...(generation.temperature === undefined ? {} : { temperature: generation.temperature }),
-      stream,
-      ...(structured && generation.structuredOutput
-        ? {
-            output_config: {
-              format: {
-                type: 'json_schema',
-                schema: generation.structuredOutput.schema,
-              },
-            },
-          }
+      ...(!omitsSampling(this.config, generation.model) && generation.temperature !== undefined
+        ? { temperature: generation.temperature }
         : {}),
+      stream,
+      ...anthropicOutputConfig(this.config, generation, structured),
     };
   }
 
   private async nonStreamingProbe(structured: boolean, signal?: AbortSignal): Promise<boolean> {
-    const generation = connectionRequest(this.config.model, structured);
+    const generation = connectionRequest(this.config, structured);
     const response = await request(
       this.fetchImplementation,
       endpoint(this.config.baseUrl, 'messages'),
@@ -653,7 +868,8 @@ class AnthropicProvider extends BaseProvider {
     }
     if (!structured) return true;
     try {
-      return object(JSON.parse(content))?.ok === true;
+      const value = object(JSON.parse(content));
+      return value?.ok === true && Object.keys(value).length === 1;
     } catch {
       return false;
     }
@@ -752,6 +968,15 @@ export function createProviderAdapter(
   credential: string | null,
   dependencies: ProviderAdapterDependencies = {},
 ): AIProvider {
+  if (config.protocol === 'openai_compatible' && config.options.chatgptPlan) {
+    if (config.baseUrl !== 'https://api.openai.com/v1') {
+      throw new ProviderRuntimeError(
+        'AI_ENDPOINT_UNSAFE_013',
+        'ChatGPT plan requires the official Responses API.',
+      );
+    }
+    return new ChatGptPlanProvider(config, credential, dependencies);
+  }
   if (config.protocol === 'openai_compatible') {
     return new OpenAiCompatibleProvider(config, credential, dependencies);
   }

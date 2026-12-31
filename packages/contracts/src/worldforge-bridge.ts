@@ -1,8 +1,11 @@
+import type { ModelEvaluationInput, ModelEvaluationReport } from './model-evaluation.js';
 import type { ErrorCode } from './error-codes.js';
 import type { ModelSupportProfile } from './ai-output-protocol.js';
 import type { AppSettingsSnapshot, AppSettingsUpdate, RecentProject } from './app-data.js';
 import type {
   ProviderConnectionTestResult,
+  ProviderModelCatalogInput,
+  ProviderModelCatalogResult,
   ProviderSaveInput,
   ProviderSummary,
 } from './provider.js';
@@ -310,12 +313,22 @@ export interface WorldforgeBridge {
   readonly providers: {
     readonly list: () => Promise<CommandResult<{ readonly providers: ProviderSummary[] }>>;
     readonly save: (input: ProviderSaveInput) => Promise<CommandResult<ProviderSummary>>;
+    readonly cancelSignIn: (
+      providerId: string,
+      attemptId: string,
+    ) => Promise<CommandResult<{ readonly cancelled: boolean }>>;
     readonly remove: (providerId: string) => Promise<CommandResult<{ readonly removed: boolean }>>;
+    readonly listModels: (
+      input: ProviderModelCatalogInput,
+    ) => Promise<CommandResult<ProviderModelCatalogResult>>;
     readonly testConnection: (
       providerId: string,
     ) => Promise<CommandResult<ProviderConnectionTestResult>>;
   };
   readonly generation: {
+    readonly evaluateModel: (
+      input: ModelEvaluationInput,
+    ) => Promise<CommandResult<ModelEvaluationReport>>;
     readonly start: (
       input: GenerationStartInput,
     ) => Promise<CommandResult<{ readonly run: GenerationRun; readonly taskId: string }>>;

@@ -17,6 +17,7 @@ import {
   type AuthorNavigationTarget,
 } from '../../shell/navigation-target.js';
 
+import { RenameReview } from './rename-review.js';
 type SearchPanelRequestLane =
   'search' | 'replace' | 'dictionary-read' | 'dictionary-mutation' | 'index';
 
@@ -43,6 +44,9 @@ export function SearchPanel({
   const [, setRequestStateVersion] = useState(0);
   const [notice, setNotice] = useState('搜索覆盖当前稿、历史版本与人物世界设定。');
   const [reloadToken, setReloadToken] = useState(0);
+  const [required, setRequired] = useState('');
+  const [excluded, setExcluded] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
   const requestGroup = useRef(new RequestGenerationGroup<SearchPanelRequestLane>()).current;
   const searchPending = requestGroup.isActive('search');
   const replacePending = requestGroup.isActive('replace');
@@ -130,13 +134,31 @@ export function SearchPanel({
     };
   }, [beginRequest, bridge, completeRequest, projectId, reloadToken, requestGroup]);
 
-  const search = async (term: string, sources: Set<SearchSourceType>): Promise<void> => {
+  const search = async (
+    term: string,
+    sources: Set<SearchSourceType>,
+    advanced = false,
+  ): Promise<void> => {
     if (!term.trim() || sources.size === 0) return;
+    const filters =
+      advanced && (required.trim() || excluded.trim() || caseSensitive)
+        ? {
+            required: required.trim() || undefined,
+            excluded: excluded.trim() || undefined,
+            caseSensitive,
+          }
+        : undefined;
+    if (filters?.required && filters.required === filters.excluded) {
+      setResult(null);
+      setNotice('同时包含和排除不能是同一个词。');
+      return;
+    }
     const generation = beginRequest('search');
     try {
       const outcome = await bridge.searchTools.search({
         projectId,
         query: term,
+        ...(filters ? { filters } : {}),
         sourceTypes: [...sources],
         includeArchived: false,
         limit: 100,
@@ -155,6 +177,9 @@ export function SearchPanel({
 
   const reviewOldTerm = (term: string, source: SearchSourceType): void => {
     const sources = new Set([source]);
+    setRequired('');
+    setExcluded('');
+    setCaseSensitive(false);
     setQuery(term);
     setSourceTypes(sources);
     setResult(null);
@@ -295,7 +320,7 @@ export function SearchPanel({
           <h2>全文搜索与安全替换</h2>
           <p>历史版本与设定只读；替换范围只能包含正在使用的当前稿正文段落。</p>
         </div>
-        <div>
+        <div className="inline-actions">
           <button
             disabled={searchToolsPending}
             type="button"
@@ -313,13 +338,16 @@ export function SearchPanel({
         </div>
       </div>
       <p className="feature-status" role="status">
-        {notice} · 等待更新 {indexState?.pendingCount ?? 0} · 失败 {indexState?.failedCount ?? 0}
+        {notice}
+        {indexState
+          ? ` · 等待更新 ${indexState.pendingCount} · 失败 ${indexState.failedCount}`
+          : ''}
       </p>
       <form
         className="filter-bar"
         onSubmit={(event) => {
           event.preventDefault();
-          void search(query, sourceTypes);
+          void search(query, sourceTypes, true);
         }}
       >
         <input
@@ -352,10 +380,68 @@ export function SearchPanel({
                   : '人物设定'}
           </label>
         ))}
+        <details>
+          <summary>高级查找{required || excluded || caseSensitive ? '（已启用）' : ''}</summary>
+          <p>在同一段或同一字段内按字面匹配。启用后不展开词典，不影响安全替换。</p>
+          <label>
+            同时包含
+            <input
+              maxLength={120}
+              value={required}
+              disabled={searchPending}
+              onChange={(e) => {
+                setRequired(e.currentTarget.value);
+                setResult(null);
+              }}
+            />
+          </label>
+          <label>
+            排除
+            <input
+              maxLength={120}
+              value={excluded}
+              disabled={searchPending}
+              onChange={(e) => {
+                setExcluded(e.currentTarget.value);
+                setResult(null);
+              }}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={caseSensitive}
+              disabled={searchPending}
+              onChange={(e) => {
+                setCaseSensitive(e.currentTarget.checked);
+                setResult(null);
+              }}
+            />
+            区分英文大小写
+          </label>
+          <button
+            type="button"
+            disabled={searchPending}
+            onClick={() => {
+              setRequired('');
+              setExcluded('');
+              setCaseSensitive(false);
+              setResult(null);
+            }}
+          >
+            清除高级条件
+          </button>
+        </details>
         <button disabled={searchToolsPending} type="submit">
           {searchPending ? '正在搜索…' : '搜索'}
         </button>
       </form>
+      {result?.items.length === 0 ? (
+        <div className="workbench-empty workbench-empty--compact">
+          <h3>没有找到相关内容</h3>
+          <p>换一个关键词，或勾选更多搜索范围。历史版本和研究资料也可以一起检索。</p>
+        </div>
+      ) : null}
       <div className="ledger-list">
         {result?.items.map((item) => (
           <article
@@ -410,6 +496,12 @@ export function SearchPanel({
             </p>
             {plan.status === 'applied' && plan.query.trim() ? (
               <div className="inline-actions">
+                <RenameReview
+                  key={plan.planId}
+                  bridge={bridge}
+                  plan={plan}
+                  onNavigate={onNavigate}
+                />
                 <span>人物设定和历史版本保持原样。核对“{plan.query}”</span>
                 <button
                   disabled={searchToolsPending}
@@ -454,15 +546,15 @@ export function SearchPanel({
       <details>
         <summary>作品词典</summary>
         <form className="form-grid" onSubmit={(event) => void saveDictionary(event)}>
-          <input name="term" placeholder="专名或别名" required />
-          <select name="action" defaultValue="canonical">
+          <input name="term" aria-label="专名或别名" placeholder="专名或别名" required />
+          <select name="action" aria-label="词条类型" defaultValue="canonical">
             <option value="canonical">规范词</option>
             <option value="alias">别名</option>
             <option value="ignore">忽略</option>
             <option value="replace">替换建议</option>
           </select>
-          <input name="replacementTerm" placeholder="别名或替换目标" />
-          <input name="notes" placeholder="备注" />
+          <input name="replacementTerm" aria-label="别名或替换目标" placeholder="别名或替换目标" />
+          <input name="notes" aria-label="词条备注" placeholder="备注" />
           <button disabled={dictionaryPending || readOnly} type="submit">
             {dictionaryMutationPending ? '正在保存…' : '保存词条'}
           </button>

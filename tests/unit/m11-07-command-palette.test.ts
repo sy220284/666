@@ -774,7 +774,8 @@ describe('M11-07 Ctrl+K command palette', () => {
     changeValue(renderer.root.findByProps({ 'data-generation-chapter-goal': true }), '推进旧约');
     (renderer.root.findByProps({ 'data-start-generation': true }).props.onClick as () => void)();
     (renderer.root.findByProps({ 'data-cancel-generation': true }).props.onClick as () => void)();
-    expect(onGenerationModeChange).toHaveBeenCalledTimes(4);
+    expect(onGenerationModeChange).toHaveBeenCalledTimes(5);
+    expect(onGenerationModeChange).toHaveBeenCalledWith('merge');
     expect(onProviderIdChange).toHaveBeenCalledWith('local-model');
     expect(onCandidateCountChange).toHaveBeenCalledWith(5);
     expect(onTendencyChange).toHaveBeenCalledWith('悬疑');

@@ -5,6 +5,7 @@ import process from 'node:process';
 
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 
+import { openPrimaryNavigation } from './author-shell-navigation.js';
 import { assertAccessibleSurface } from './accessibility-audit.js';
 
 const root = process.cwd();
@@ -39,7 +40,7 @@ test.afterEach(async () => {
   );
 });
 
-test('Phase 3 accessibility scan covers home, modal focus, writing and Theme B variants', async () => {
+test('统一工作台无障碍覆盖首页、弹窗焦点、写作及护眼与高对比模式', async () => {
   test.setTimeout(240_000);
   const userDataPath = await mkdtemp(path.join(tmpdir(), 'worldforge-accessibility-'));
   temporaryDirectories.push(userDataPath);
@@ -82,18 +83,18 @@ test('Phase 3 accessibility scan covers home, modal focus, writing and Theme B v
     await assertAccessibleSurface(page, 'writing-workspace');
 
     for (const variant of ['eye-care', 'high-contrast'] as const) {
-      await page.locator('[data-open-settings]').click();
+      await openPrimaryNavigation(page, 'settings');
       await expect(page.locator('[data-settings-dialog]')).toBeVisible();
       await page.locator('[data-settings-navigation="appearance"]').click();
-      await page.locator('[data-theme-id]').selectOption('theme-b');
+      await expect(page.locator('[data-theme-id]')).toHaveCount(0);
       await page.locator('[data-theme-variant]').selectOption(variant);
       await page.locator('input[data-theme-seal-text="true"]').fill('落笔生花');
       await page.locator('[data-reduce-motion]').check();
       await page.locator('[data-save-appearance]').click();
       await expect(page.locator('body')).toHaveAttribute('data-motion-preference', 'reduced');
-      await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-b');
+      await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-a');
       await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', variant);
-      await assertAccessibleSurface(page, `theme-b-${variant}-settings`);
+      await assertAccessibleSurface(page, `workbench-${variant}-settings`);
       const transitionDuration = await page
         .locator('[data-close-settings]')
         .evaluate((element) => Number.parseFloat(getComputedStyle(element).transitionDuration));
@@ -101,7 +102,7 @@ test('Phase 3 accessibility scan covers home, modal focus, writing and Theme B v
 
       await page.locator('[data-close-settings]').click();
       await expect(writingWorkbench).toBeVisible();
-      await assertAccessibleSurface(page, `theme-b-${variant}-writing`);
+      await assertAccessibleSurface(page, `workbench-${variant}-writing`);
     }
   } finally {
     await closeGracefully(application);

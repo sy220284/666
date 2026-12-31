@@ -297,6 +297,24 @@ describe('M1-09 TXT and Markdown import/export', () => {
       expect(text).toContain('# 第二章');
       expect(exported.sha256).toMatch(/^[a-f0-9]{64}$/u);
 
+      const archive = await value.service.exportVersions(
+        {
+          projectId: value.project.projectId,
+          versionIds: catalog.versions.map((v) => v.versionId).reverse(),
+          format: 'html',
+          fileName: '夜谈 & 纸灯.epub',
+        },
+        value.exportDirectory,
+      );
+      expect(archive.fileName).toBe('夜谈 & 纸灯.html');
+      const html = await readFile(archive.filePath, 'utf8');
+      expect(html).toContain('夜谈 &amp; 纸灯');
+      expect(html).toContain('href="#ch-1"');
+      expect(html).toContain('id="ch-1"');
+      expect(html.indexOf('第一章')).toBeLessThan(html.indexOf('第二章'));
+      expect(html).toContain("default-src 'none'");
+      expect(html).not.toContain('<script');
+      expect(html).not.toContain(value.project.projectId);
       const epub = await value.service.exportVersions(
         {
           projectId: value.project.projectId,

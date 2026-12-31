@@ -270,9 +270,21 @@ export function researchReferenceMessage(
       )
       .all(runId, projectId),
   );
+  return formatResearchReferenceMessage(
+    rows.map((row) => ({ ...row, trimmed: Number(row.trimmed) === 1 })),
+  );
+}
+
+/** Preview and dispatch share exactly the same reference text formatting. */
+export function formatResearchReferenceMessage(
+  rows: readonly Pick<
+    ResearchReferenceSnapshot,
+    'sourceType' | 'sourceId' | 'contentHash' | 'snapshotText' | 'trimmed'
+  >[],
+): string | null {
   if (rows.length === 0) return null;
   const sections = rows.map((row) => {
-    const trimNote = Number(row.trimmed) === 1 ? '（已按本次研究资料预算裁剪）' : '';
+    const trimNote = row.trimmed ? '（已按本次研究资料预算裁剪）' : '';
     const body = row.snapshotText || '（因本次研究资料总量上限，仅记录来源，未附正文。）';
     return [
       `[${row.sourceType}:${row.sourceId}]${trimNote}`,

@@ -9,6 +9,7 @@ interface PlanningModeWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly selectedVolumeId?: string | null;
   readonly mode: AppDisclosureMode;
   readonly onChangeMode: (mode: AppDisclosureMode) => void;
   readonly onClose: () => void;
@@ -23,6 +24,7 @@ export function PlanningModeWorkbench({
   projectId,
   readOnly,
   mode,
+  selectedVolumeId,
   onChangeMode,
   onClose,
 }: PlanningModeWorkbenchProps) {
@@ -44,6 +46,8 @@ export function PlanningModeWorkbench({
           </button>
         </div>
         <ProfessionalPlanningWorkbench
+          key={projectId + ':' + (selectedVolumeId ?? '')}
+          selectedVolumeId={selectedVolumeId ?? null}
           bridge={bridge}
           projectId={projectId}
           readOnly={readOnly}

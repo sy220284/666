@@ -123,6 +123,13 @@ const PRIMARY_NAVIGATION_BY_ROUTE: Readonly<Partial<Record<RendererRouteId, Prim
   {
     home: 'home',
     project: 'home',
+    projects: 'home',
+    agents: 'home',
+    skills: 'home',
+    materials: 'home',
+    knowledge: 'home',
+    tasks: 'home',
+    workflow: 'home',
     planning: 'planning',
     structure: 'planning',
     writing: 'writing',

@@ -38,6 +38,7 @@ export function NarrativePlanningEditors({
   const saveForeshadowing = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    const plant = nullableString(values.get('plantChapterId'));
     await command.run(() =>
       bridge.narrativePlanning.saveForeshadowing({
         projectId,
@@ -47,7 +48,7 @@ export function NarrativePlanningEditors({
         description: String(values.get('description') ?? ''),
         revealFromChapterId: nullableString(values.get('revealFromChapterId')),
         revealByChapterId: nullableString(values.get('revealByChapterId')),
-        chapterLinks: [],
+        chapterLinks: plant ? [{ chapterId: plant, role: 'plant' }] : [],
         relations: [],
       }),
     );
@@ -126,6 +127,10 @@ export function NarrativePlanningEditors({
           <label>
             说明
             <textarea name="description" />
+          </label>
+          <label>
+            埋设章节（可选）
+            <ChapterNameSelect name="plantChapterId" references={references} />
           </label>
           <label>
             最早回收章节

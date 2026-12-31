@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { authorErrorMessage } from '../../apps/desktop/renderer/src/presentation/author-error-message.js';
 
 describe('作者错误提示', () => {
+  it('区分不支持的生成设置、本机输出预算和安全上限，给出不同的修复方向', () => {
+    expect(authorErrorMessage('AI_MODEL_UNSUPPORTED_010').suggestedAction).toContain('恢复自动');
+    expect(authorErrorMessage('AI_OUTPUT_BUDGET_REACHED_015')).toMatchObject({
+      title: '已达到本机输出预算',
+      suggestedAction: expect.stringContaining('提高'),
+    });
+  });
   it('将智能模型响应超限解释为安全停止而非结构解析失败', () => {
     expect(authorErrorMessage('AI_RESPONSE_TOO_LARGE_014')).toEqual({
       title: '智能模型返回内容超过安全上限',

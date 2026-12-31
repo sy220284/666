@@ -73,7 +73,20 @@ export class AppSettingsRepository {
         .prepare('SELECT value_json FROM app_settings WHERE key = ?')
         .get(SETTINGS_KEY);
       const current = snapshotFromValueJson(row ? String(row.value_json) : null).settings;
-      const settings = AppSettingsSchema.parse({ ...current, ...update });
+      const { projectPreference, ...appUpdate } = update;
+      const projectPreferences = [...current.projectPreferences];
+      if (projectPreference) {
+        const index = projectPreferences.findIndex(
+          (item) => item.projectId === projectPreference.projectId,
+        );
+        if (index < 0) projectPreferences.push(projectPreference);
+        else projectPreferences[index] = { ...projectPreferences[index]!, ...projectPreference };
+      }
+      const settings = AppSettingsSchema.parse({
+        ...current,
+        ...appUpdate,
+        projectPreferences,
+      });
       database
         .prepare(
           `INSERT INTO app_settings(key, value_json, updated_at) VALUES(?, ?, ?)
@@ -88,9 +101,27 @@ export class AppSettingsRepository {
   }
 
   async reset(requestId: string): Promise<AppSettingsSnapshot> {
-    await this.#database.write(requestId, (database) => {
-      database.prepare('DELETE FROM app_settings WHERE key = ?').run(SETTINGS_KEY);
+    const result = await this.#database.write(requestId, (database): AppSettingsSnapshot => {
+      const row = database
+        .prepare('SELECT value_json FROM app_settings WHERE key = ?')
+        .get(SETTINGS_KEY);
+      const projectPreferences = snapshotFromValueJson(row ? String(row.value_json) : null).settings
+        .projectPreferences;
+      if (projectPreferences.length === 0) {
+        database.prepare('DELETE FROM app_settings WHERE key = ?').run(SETTINGS_KEY);
+        return { source: 'default', settings: defaults() };
+      }
+      const settings = AppSettingsSchema.parse({ ...defaults(), projectPreferences });
+      database
+        .prepare(
+          `INSERT INTO app_settings(key, value_json, updated_at) VALUES(?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET
+             value_json = excluded.value_json,
+             updated_at = excluded.updated_at`,
+        )
+        .run(SETTINGS_KEY, JSON.stringify(settings), this.#clock.now().toISOString());
+      return { source: 'stored', settings };
     });
-    return { source: 'default', settings: defaults() };
+    return result.value;
   }
 }

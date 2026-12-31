@@ -141,12 +141,13 @@ async function render(
   options: {
     navigationVersionId?: string | null;
     workspace?: ProjectWorkspaceSummary;
-    flush?: ReturnType<typeof vi.fn>;
-    onDraftReplace?: ReturnType<typeof vi.fn>;
+    flush?: ReturnType<typeof vi.fn<() => Promise<boolean>>>;
+    onDraftReplace?: ReturnType<typeof vi.fn<(draft: DraftDocument, message: string) => void>>;
   } = {},
 ) {
-  const flush = options.flush ?? vi.fn().mockResolvedValue(true);
-  const onDraftReplace = options.onDraftReplace ?? vi.fn();
+  const flush = options.flush ?? vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+  const onDraftReplace =
+    options.onDraftReplace ?? vi.fn<(draft: DraftDocument, message: string) => void>();
   let renderer!: TestRenderer;
   await act(async () => {
     renderer = create(
@@ -320,7 +321,7 @@ describe('VersionPanel remaining edge coverage', () => {
     const view = await render(harness);
     await invoke(action(view.renderer.root, 'final'), 'onClick');
     expect(textContent(view.renderer.root)).toContain('定稿已保存，长篇记忆更新失败');
-    expect(textContent(view.renderer.root)).toContain('根据定稿重建');
+    expect(textContent(view.renderer.root)).toContain('重建本章记忆');
     expect(harness.versionSetFinal).toHaveBeenCalledOnce();
   });
 

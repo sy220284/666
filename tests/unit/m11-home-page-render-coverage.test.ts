@@ -162,7 +162,8 @@ describe('M11 首页真实状态渲染覆盖', () => {
   it('空首页展示四种开始方式与空最近作品状态', () => {
     const html = renderHome();
 
-    expect(html).toContain('继续你的本地写作');
+    expect(html).toContain('AI执笔 · 作者导演');
+    expect(html).toContain('从灵感到成稿，让创作更自由');
     expect(html).toContain('选择开始方式');
     expect(html).toContain('快速开始');
     expect(html).toContain('完整流程');
@@ -295,5 +296,55 @@ describe('M11 首页真实状态渲染覆盖', () => {
 
     expect(html).toContain('兼容性保护');
     expect(html).toContain('作品以只读方式打开');
+  });
+});
+
+describe('原图首页构成', () => {
+  it('完整展示五流程、六角色、八入口与四格真实统计，不注入样例项目和分数', () => {
+    const html = renderHome();
+    for (const label of [
+      '创世构思',
+      '定纲规划',
+      '逐章生成',
+      '内容复盘',
+      '成稿输出',
+      'AI Agent 团队',
+      '最近项目',
+      '快速入口',
+      '新建创作',
+      '进行中',
+      '待处理',
+      '本周产出',
+      '内容质量',
+    ])
+      expect(html).toContain(label);
+    expect(html.match(/data-home-workflow=/g)).toHaveLength(5);
+    expect(html.match(/data-home-agent=/g)).toHaveLength(6);
+    expect(html.match(/data-home-quick-entry=/g)).toHaveLength(8);
+    expect(html).toContain('待评估');
+    expect(html).not.toContain('98%');
+    expect(html).not.toContain('叙天录');
+    expect(html).not.toContain('海图志');
+    expect(html).not.toContain('在线');
+    expect(html.indexOf('快速入口')).toBeLessThan(html.indexOf('作品管理与恢复'));
+  });
+});
+
+describe('首页实际作品概况', () => {
+  it('实际待处理、本周净字数和检查状态覆盖任务统计', () => {
+    const html = renderHome({
+      referenceMetrics: { pending: 3, weeklyOutputs: 2400, qualityLabel: '待修正' },
+    });
+    expect(html).toMatch(/data-home-stat="pending"[^]*?<dd>[^]*?3<\/dd>/);
+    expect(html).toContain('2400<small>字</small>');
+    expect(html).toContain('待修正');
+    expect(html).not.toContain('待评估');
+  });
+  it('尚未加载的字数不伪装为零产出', () => {
+    const html = renderHome({
+      referenceMetrics: { pending: null, weeklyOutputs: null, qualityLabel: '待评估' },
+    });
+    expect(html).toMatch(/data-home-stat="weekly"[^]*?<dd>[^]*?—<\/dd>/);
+    expect(html).not.toContain('<small>字</small>');
   });
 });

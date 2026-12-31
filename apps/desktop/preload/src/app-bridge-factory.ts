@@ -23,6 +23,8 @@ import {
   GenerationCancelCommandSchema,
   GenerationDiscardPartialCommandSchema,
   GenerationGetModelSupportCommandSchema,
+  GenerationEvaluateModelCommandSchema,
+  ModelEvaluationEnvelopeSchema,
   GenerationGetRunCommandSchema,
   GenerationListRunsCommandSchema,
   GenerationModelSupportEnvelopeSchema,
@@ -39,8 +41,12 @@ import {
   ProviderRemoveCommandSchema,
   ProviderRemoveResultSchema,
   ProviderSaveCommandSchema,
+  ProviderCancelSignInCommandSchema,
+  ProviderCancelSignInResultSchema,
   ProviderSummaryResultSchema,
   ProviderTestConnectionCommandSchema,
+  ProviderListModelsCommandSchema,
+  ProviderModelCatalogEnvelopeSchema,
   SettingsGetCommandSchema,
   SettingsResetCommandSchema,
   SettingsSetCommandSchema,
@@ -117,11 +123,25 @@ export function createAppBridge(): Pick<
           ProviderSaveCommandSchema.parse(envelope(APP_COMMANDS.providerSave, input)),
           ProviderSummaryResultSchema,
         ),
+      cancelSignIn: (providerId, attemptId) =>
+        invoke(
+          IPC_CHANNELS.providerCancelSignIn,
+          ProviderCancelSignInCommandSchema.parse(
+            envelope(APP_COMMANDS.providerCancelSignIn, { providerId, attemptId }),
+          ),
+          ProviderCancelSignInResultSchema,
+        ),
       remove: (providerId) =>
         invoke(
           IPC_CHANNELS.providerRemove,
           ProviderRemoveCommandSchema.parse(envelope(APP_COMMANDS.providerRemove, { providerId })),
           ProviderRemoveResultSchema,
+        ),
+      listModels: (input) =>
+        invoke(
+          IPC_CHANNELS.providerListModels,
+          ProviderListModelsCommandSchema.parse(envelope(APP_COMMANDS.providerListModels, input)),
+          ProviderModelCatalogEnvelopeSchema,
         ),
       testConnection: (providerId) =>
         invoke(
@@ -133,6 +153,14 @@ export function createAppBridge(): Pick<
         ),
     },
     generation: {
+      evaluateModel: (input) =>
+        invoke(
+          GENERATION_IPC_CHANNELS.evaluateModel,
+          GenerationEvaluateModelCommandSchema.parse(
+            envelope(GENERATION_COMMANDS.evaluateModel, input),
+          ),
+          ModelEvaluationEnvelopeSchema,
+        ),
       start: (input) =>
         invoke(
           GENERATION_IPC_CHANNELS.start,

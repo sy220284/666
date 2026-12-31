@@ -17,6 +17,8 @@ import type {
   WorldforgeBridge,
 } from '@worldforge/contracts';
 
+import { clickProjectControl } from './author-shell-navigation.js';
+
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
 
@@ -218,7 +220,7 @@ test('writes and displays foreshadowing and character arcs across the real Elect
       confirmationSource: 'author',
     });
 
-    await page.locator('[data-open-narrative-planning]').click();
+    await clickProjectControl(page, '[data-open-narrative-planning]');
     await expect(page.locator('[data-narrative-planning-dialog]')).toBeVisible();
     await expect(page.locator('[data-narrative-planning-status]')).toHaveText('项目：伏笔弧光工程');
     await expect(page.locator('[data-narrative-planning-results] h3')).toHaveText([

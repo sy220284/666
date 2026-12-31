@@ -171,6 +171,9 @@ export function createProviderAdapter(
   };
   return {
     protocol: config.protocol,
+    async listModels(signal) {
+      return (await resolve()).listModels(signal);
+    },
     async testConnection(signal) {
       return (await resolve()).testConnection(signal);
     },

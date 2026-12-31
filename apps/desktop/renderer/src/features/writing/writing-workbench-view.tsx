@@ -9,6 +9,7 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import type { AppDisclosureMode } from '../../shell/app-shell-model.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { StructureNavigator } from '../structure/structure-navigator.js';
+import { QuickIdea } from './quick-idea.js';
 import { CharacterPeek } from './character-peek.js';
 import { CandidateReviewPanel } from './candidate-review-panel.js';
 import type { ChapterSessionPhase } from './chapter-session-state.js';
@@ -52,6 +53,8 @@ interface WritingWorkbenchViewProps {
   readonly writingStatus: ReturnType<typeof useWritingStatus>;
   readonly navigationVersionId: string | null | undefined;
   readonly navigationGenerationMode: string | null | undefined;
+  readonly navigationCandidateId?: string | null;
+  readonly navigationCandidateReviewRunId?: string | null;
   readonly editorHost: MutableRefObject<HTMLDivElement | null>;
   readonly editor: MutableRefObject<Editor | null>;
   readonly autosave: MutableRefObject<DraftAutosaveCoordinator | null>;
@@ -98,6 +101,8 @@ export function WritingWorkbenchView({
   writingStatus,
   navigationVersionId,
   navigationGenerationMode,
+  navigationCandidateId,
+  navigationCandidateReviewRunId,
   editorHost,
   editor,
   autosave,
@@ -234,6 +239,7 @@ export function WritingWorkbenchView({
       data-focus-mode={focusMode}
       data-typewriter-mode={typewriterMode}
       data-writing-workbench
+      data-writing-panel={panel}
       data-draft-workspace={editorReady ? '' : undefined}
     >
       <WritingWorkbenchHeader
@@ -254,7 +260,7 @@ export function WritingWorkbenchView({
       />
       <div
         className="writing-grid"
-        data-context-visible={contextVisible && !focusMode}
+        data-context-visible={contextVisible && !focusMode && Boolean(chapter)}
         data-outline-visible={outlineVisible && !focusMode}
       >
         {outlineVisible && !focusMode ? (
@@ -271,10 +277,11 @@ export function WritingWorkbenchView({
           />
         ) : null}
 
-        <main className="writing-editor-card">
+        <section className="writing-editor-card" aria-label="章节内容">
           {panel === 'editor' ? (
             <>
               <div className="draft-editor-controls" data-draft-editor-controls>
+                <span className="draft-document-label">{readOnly ? '只读当前稿' : '当前稿'}</span>
                 <details className="draft-tools-menu" data-draft-tools-menu>
                   <summary>段落工具</summary>
                   <div className="draft-toolbar" role="toolbar" aria-label="正文段落工具">
@@ -357,6 +364,14 @@ export function WritingWorkbenchView({
                     >
                       {typewriterMode ? '关闭打字机模式' : '打字机模式'}
                     </button>
+                    {chapter && !readOnly ? (
+                      <QuickIdea
+                        key={chapter.id}
+                        projectId={project.projectId}
+                        chapterId={chapter.id}
+                        title={chapter.title}
+                      />
+                    ) : null}
                     <button
                       data-save-draft
                       type="button"
@@ -432,7 +447,7 @@ export function WritingWorkbenchView({
               ) : (
                 <section className="feature-card writing-empty">
                   <h2>选择章节开始写作</h2>
-                  <p>正文编辑器只在章节打开后创建，切章前会强制完成自动保存。</p>
+                  <p>从目录打开一章，或新建章节。切换章节时会先保存当前稿。</p>
                 </section>
               )}
 
@@ -459,7 +474,7 @@ export function WritingWorkbenchView({
                   role="status"
                   aria-live="polite"
                 >
-                  {editorState}
+                  <span data-writing-save-state>{editorState}</span>
                 </p>
               </footer>
             </>
@@ -467,6 +482,7 @@ export function WritingWorkbenchView({
 
           {panel === 'versions' && chapter && draft ? (
             <VersionPanel
+              key={`${project.projectId}:${chapter.id}`}
               bridge={bridge}
               chapter={chapter}
               draft={draft}
@@ -480,6 +496,8 @@ export function WritingWorkbenchView({
 
           {panel === 'candidates' && chapter && draft ? (
             <CandidateReviewPanel
+              initialCandidateId={navigationCandidateId ?? null}
+              initialReviewRunId={navigationCandidateReviewRunId ?? null}
               bridge={bridge}
               chapter={chapter}
               disclosureMode={disclosureMode}
@@ -499,7 +517,7 @@ export function WritingWorkbenchView({
                 : {})}
             />
           ) : null}
-        </main>
+        </section>
 
         {contextVisible && !focusMode && chapter ? (
           <WritingAssistancePanel

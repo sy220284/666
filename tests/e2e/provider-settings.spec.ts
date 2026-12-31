@@ -4,6 +4,8 @@ import path from 'node:path';
 
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 
+import { openPrimaryNavigation } from './author-shell-navigation.js';
+
 const temporaryDirectories: string[] = [];
 
 async function launch(): Promise<ElectronApplication> {
@@ -35,9 +37,14 @@ test('configures a local keyless Provider and keeps offline writing healthy afte
   try {
     const page = await application.firstWindow();
     await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await page.locator('[data-settings-navigation="providers"]').click();
     await expect(page.locator('[data-provider-settings]')).toBeVisible();
+    await expect(page.locator('[data-chatgpt-sign-in]')).toBeVisible();
+    await expect(page.locator('[data-chatgpt-plan-entry] a')).toHaveAttribute(
+      'href',
+      'https://chatgpt.com/settings/usage',
+    );
     await page.locator('details.provider-advanced-settings > summary').click();
     await page.locator('[data-provider-id]').fill('local-e2e');
     await page.locator('[data-provider-name]').fill('本地E2E模型');

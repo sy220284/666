@@ -1,4 +1,8 @@
+import { prepareMemoryRecall, MEMORY_RECALL_PROMPT_ID } from '../semantic-memory.js';
+import { completeMemoryRecall } from '../semantic-memory-completion.js';
+import type { MemoryRecallScope } from '@worldforge/contracts';
 import { randomUUID } from 'node:crypto';
+import { withChapterWorkflowSource } from './chapter-workflow-record.js';
 
 import {
   type ErrorCode,
@@ -125,14 +129,19 @@ function normalizeCreateInput(input: GenerationRunCreateInput): PersistedGenerat
       'A non-chapter GenerationRun requires an explicit scopeId.',
     );
   }
-  return { ...persistedInput, scopeType, scopeId };
+  return withChapterWorkflowSource({ ...persistedInput, scopeType, scopeId });
 }
 
 function withValidationSemanticIdentity(
   context: GenerationRunServiceContext,
   input: PersistedGenerationRunCreateInput,
 ): PersistedGenerationRunCreateInput {
-  if (input.runType !== 'validate' || input.promptId === CANDIDATE_REVIEW_PROMPT_ID) return input;
+  if (
+    input.runType !== 'validate' ||
+    input.promptId === CANDIDATE_REVIEW_PROMPT_ID ||
+    input.promptId === MEMORY_RECALL_PROMPT_ID
+  )
+    return input;
   if (input.chapterId === null || input.constraintPackage === null) {
     throw new GenerationRunServiceError(
       'GENERATION_BASE_CONFLICT',
@@ -200,6 +209,18 @@ export class GenerationRunService {
       clock: options.clock ?? systemClock,
       idFactory: options.idFactory ?? randomUUID,
     };
+  }
+
+  prepareMemoryRecall(projectId: string, chapterId: string, scope: MemoryRecallScope) {
+    return this.#context.workspace.readProject(projectId, (db) =>
+      prepareMemoryRecall(db, projectId, chapterId, scope),
+    );
+  }
+
+  completeMemoryRecall(requestId: string, input: Parameters<typeof completeMemoryRecall>[1]) {
+    return this.#context.workspace.writeProject(requestId, input.projectId, (db) =>
+      completeMemoryRecall(db, input, this.#context.clock.now().toISOString()),
+    );
   }
 
   completeCandidateSemanticReview(

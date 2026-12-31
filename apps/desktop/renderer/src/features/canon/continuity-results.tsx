@@ -1,6 +1,6 @@
 import type { ContinuityCatalog } from '@worldforge/contracts';
 
-import { authorJsonValue } from '../../presentation/author-value-format.js';
+import { stateText } from './continuity-comparison.js';
 import {
   authorStateLabel,
   chapterName,
@@ -19,16 +19,34 @@ export function ContinuityResults({
   readonly catalog: ContinuityCatalog | null;
   readonly references: CanonAuthorReferences;
 }) {
+  const holders = catalog ? holderHistory(catalog, references) : [];
   return (
     <div className="ledger-grid" data-continuity-results>
+      {holders.length > 0 && (
+        <LedgerSection title="唯一物品流转（按当前筛选）">
+          {holders.map((row) => (
+            <LedgerRecord
+              key={row.id}
+              title={entityName(references, row.entityId) + ' · ' + stateText(row, references)}
+              lines={[
+                chapterName(references, row.validFromChapterId) + ' 起',
+                row.validUntilChapterId
+                  ? chapterName(references, row.validUntilChapterId) + ' 前结束'
+                  : '未设结束章节',
+                recordStatusLabel(row.recordStatus),
+              ]}
+            />
+          ))}
+        </LedgerSection>
+      )}
       <LedgerSection title={`动态状态（${catalog?.entityStates.length ?? 0}）`}>
         {catalog?.entityStates.map((state) => (
           <LedgerRecord
             key={state.id}
-            title={`${entityName(references, state.entityId)} · ${authorStateLabel(state.stateKey)}`}
+            title={`${entityName(references, state.entityId)} · ${state.semanticKind === 'holder' ? '持有人' : authorStateLabel(state.stateKey)}`}
             lines={[
               recordStatusLabel(state.recordStatus),
-              authorJsonValue(state.value),
+              stateText(state, references),
               `${chapterName(references, state.validFromChapterId)} → ${chapterName(references, state.validUntilChapterId)}`,
             ]}
           />
@@ -57,6 +75,7 @@ export function ContinuityResults({
             lines={[
               knowledgeStatusLabel(state.knowledgeStatus),
               recordStatusLabel(state.recordStatus),
+              chapterName(references, state.validFromChapterId) + ' 起',
               state.notes,
             ]}
           />
@@ -77,4 +96,20 @@ export function ContinuityResults({
       </LedgerSection>
     </div>
   );
+}
+
+export function holderHistory(catalog: ContinuityCatalog, references: CanonAuthorReferences) {
+  const order = new Map(references.chapters.map((chapter, index) => [chapter.id, index]));
+  return catalog.entityStates
+    .filter(
+      (row) =>
+        row.semanticKind === 'holder' &&
+        (row.recordStatus === 'current' || row.recordStatus === 'historical'),
+    )
+    .sort(
+      (left, right) =>
+        (order.get(left.validFromChapterId) ?? Number.MAX_SAFE_INTEGER) -
+          (order.get(right.validFromChapterId) ?? Number.MAX_SAFE_INTEGER) ||
+        left.id.localeCompare(right.id),
+    );
 }

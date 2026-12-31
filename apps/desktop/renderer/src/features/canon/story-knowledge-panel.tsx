@@ -260,6 +260,25 @@ function CharacterCard({
           打开人物编辑
         </button>
       </article>
+      {projection.knowledge?.length ? (
+        <section>
+          <h4>本章知情范围</h4>
+          {projection.knowledge.map((item) => (
+            <p key={item.information}>
+              {
+                {
+                  knows: '知道',
+                  believes: '相信',
+                  unknown: '尚未知晓',
+                  suspects: '怀疑',
+                  misunderstands: '误解',
+                }[item.status]
+              }{' '}
+              · {item.information} {item.sourceChapter ? ' · 自' + item.sourceChapter : ''}
+            </p>
+          ))}
+        </section>
+      ) : null}
       <Group title="固定事实" empty={projection.facts.length === 0} emptyText="暂无固定事实。">
         {projection.facts.map((fact) => (
           <article key={fact.id} className="compact-card">
@@ -307,11 +326,25 @@ function RelationshipGraph({
   readonly projection: Extract<StoryKnowledgeProjection, { readonly view: 'relationships' }>;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
 }) {
+  const [filter, setFilter] = useState('');
+  const relationships = projection.relationships.filter((item) =>
+    [item.fromCharacterName, item.toCharacterName, item.category, item.label].some((value) =>
+      value.includes(filter.trim()),
+    ),
+  );
   if (projection.relationships.length === 0) {
     return <p className="empty-copy">当前章节没有可显示的人物关系。</p>;
   }
   return (
     <div className="story-relationship-graph" data-story-relationship-graph data-relationship-graph>
+      <label className="story-graph-filter">
+        按人名或关系筛选（{relationships.length}）
+        <input
+          type="search"
+          value={filter}
+          onChange={(event) => setFilter(event.currentTarget.value)}
+        />
+      </label>
       <button
         type="button"
         className="story-graph-center"
@@ -321,7 +354,8 @@ function RelationshipGraph({
         <span>中心人物</span>
       </button>
       <div className="story-graph-neighbors">
-        {projection.relationships.map((relation) => {
+        {!relationships.length ? <p>没有匹配的关系，请调整筛选。</p> : null}
+        {relationships.map((relation) => {
           const fromCenter = relation.fromCharacterId === projection.center.id;
           const neighborId = fromCenter ? relation.toCharacterId : relation.fromCharacterId;
           const neighborName = fromCenter ? relation.toCharacterName : relation.fromCharacterName;
@@ -330,6 +364,14 @@ function RelationshipGraph({
               key={relation.id}
               type="button"
               className="compact-card story-graph-node"
+              data-direction={fromCenter ? 'out' : 'in'}
+              aria-label={
+                relation.fromCharacterName +
+                ' 指向 ' +
+                relation.toCharacterName +
+                ' · ' +
+                (relation.label || relation.category)
+              }
               onClick={() => navigateEntity(onNavigate, projection.projectId, neighborId)}
             >
               <strong>{neighborName}</strong>
@@ -351,29 +393,44 @@ function Timeline({
   readonly projection: Extract<StoryKnowledgeProjection, { readonly view: 'timeline' }>;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
 }) {
+  const [onlyCurrent, setOnlyCurrent] = useState(false);
+  const items = projection.items.filter(
+    (item) => !onlyCurrent || item.chapterId === projection.anchorChapterId,
+  );
   if (projection.items.length === 0) return <p className="empty-copy">当前时间窗口没有事件。</p>;
   return (
-    <ol className="story-timeline" data-story-timeline data-timeline-window>
-      {projection.items.map((item) => (
-        <li key={item.id}>
-          <button
-            type="button"
-            className="feature-card story-timeline-item"
-            onClick={() => navigateChapter(onNavigate, projection.projectId, item.chapterId)}
-          >
-            <small>{item.chapterTitle}</small>
-            <strong>{item.title}</strong>
-            <span>
-              {item.startValue}
-              {item.endValue ? ` — ${item.endValue}` : ''}
-            </span>
-          </button>
-        </li>
-      ))}
-      {projection.truncatedBefore || projection.truncatedAfter ? (
-        <li className="hint-copy">时间线两侧仍有更多事件，可切换章节继续查看。</li>
-      ) : null}
-    </ol>
+    <>
+      <label>
+        <input
+          type="checkbox"
+          checked={onlyCurrent}
+          onChange={(event) => setOnlyCurrent(event.currentTarget.checked)}
+        />
+        只看本章事件（{items.length}）
+      </label>
+      <ol className="story-timeline" data-story-timeline data-timeline-window>
+        {!items.length ? <li>本章未记录事件。</li> : null}
+        {items.map((item) => (
+          <li key={item.id} data-anchor={item.chapterId === projection.anchorChapterId}>
+            <button
+              type="button"
+              className="feature-card story-timeline-item"
+              onClick={() => navigateChapter(onNavigate, projection.projectId, item.chapterId)}
+            >
+              <small>{item.chapterTitle}</small>
+              <strong>{item.title}</strong>
+              <span>
+                {item.startValue}
+                {item.endValue ? ` — ${item.endValue}` : ''}
+              </span>
+            </button>
+          </li>
+        ))}
+        {projection.truncatedBefore || projection.truncatedAfter ? (
+          <li className="hint-copy">时间线两侧仍有更多事件，可切换章节继续查看。</li>
+        ) : null}
+      </ol>
+    </>
   );
 }
 

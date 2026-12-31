@@ -18,6 +18,37 @@ type IsExact<A, B> =
 
 const bridgeSurfaceIsExact: IsExact<PublicWorldforgeBridge, InternalWorldforgeBridge> = true;
 const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
+  'MemoryRecallScopeSchema',
+  'MemoryRecallRequestSchema',
+  'MemoryRecallSelectionSchema',
+  'MemoryRecallPassageSchema',
+  'MemoryRecallPreviewSchema',
+  'MemoryRecallOutputSchema',
+  'MemoryRecallEvidenceSchema',
+  'MemoryRecallResultSchema',
+  'memoryIntentKey',
+  'ChapterWorkflowRecordSchema',
+  // Author-triggered bounded writing adaptation; no automatic quality verification.
+  'ModelEvaluationInputSchema',
+  'ModelEvaluationReportSchema',
+  'GenerationEvaluateModelCommandSchema',
+  'ModelEvaluationEnvelopeSchema',
+  'modelParameterSupport',
+  'officialProviderHost',
+  // 2026-12-30 reference workflow preferences and read-only model directory.
+  'ProjectCategorySchema',
+  'WORKFLOW_STAGE_IDS',
+  'WorkflowStageIdSchema',
+  'WorkflowStagesSchema',
+  'ProjectPreferenceSchema',
+  'ProjectPreferencesSchema',
+  'ProviderModelIdSchema',
+  'ProviderModelCatalogInputSchema',
+  'ProviderModelCatalogResultSchema',
+  'ProviderListModelsCommandSchema',
+  'ProviderCancelSignInCommandSchema',
+  'ProviderCancelSignInResultSchema',
+  'ProviderModelCatalogEnvelopeSchema',
   'AiTaskRouteCandidateSchema',
   'AiTaskRouteResolutionResultSchema',
   'AiTaskRouteResolutionSchema',
@@ -242,9 +273,9 @@ const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
 ] as const;
 const BASELINE = {
   protocolVersion: 1,
-  ipcChannelCount: 97,
-  appCommandCount: 96,
-  runtimeExportCount: 1054,
+  ipcChannelCount: 99,
+  appCommandCount: 98,
+  runtimeExportCount: 1083,
   legacySurfaceSha256: 'a841f0657b53bc59b45109093c89621e0b131c8a81ab7d4824942f608e7a5590',
 } as const;
 
@@ -252,12 +283,12 @@ function legacyPublicSurfaceDigest(): string {
   const approvedAdditions = new Set<string>(APPROVED_RUNTIME_EXPORT_ADDITIONS);
   const normalized = {
     protocolVersion: publicContracts.PROTOCOL_VERSION,
-    ipcChannels: Object.entries(publicContracts.IPC_CHANNELS).sort(([left], [right]) =>
-      left.localeCompare(right),
-    ),
-    appCommands: Object.entries(publicContracts.APP_COMMANDS).sort(([left], [right]) =>
-      left.localeCompare(right),
-    ),
+    ipcChannels: Object.entries(publicContracts.IPC_CHANNELS)
+      .filter(([name]) => name !== 'providerListModels' && name !== 'providerCancelSignIn')
+      .sort(([left], [right]) => left.localeCompare(right)),
+    appCommands: Object.entries(publicContracts.APP_COMMANDS)
+      .filter(([name]) => name !== 'providerListModels' && name !== 'providerCancelSignIn')
+      .sort(([left], [right]) => left.localeCompare(right)),
     runtimeExports: Object.keys(publicContracts)
       .filter((name) => !approvedAdditions.has(name))
       .sort(),
@@ -271,6 +302,12 @@ describe('AR-08 contracts public surface', () => {
     expect(Object.keys(publicContracts.IPC_CHANNELS)).toHaveLength(BASELINE.ipcChannelCount);
     expect(Object.keys(publicContracts.APP_COMMANDS)).toHaveLength(BASELINE.appCommandCount);
     expect(Object.keys(publicContracts)).toHaveLength(BASELINE.runtimeExportCount);
+    expect(publicContracts.IPC_CHANNELS.providerListModels).toBe('worldforge:provider:list-models');
+    expect(publicContracts.APP_COMMANDS.providerListModels).toBe('ai.provider.listModels');
+    expect(publicContracts.IPC_CHANNELS.providerCancelSignIn).toBe(
+      'worldforge:provider:cancel-sign-in',
+    );
+    expect(publicContracts.APP_COMMANDS.providerCancelSignIn).toBe('ai.provider.cancelSignIn');
     expect(legacyPublicSurfaceDigest()).toBe(BASELINE.legacySurfaceSha256);
     expect(publicContracts.RegisteredCommandSchema).toBe(
       publicContracts.CentralBridgeCommandSchema,

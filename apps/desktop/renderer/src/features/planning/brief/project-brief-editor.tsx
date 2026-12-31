@@ -50,7 +50,7 @@ export function ProjectBriefEditor({
   };
 
   return (
-    <section className="feature-card">
+    <section className="feature-card planning-brief-card" id="planning-core" tabIndex={-1}>
       <div className="feature-card__heading">
         <div>
           <h2>作品核心</h2>
@@ -77,7 +77,7 @@ export function ProjectBriefEditor({
       {loading ? <p>正在读取作品核心…</p> : null}
       {brief ? (
         <form
-          className="stacked-form"
+          className="stacked-form planning-brief-form"
           data-brief-form
           data-unsaved={unsaved.dirty ? 'true' : 'false'}
           key={brief.updatedAt ?? 'empty'}

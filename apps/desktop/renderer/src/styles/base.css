@@ -1,53 +1,79 @@
 @layer base, layout, components, themes;
 
-/* Foundation tokens, reset rules, typography and focus behavior. */
+/* 秋山书房：所有页面共同使用的色彩、字阶、材质与交互尺度。 */
 @layer base {
   :root {
     color-scheme: light;
-    --color-bg-canvas: #f5f4f1;
-    --color-bg-paper: #fffdfc;
-    --color-bg-panel: #f8f7f4;
-    --color-bg-elevated: #ffffff;
-    --color-text-primary: #242321;
-    --color-text-secondary: #5f5d59;
-    --color-text-muted: #68645e;
-    --color-border-subtle: #e6e2dc;
-    --color-border-strong: #cfc8be;
-    --color-accent-primary: #3f5f7d;
-    --color-on-accent: #fffdfc;
-    --color-warning: #89501e;
-    --type-caption: clamp(12px, calc(12px * var(--ui-scale)), 18px);
-    --type-control: clamp(13px, calc(13px * var(--ui-scale)), 20px);
-    --control-height: clamp(34px, calc(36px * var(--ui-scale)), 54px);
-    --motion-ease: cubic-bezier(0.2, 0, 0.2, 1);
-    --color-success: #4e775b;
-    --color-danger: #b54a46;
+    --color-bg-canvas: #efe5d5;
+    --color-bg-paper: #fffaf0;
+    --color-bg-panel: #f5ecdc;
+    --color-bg-elevated: #fffdf7;
+    --color-text-primary: #30271e;
+    --color-text-secondary: #665544;
+    --color-text-muted: #75634f;
+    --color-border-subtle: #ddcbb1;
+    --color-border-strong: #99805f;
+    --color-accent-primary: #a83f2b;
+    --color-on-accent: #fff8ec;
+    --color-accent-gold: #8e5819;
+    --color-accent-olive: #596544;
+    --color-warning: #8b5817;
+    --color-success: #49613f;
+    --color-danger: #aa302a;
+    --color-nav-bg: #26251f;
+    --color-nav-elevated: #373129;
+    --color-nav-text: #fff2d6;
+    --color-nav-muted: #d6c3a4;
+    --color-nav-border: #60543c;
+    --color-nav-accent: #f2bd70;
+    /* Navigation selection has a stable contrast pair even on dark paper. */
+    --color-nav-selected: #8d3929;
+    --color-nav-selected-text: #fff3df;
+    --color-nav-selected-muted: #f0d7c7;
+    --color-nav-selected-icon: #f3d19d;
+    --font-ui:
+      'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei UI', 'PingFang SC',
+      'Hiragino Sans GB', 'Segoe UI', system-ui, sans-serif;
+    --font-display: 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', STSong, Georgia, serif;
+    --font-reading: 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', STSong, Georgia, serif;
     --ui-scale: 1;
+    font-size: calc(16px * var(--ui-scale));
+    --type-caption: clamp(12px, calc(12px * var(--ui-scale)), 18px);
+    --type-control: clamp(13px, calc(14px * var(--ui-scale)), 21px);
     --body-font-size: 18px;
     --content-width: 760px;
-    --top-bar-height: clamp(48px, calc(50px * var(--ui-scale)), 72px);
+    --control-height: clamp(38px, calc(40px * var(--ui-scale)), 58px);
+    --top-bar-height: clamp(52px, calc(56px * var(--ui-scale)), 80px);
     --status-bar-height: clamp(30px, calc(32px * var(--ui-scale)), 44px);
     --left-panel-width: clamp(220px, calc(252px * var(--ui-scale)), 320px);
     --right-panel-width: clamp(300px, calc(324px * var(--ui-scale)), 380px);
-    --radius-sm: 7px;
-    --radius-md: 10px;
-    --radius-lg: 12px;
-    --shadow-popover: 0 18px 50px rgb(36 35 33 / 14%);
-    --motion-fast: 120ms;
-    --motion-normal: 180ms;
-    font-family:
-      Inter,
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      sans-serif;
+    --radius-sm: 9px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-7: 32px;
+    --space-8: 40px;
+    --shadow-card: 0 2px 4px rgb(77 48 17 / 3%), 0 10px 28px rgb(77 48 17 / 7%);
+    --shadow-popover: 0 8px 24px rgb(45 27 12 / 14%), 0 30px 80px rgb(45 27 12 / 18%);
+    --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 66%);
+    --shadow-control: 0 2px 3px rgb(81 44 16 / 8%), inset 0 1px 0 rgb(255 255 255 / 50%);
+    --motion-fast: 140ms;
+    --motion-normal: 220ms;
+    --motion-slow: 340ms;
+    --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     background: transparent;
     color: var(--color-text-primary);
+    font-family: var(--font-ui);
   }
 
-  * {
+  *,
+  *::before,
+  *::after {
     box-sizing: border-box;
   }
 
@@ -57,52 +83,183 @@
     min-width: 0;
     min-height: 100%;
     margin: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   body {
+    /* 在主题作用域中解析派生色，避免切换深色时继承旧的浅色值。 */
     --color-selection: color-mix(in srgb, var(--color-accent-primary) 11%, var(--color-bg-paper));
-    --color-hover: color-mix(in srgb, var(--color-accent-primary) 6%, var(--color-bg-paper));
+    --color-hover: color-mix(in srgb, var(--color-accent-gold) 7%, var(--color-bg-paper));
     --color-warning-surface: color-mix(in srgb, var(--color-warning) 9%, var(--color-bg-paper));
+    --color-danger-surface: color-mix(in srgb, var(--color-danger) 7%, var(--color-bg-paper));
+    --color-success-surface: color-mix(in srgb, var(--color-success) 8%, var(--color-bg-paper));
+    --color-overlay: rgb(24 22 17 / 54%);
+    --surface: var(--color-bg-panel);
+    --surface-raised: var(--color-bg-elevated);
+    --border-subtle: var(--color-border-subtle);
+    --border-color: var(--color-border-strong);
+    --text-muted: var(--color-text-muted);
+    --accent: var(--color-accent-primary);
+    --danger: var(--color-danger);
+    --focus-ring: var(--color-accent-primary);
     min-height: 100vh;
+    min-height: 100dvh;
     background: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+    font-family: var(--font-ui);
     font-size: clamp(13px, calc(14px * var(--ui-scale)), 21px);
+    line-height: 1.55;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--color-accent-gold) 25%, var(--color-bg-paper));
   }
 
   button,
   select,
   input,
   textarea {
+    color: inherit;
     font: inherit;
   }
 
   button,
-  select {
+  input,
+  select,
+  textarea {
     border-radius: var(--radius-sm);
   }
 
+  button {
+    min-height: var(--control-height);
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-bg-elevated);
+    padding: 7px 13px;
+    line-height: 1.4;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      color var(--motion-fast) var(--motion-ease),
+      background-color var(--motion-fast) var(--motion-ease),
+      border-color var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) var(--motion-ease),
+      transform var(--motion-fast) var(--motion-ease);
+  }
+
+  button:not(:disabled):hover {
+    background: var(--color-hover);
+    border-color: var(--color-accent-gold);
+  }
+
+  button:not(:disabled):active {
+    transform: translateY(1px);
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+    opacity: 0.62;
+  }
+
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+  select,
+  textarea {
+    min-height: var(--control-height);
+    max-width: 100%;
+    padding: 8px 11px;
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-bg-elevated);
+    box-shadow: inset 0 1px 2px rgb(50 35 17 / 4%);
+    transition:
+      border-color var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) var(--motion-ease);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='range'],
+  progress {
+    accent-color: var(--color-accent-primary);
+  }
+
+  textarea {
+    resize: vertical;
+    line-height: 1.65;
+  }
+
+  a,
+  summary {
+    cursor: pointer;
+  }
+
+  a {
+    color: var(--color-accent-primary);
+    text-underline-offset: 0.2em;
+  }
+
   button:focus-visible,
+  a:focus-visible,
   summary:focus-visible,
   select:focus-visible,
   input:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid var(--color-accent-primary);
-    outline-offset: 2px;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
   }
 
-  button {
-    color: inherit;
+  h1,
+  h2,
+  h3,
+  h4 {
+    min-width: 0;
+    color: var(--color-text-primary);
+    font-family: var(--font-display);
+    font-weight: 650;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+
+  p,
+  li,
+  dd {
+    overflow-wrap: break-word;
   }
 
   svg {
     width: 1.15em;
     height: 1.15em;
+    flex-shrink: 0;
     fill: none;
     stroke: currentColor;
     stroke-linecap: round;
     stroke-linejoin: round;
     stroke-width: 1.7;
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  :where(button, a, input, select, textarea, summary) {
+    scroll-margin-block: 24px;
+  }
+
+  /* Explicit hidden states must win feature display/grid declarations. */
+  [hidden]:not([hidden='until-found']) {
+    display: none !important;
   }
 
   .sr-only {
@@ -115,5 +272,13 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+  }
+
+  @media (pointer: coarse) {
+    button,
+    select,
+    input:not([type='checkbox'], [type='radio']) {
+      min-height: 44px;
+    }
   }
 }

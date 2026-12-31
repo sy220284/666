@@ -46,7 +46,8 @@ export function NarrativeRelationshipEditor({
 
   const saveForeshadowing = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const values = new FormData(form);
     const chapterLinks = [
       ...roleChapterLinks(values, 'plantChapterIds', 'plant'),
       ...roleChapterLinks(values, 'reinforceChapterIds', 'reinforce'),
@@ -70,14 +71,15 @@ export function NarrativeRelationshipEditor({
       }),
     );
     if (result) {
-      event.currentTarget.reset();
+      form.reset();
       setStatus(`伏笔已保存：章节锚点 ${chapterLinks.length}、关系 ${relations.length}。`);
     }
   };
 
   const saveMilestone = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const values = new FormData(form);
     const arcId = String(values.get('arcId') ?? '').trim();
     const arc = resource.data?.characterArcs.find((item) => item.id === arcId);
     const dependencyMilestoneIds = selectedValues(values, 'dependencyMilestoneIds');
@@ -97,7 +99,7 @@ export function NarrativeRelationshipEditor({
       }),
     );
     if (result) {
-      event.currentTarget.reset();
+      form.reset();
       setStatus(
         `弧光节点已保存：节点依赖 ${dependencyMilestoneIds.length}、时间线依赖 ${dependencyTimelineEventIds.length}。`,
       );

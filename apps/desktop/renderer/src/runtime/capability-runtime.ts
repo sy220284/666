@@ -100,7 +100,20 @@ export function createCapabilityTrackingBridge(
       const project = successData(outcome as BridgeRequestOutcome<ProjectWorkspaceSummary | null>);
       if (outcome.state === 'success') state.project = project;
     }),
-    task: trackDomain('task', bridge.task, () => undefined),
+    // Request outcomes are asynchronous; stream subscriptions must return their cleanup
+    // synchronously for React effects and route controllers.
+    task: {
+      ...trackDomain(
+        'task',
+        {
+          getSnapshot: bridge.task.getSnapshot,
+          cancel: bridge.task.cancel,
+          listActive: bridge.task.listActive,
+        },
+        () => undefined,
+      ),
+      subscribe: (listener, projectId) => bridge.task.subscribe(listener, projectId),
+    },
     providers: trackDomain('providers', bridge.providers, (method, outcome) => {
       if (outcome.state !== 'success') return;
       if (method === 'list') {

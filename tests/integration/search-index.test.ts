@@ -292,6 +292,16 @@ describe('M4-01 FTS5 public index and project dictionary', () => {
       ).toEqual([]);
       const rebuilt = await harness.search.rebuild(randomUUID(), project.projectId);
       expect(rebuilt).toMatchObject({ status: 'ready', failedCount: 0, draftCount: 1 });
+      await harness.search.rebuild(randomUUID(), project.projectId);
+      expect(
+        harness.workspace.readProject(
+          project.projectId,
+          (db) =>
+            db
+              .prepare('SELECT count(*) AS total FROM fts_draft_blocks WHERE draft_id=?')
+              .get(saved.draftId)?.total,
+        ),
+      ).toBe(BigInt(saved.blocks.length));
       expect(
         harness.search.search({
           projectId: project.projectId,

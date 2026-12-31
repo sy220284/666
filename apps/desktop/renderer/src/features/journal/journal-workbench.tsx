@@ -17,12 +17,14 @@ import {
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { authorPrompt } from '../../runtime/author-dialog.js';
+import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 
 interface JournalWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
+  readonly selectedEntryId?: string | null;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
 }
 
@@ -92,6 +94,7 @@ export function JournalWorkbench({
   projectId,
   readOnly,
   onNavigate,
+  selectedEntryId,
 }: JournalWorkbenchProps) {
   const [catalog, setCatalog] = useState<JournalCatalog | null>(null);
   const [providers, setProviders] = useState<readonly ProviderSummary[]>([]);
@@ -99,9 +102,12 @@ export function JournalWorkbench({
   const [projectTimeZone, setProjectTimeZone] = useState('Asia/Shanghai');
   const [pending, setPending] = useState<string | null>(null);
   const operationRef = useRef<string | null>(null);
-  const dirtyNoteIds = useRef<Set<string>>(new Set());
+  const dirtyNoteIds = useRef<Map<string, number>>(new Map());
+  const noteEditRevision = useRef(0);
+  const { markDirty, clearDirty } = useUnsavedChangesGuard('创作日志备注');
   const [activeRun, setActiveRun] = useState<GenerationRun | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [focusedEntryId, setFocusedEntryId] = useState(selectedEntryId ?? null);
+  const [expandedId, setExpandedId] = useState<string | null>(selectedEntryId ?? null);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -112,16 +118,10 @@ export function JournalWorkbench({
 
   const applyCatalog = useCallback((next: JournalCatalog) => {
     setCatalog(next);
-    setNoteDrafts((current) =>
-      Object.fromEntries(
-        next.entries.map((entry) => [
-          entry.id,
-          dirtyNoteIds.current.has(entry.id)
-            ? (current[entry.id] ?? entry.authorNote ?? '')
-            : (entry.authorNote ?? ''),
-        ]),
-      ),
-    );
+    setNoteDrafts((current) => ({
+      ...Object.fromEntries(next.entries.map((entry) => [entry.id, entry.authorNote ?? ''])),
+      ...Object.fromEntries([...dirtyNoteIds.current.keys()].map((id) => [id, current[id] ?? ''])),
+    }));
   }, []);
 
   const beginOperation = useCallback((key: string): boolean => {
@@ -139,23 +139,29 @@ export function JournalWorkbench({
 
   const reload = useCallback(async () => {
     try {
-      const result = await journalBridge().list({ projectId, limit: 30, before: null });
+      const result = await journalBridge().list({
+        projectId,
+        limit: 30,
+        before: null,
+        ...(focusedEntryId ? { entryId: focusedEntryId } : {}),
+      });
       if (result.ok) applyCatalog(result.data);
       else setNotice(`创作日志读取失败：${result.error.message}`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '创作日志读取失败。');
     }
-  }, [applyCatalog, projectId]);
+  }, [applyCatalog, projectId, focusedEntryId]);
 
   useEffect(() => {
     dirtyNoteIds.current.clear();
+    clearDirty();
     operationRef.current = null;
     setPending(null);
     setProjectTimeZone('Asia/Shanghai');
     return () => {
       operationRef.current = null;
     };
-  }, [projectId]);
+  }, [clearDirty, projectId]);
 
   useEffect(() => {
     let active = true;
@@ -164,7 +170,9 @@ export function JournalWorkbench({
         ? bridge.rhythm.get({ projectId }, { mode: 'share' })
         : Promise.resolve(null);
     void Promise.all([
-      journalBridge().catchUp({ projectId }),
+      focusedEntryId
+        ? journalBridge().list({ projectId, limit: 30, before: null, entryId: focusedEntryId })
+        : journalBridge().catchUp({ projectId }),
       bridge.providers.list({ mode: 'share' }),
       rhythmRequest,
     ]).then(([journalResult, providerResult, rhythmResult]) => {
@@ -182,7 +190,7 @@ export function JournalWorkbench({
     return () => {
       active = false;
     };
-  }, [applyCatalog, bridge, projectId, reload]);
+  }, [applyCatalog, bridge, projectId, reload, focusedEntryId]);
 
   useEffect(() => {
     const runId = pendingAiEntry?.generationRunId ?? null;
@@ -257,7 +265,8 @@ export function JournalWorkbench({
         periodEnd,
       });
       if (result.ok) {
-        applyCatalog(result.data);
+        if (focusedEntryId) await reload();
+        else applyCatalog(result.data);
         setNotice('复盘已按真实项目记录生成。');
       } else setNotice(`复盘生成失败：${result.error.message}`);
     } finally {
@@ -287,7 +296,8 @@ export function JournalWorkbench({
     try {
       const result = await journalBridge().updatePreferences({ projectId, schedule });
       if (result.ok) {
-        applyCatalog(result.data);
+        if (focusedEntryId) await reload();
+        else applyCatalog(result.data);
         setNotice(schedule === 'off' ? '定时复盘已关闭。' : '定时复盘设置已保存。');
       } else setNotice(result.error.message);
     } finally {
@@ -298,6 +308,7 @@ export function JournalWorkbench({
   const saveNote = async (entry: JournalEntry) => {
     const operationKey = `note:${entry.id}`;
     if (readOnly || !beginOperation(operationKey)) return;
+    const revision = dirtyNoteIds.current.get(entry.id);
     try {
       const result = await journalBridge().updateNote({
         projectId,
@@ -306,9 +317,12 @@ export function JournalWorkbench({
         authorNote: noteDrafts[entry.id]?.trim() || null,
       });
       if (result.ok) {
-        dirtyNoteIds.current.delete(entry.id);
-        applyCatalog(result.data);
-        setNotice('作者备注已保存。');
+        const unchanged = dirtyNoteIds.current.get(entry.id) === revision;
+        if (unchanged) dirtyNoteIds.current.delete(entry.id);
+        if (dirtyNoteIds.current.size === 0) clearDirty();
+        if (focusedEntryId) await reload();
+        else applyCatalog(result.data);
+        setNotice(unchanged ? '作者备注已保存。' : '已保存提交内容，后续修改尚未保存。');
       } else {
         setNotice(`备注保存失败：${result.error.message}`);
         await reload();
@@ -430,7 +444,10 @@ export function JournalWorkbench({
         entryId: entry.id,
         generationRunId: null,
       });
-      if (failed.ok) applyCatalog(failed.data);
+      if (failed.ok) {
+        if (focusedEntryId) await reload();
+        else applyCatalog(failed.data);
+      }
       setNotice(`智能复盘未启动：${authorErrorSummary(result.error)}`);
     }
   };
@@ -467,15 +484,16 @@ export function JournalWorkbench({
 
   return (
     <section className="feature-workbench journal-workbench" data-testid="journal-workbench">
-      <header className="feature-header">
+      <header className="feature-heading">
         <div>
           <p className="eyebrow">长期项目复盘</p>
-          <h2>创作日志</h2>
-          <p>把写作、定稿、智能采用、设定变化和检查处理汇成可追溯时间线。</p>
+          <h1>创作日志</h1>
+          <p>回看写下的文字、做过的决定，留住下一次创作值得沿用的方法。</p>
           <small>日期窗口按作品时区 {projectTimeZone} 计算。</small>
         </div>
-        <div>
+        <div className="feature-heading__actions">
           <button
+            className="primary-button"
             type="button"
             disabled={readOnly || pending !== null}
             onClick={() => {
@@ -498,7 +516,9 @@ export function JournalWorkbench({
         </div>
       </header>
 
-      <p role="status">{notice}</p>
+      <p className="feature-status" role="status" aria-live="polite">
+        {notice}
+      </p>
 
       <div className="journal-toolbar">
         <label>
@@ -551,104 +571,165 @@ export function JournalWorkbench({
 
       {catalog === null ? <p className="empty-state">正在读取创作日志…</p> : null}
       {catalog?.entries.length === 0 ? (
-        <p className="empty-state">还没有日志。生成一次复盘后，这里会开始积累创作时间线。</p>
+        <div className="workbench-empty">
+          <span className="workbench-empty__mark" aria-hidden="true">
+            记
+          </span>
+          <h2>从今天的一笔开始</h2>
+          <p>还没有日志。生成一次复盘后，这里会开始积累创作时间线。</p>
+          <p>点击“今日复盘”，查看实际写作记录；无需配置智能连接。</p>
+        </div>
       ) : null}
 
+      {focusedEntryId ? (
+        <div role="status">
+          {!catalog
+            ? '正在读取本次复盘…'
+            : !catalog.entries.some((entry) => entry.id === focusedEntryId)
+              ? '该次创作复盘已删除或不可用。'
+              : '已定位本次复盘。'}{' '}
+          <button type="button" onClick={() => setFocusedEntryId(null)} disabled={pending !== null}>
+            查看全部日志
+          </button>
+        </div>
+      ) : null}
       <ol className="journal-timeline">
-        {catalog?.entries.map((entry) => {
-          const summary = entry.deterministicSummary;
-          const expanded = expandedId === entry.id;
-          return (
-            <li key={entry.id} className="journal-entry">
-              <button type="button" onClick={() => setExpandedId(expanded ? null : entry.id)}>
-                <strong>{formatPeriod(entry, projectTimeZone)}</strong>
-                <small>{statusText(entry)}</small>
-              </button>
-              <p>
-                净字数 {summary.writing.netCharacters} · 写作会话 {summary.writing.sessions} · 定稿{' '}
-                {summary.versions.finalized} · 采用建议稿 {summary.generation.acceptedCandidates} ·
-                已处理检查 {summary.review.validationIssuesResolved}
-              </p>
-              {expanded ? (
-                <div className="journal-entry-detail">
-                  <p>
-                    活跃 {Math.round(summary.writing.activeSeconds / 60)} 分钟 · 涉及章节{' '}
-                    {summary.writing.touchedChapters} · 灵感转换 {summary.ideas.converted} · 备份{' '}
-                    {summary.recovery.backupsCreated}
-                  </p>
-                  <p>
-                    关系变化 {summary.knowledge.relationshipChanges} · 时间线{' '}
-                    {summary.knowledge.timelineChanges} · 伏笔{' '}
-                    {summary.knowledge.foreshadowingChanges} · 人物成长线{' '}
-                    {summary.knowledge.arcChanges}
-                  </p>
-                  {summary.navigationReferences.length > 0 ? (
-                    <div aria-label="本期相关内容">
-                      {summary.navigationReferences.map((reference) => (
-                        <button
-                          type="button"
-                          key={`${reference.targetType}:${reference.targetId}`}
-                          onClick={() => onNavigate(navigationTarget(projectId, reference))}
-                        >
-                          {reference.label}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  <h3>智能复盘</h3>
-                  <p>{entry.aiSummary ?? '尚未生成；确定性复盘已完整保存。'}</p>
-                  <button
-                    type="button"
-                    disabled={
-                      readOnly ||
-                      !providerId ||
-                      pending !== null ||
-                      activeRun !== null ||
-                      pendingAiEntry !== undefined
-                    }
-                    onClick={() => void startAi(entry)}
-                  >
-                    {entry.aiSummary ? '重新生成智能复盘' : '生成智能复盘'}
-                  </button>
-                  <label>
-                    作者备注
-                    <textarea
-                      maxLength={20_000}
-                      disabled={readOnly}
-                      value={noteDrafts[entry.id] ?? ''}
-                      onChange={(event) => {
-                        dirtyNoteIds.current.add(entry.id);
-                        setNoteDrafts((current) => ({
-                          ...current,
-                          [entry.id]: event.target.value,
-                        }));
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    disabled={readOnly || pending !== null}
-                    onClick={() => void saveNote(entry)}
-                  >
-                    保存备注
-                  </button>
-                  <button
-                    type="button"
-                    disabled={
-                      readOnly ||
-                      pending !== null ||
-                      !entry.authorNote?.trim() ||
-                      dirtyNoteIds.current.has(entry.id)
-                    }
-                    onClick={() => void promoteAuthorFeedback(entry)}
-                  >
-                    记为后续创作偏好
-                  </button>
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
+        {catalog?.entries
+          .filter((entry) => !focusedEntryId || entry.id === focusedEntryId)
+          .map((entry) => {
+            const summary = entry.deterministicSummary;
+            const expanded = expandedId === entry.id;
+            return (
+              <li key={entry.id} className="journal-entry">
+                <button
+                  className="journal-entry__toggle"
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-controls={expanded ? `journal-entry-${entry.id}` : undefined}
+                  onClick={() => setExpandedId(expanded ? null : entry.id)}
+                >
+                  <strong>{formatPeriod(entry, projectTimeZone)}</strong>
+                  <small>{statusText(entry)}</small>
+                  <span aria-hidden="true">{expanded ? '收起 −' : '展开 +'}</span>
+                </button>
+                <dl className="journal-entry__metrics" aria-label="写作量">
+                  <div>
+                    <dt>净字数</dt>
+                    <dd>{summary.writing.netCharacters}</dd>
+                  </div>
+                  <div>
+                    <dt>写作会话</dt>
+                    <dd>{summary.writing.sessions}</dd>
+                  </div>
+                  <div>
+                    <dt>定稿</dt>
+                    <dd>{summary.versions.finalized}</dd>
+                  </div>
+                  <div>
+                    <dt>采用建议稿</dt>
+                    <dd>{summary.generation.acceptedCandidates}</dd>
+                  </div>
+                  <div>
+                    <dt>已处理检查</dt>
+                    <dd>{summary.review.validationIssuesResolved}</dd>
+                  </div>
+                </dl>
+                {expanded ? (
+                  <div className="journal-entry-detail" id={`journal-entry-${entry.id}`}>
+                    <p>
+                      活跃 {Math.round(summary.writing.activeSeconds / 60)} 分钟 · 涉及章节{' '}
+                      {summary.writing.touchedChapters} · 灵感转换 {summary.ideas.converted} · 备份{' '}
+                      {summary.recovery.backupsCreated}
+                    </p>
+                    <p>
+                      故事进展 · 关系变化 {summary.knowledge.relationshipChanges} · 时间线{' '}
+                      {summary.knowledge.timelineChanges} · 伏笔{' '}
+                      {summary.knowledge.foreshadowingChanges} · 人物成长线{' '}
+                      {summary.knowledge.arcChanges}
+                    </p>
+                    {summary.storyUpdates?.length ? (
+                      <details>
+                        <summary>
+                          本期更新的故事线索（最近 {summary.storyUpdates.length} 项）
+                        </summary>
+                        <ul>
+                          {summary.storyUpdates.map((item, index) => (
+                            <li key={index}>
+                              {item.kind} · {item.title}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
+                    {summary.navigationReferences.length > 0 ? (
+                      <div className="inline-actions" aria-label="本期相关内容">
+                        {summary.navigationReferences.map((reference) => (
+                          <button
+                            type="button"
+                            key={`${reference.targetType}:${reference.targetId}`}
+                            onClick={() => onNavigate(navigationTarget(projectId, reference))}
+                          >
+                            {reference.label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <h3>智能复盘</h3>
+                    <p>{entry.aiSummary ?? '尚未生成；确定性复盘已完整保存。'}</p>
+                    <button
+                      type="button"
+                      disabled={
+                        readOnly ||
+                        !providerId ||
+                        pending !== null ||
+                        activeRun !== null ||
+                        pendingAiEntry !== undefined
+                      }
+                      onClick={() => void startAi(entry)}
+                    >
+                      {entry.aiSummary ? '重新生成智能复盘' : '生成智能复盘'}
+                    </button>
+                    <label>
+                      作者备注
+                      <textarea
+                        maxLength={20_000}
+                        disabled={readOnly}
+                        value={noteDrafts[entry.id] ?? ''}
+                        onChange={(event) => {
+                          dirtyNoteIds.current.set(entry.id, ++noteEditRevision.current);
+                          markDirty();
+                          setNoteDrafts((current) => ({
+                            ...current,
+                            [entry.id]: event.target.value,
+                          }));
+                        }}
+                      />
+                    </label>
+                    <button
+                      className="primary-button"
+                      type="button"
+                      disabled={readOnly || pending !== null}
+                      onClick={() => void saveNote(entry)}
+                    >
+                      保存备注
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        readOnly ||
+                        pending !== null ||
+                        !entry.authorNote?.trim() ||
+                        dirtyNoteIds.current.has(entry.id)
+                      }
+                      onClick={() => void promoteAuthorFeedback(entry)}
+                    >
+                      记为后续创作偏好
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
       </ol>
 
       {catalog?.nextCursor ? (

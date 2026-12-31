@@ -2,6 +2,7 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import { confirmRegisteredUnsavedChanges } from '../../runtime/unsaved-changes.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { useCanonAuthorReferences } from './canon-author-fields.js';
+import type { CanonLinkedTarget } from './canon-link-target.js';
 import { ContinuityPanel } from './continuity-panel.js';
 import { EntityCanonPanel } from './entity-canon-panel.js';
 import { NarrativePlanningPanel } from './narrative-planning-panel.js';
@@ -10,12 +11,22 @@ import { StoryKnowledgePanel } from './story-knowledge-panel.js';
 
 export type CanonSection = 'entities' | 'continuity' | 'narrative' | 'proposals' | 'knowledge';
 
+const SECTION_DESCRIPTIONS: Readonly<Record<CanonSection, string>> = {
+  entities: '建立人物、地点与世界规则，把长期有效的设定保存为已确认事实。',
+  continuity: '按章节整理动态状态、时间线与人物知情范围，保持前后连贯。',
+  narrative: '安排伏笔的铺设与回收，并记录人物成长中的关键变化。',
+  knowledge: '从人物卡、关系图和时间线查看已有故事知识，定位对应内容。',
+  proposals: '先审阅智能分析的来源与建议，再决定接受、修改或忽略。',
+};
+
 interface CanonWorkbenchProps {
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly projectName: string;
   readonly readOnly: boolean;
   readonly section: CanonSection;
+  readonly linkedTarget?: CanonLinkedTarget | null;
+  readonly stateProposalBatchId?: string | null;
   readonly selectedEntityId?: string | null;
   readonly selectedChapterId?: string | null;
   readonly onSectionChange: (section: CanonSection) => void;
@@ -28,6 +39,8 @@ export function CanonWorkbench({
   projectName,
   readOnly,
   section,
+  linkedTarget,
+  stateProposalBatchId,
   selectedEntityId,
   selectedChapterId,
   onSectionChange,
@@ -48,10 +61,19 @@ export function CanonWorkbench({
         <div>
           <p className="eyebrow">人物与世界</p>
           <h1>设定与连续性工作台</h1>
-          <p>人物与世界、动态历史、叙事规划、故事知识和待处理智能审阅分区保存。</p>
+          <p>{projectName} · 让人物有来处，让每一次变化有依据。</p>
         </div>
+        {readOnly ? (
+          <span className="canon-readonly-badge" role="status">
+            只读保护
+          </span>
+        ) : null}
       </header>
-      <nav className="feature-tabs" aria-label="设定工作台分区">
+      <nav
+        className="feature-tabs canon-section-navigation"
+        aria-label="设定工作台分区"
+        aria-describedby="canon-section-description"
+      >
         <Tab
           current={section === 'entities'}
           label="人物与世界设定"
@@ -82,8 +104,12 @@ export function CanonWorkbench({
           onClick={() => changeSection('proposals')}
         />
       </nav>
+      <p className="canon-section-description" id="canon-section-description">
+        {SECTION_DESCRIPTIONS[section]}
+      </p>
       {section === 'entities' ? (
         <EntityCanonPanel
+          onNavigate={onNavigate}
           bridge={bridge}
           projectId={projectId}
           readOnly={readOnly}
@@ -92,6 +118,13 @@ export function CanonWorkbench({
       ) : null}
       {section === 'continuity' ? (
         <ContinuityPanel
+          key={linkedTarget?.id ?? 'continuity'}
+          linkedTarget={
+            linkedTarget?.type === 'relationship' || linkedTarget?.type === 'timeline'
+              ? linkedTarget
+              : null
+          }
+          onNavigate={onNavigate}
           bridge={bridge}
           projectId={projectId}
           projectName={projectName}
@@ -101,6 +134,10 @@ export function CanonWorkbench({
       ) : null}
       {section === 'narrative' ? (
         <NarrativePlanningPanel
+          key={linkedTarget?.id ?? 'narrative'}
+          linkedTarget={
+            linkedTarget?.type === 'arc' || linkedTarget?.type === 'milestone' ? linkedTarget : null
+          }
           bridge={bridge}
           projectId={projectId}
           projectName={projectName}
@@ -120,6 +157,9 @@ export function CanonWorkbench({
       ) : null}
       {section === 'proposals' ? (
         <StateProposalPanel
+          key={`${projectId}:${selectedChapterId ?? 'all'}:${stateProposalBatchId ?? 'proposals'}`}
+          selectedBatchId={stateProposalBatchId ?? null}
+          selectedChapterId={selectedChapterId ?? null}
           bridge={bridge}
           projectId={projectId}
           projectName={projectName}

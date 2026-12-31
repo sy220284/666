@@ -1,7 +1,26 @@
 import type { ResearchReference } from '@worldforge/contracts';
 
-const MAX_REFERENCES = 20;
+export const MAX_REFERENCES = 20;
 const selections = new Map<string, readonly ResearchReference[]>();
+
+const listeners = new Set<() => void>();
+const empty: readonly ResearchReference[] = [];
+export function subscribeResearchSelection(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+export function researchSelectionSnapshot(projectId: string): readonly ResearchReference[] {
+  return selections.get(projectId) ?? empty;
+}
+
+function publish(projectId: string, next: readonly ResearchReference[]) {
+  if (next.length === 0) selections.delete(projectId);
+  else selections.set(projectId, next);
+  for (const listener of listeners) listener();
+  return next;
+}
 
 export function researchReferenceKey(reference: ResearchReference): string {
   return `${reference.sourceType}:${reference.sourceId}`;
@@ -22,9 +41,7 @@ export function setResearchReferenceSelected(
   const next = selected
     ? [...withoutReference, reference].slice(-MAX_REFERENCES)
     : withoutReference;
-  if (next.length === 0) selections.delete(projectId);
-  else selections.set(projectId, next);
-  return next;
+  return publish(projectId, next);
 }
 
 export function removeResearchReferenceSelection(
@@ -43,7 +60,5 @@ export function consumeResearchReferenceSelection(
   const next = (selections.get(projectId) ?? []).filter(
     (reference) => !consumedKeys.has(researchReferenceKey(reference)),
   );
-  if (next.length === 0) selections.delete(projectId);
-  else selections.set(projectId, next);
-  return next;
+  return publish(projectId, next);
 }

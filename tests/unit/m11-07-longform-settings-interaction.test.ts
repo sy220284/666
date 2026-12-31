@@ -149,6 +149,60 @@ const provider: ProviderSummary = {
 };
 
 describe('M11-07 long-form author settings interactions', () => {
+  it('opens the focused style destination without exposing or discarding task routing', async () => {
+    const savedSettings: LongformAiSettings = {
+      ...settings,
+      taskRoutes: [
+        { taskType: 'chapter', primaryProviderId: 'local-model', fallbackProviderIds: [] },
+      ],
+    };
+    const updateSettings = vi.fn(async (input: { readonly settings: LongformAiSettings }) =>
+      success(input.settings),
+    );
+    const bridge = contractInput<RendererBridgeAdapter>({
+      longformAi: {
+        getSettings: vi.fn(async () => success(savedSettings)),
+        listDigests: vi.fn(async () =>
+          success({ projectId: project.projectId, digests: digestSet }),
+        ),
+        updateSettings,
+      },
+      planning: { listStructure: vi.fn(async () => success(structure)) },
+    });
+    let renderer!: TestRenderer;
+    await act(async () => {
+      renderer = create(
+        createElement(LongformAiSettingsPanel, {
+          bridge,
+          project,
+          readOnly: false,
+          providers: [provider],
+          section: 'style',
+        }),
+      );
+      await flushPromises();
+    });
+    expect(textContent(renderer.root)).toContain('文风档案');
+    expect(renderer.root.findAllByType('nav')).toHaveLength(0);
+    expect(
+      renderer.root
+        .findAllByType('button')
+        .some((node) => node.props['data-rebuild-longform-memory']),
+    ).toBe(false);
+    expect(
+      renderer.root.findAllByType('h3').some((node) => textContent(node).includes('任务分配')),
+    ).toBe(false);
+    await click(renderer, '保存文风');
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        settings: expect.objectContaining({ taskRoutes: savedSettings.taskRoutes }),
+      }),
+      expect.anything(),
+    );
+    expect(textContent(renderer.root)).toContain('文风已保存。');
+    await act(async () => renderer.unmount());
+  });
+
   it('loads, rebuilds, learns style, evaluates and saves task routing', async () => {
     const updateSettings = vi.fn(async (input: { readonly settings: LongformAiSettings }) =>
       success({ ...input.settings, updatedAt: '2026-08-13T02:00:00.000Z' }),

@@ -11,6 +11,7 @@ import type {
 import type { createElement as createReactElement, ReactElement } from 'react';
 
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
+import type * as BridgeResourceModule from '../../apps/desktop/renderer/src/bridge/use-bridge-resource.js';
 import { StateProposalPanel } from '../../apps/desktop/renderer/src/features/canon/state-proposal-panel.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 
@@ -33,17 +34,22 @@ const controls = vi.hoisted(() => ({
   stopPolling: vi.fn(),
 }));
 
-vi.mock('../../apps/desktop/renderer/src/bridge/use-bridge-resource.js', () => ({
-  useBridgeQuery: (_key: string, load: () => Promise<unknown>) => {
-    controls.queryLoad = load;
-    return controls.resource;
-  },
-  useBridgeCommand: () => ({
-    pending: false,
-    error: null,
-    run: controls.commandRun,
-  }),
-}));
+vi.mock('../../apps/desktop/renderer/src/bridge/use-bridge-resource.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof BridgeResourceModule>();
+  return {
+    ...actual,
+    useBridgeQuery: (key: string, load: Parameters<typeof actual.useBridgeQuery>[1]) => {
+      if (key.startsWith('state-extraction-providers:')) return actual.useBridgeQuery(key, load);
+      controls.queryLoad = load;
+      return controls.resource;
+    },
+    useBridgeCommand: () => ({
+      pending: false,
+      error: null,
+      run: controls.commandRun,
+    }),
+  };
+});
 
 vi.mock('../../apps/desktop/renderer/src/runtime/single-flight-polling.js', () => ({
   startSingleFlightPolling: (options: Record<string, unknown>) => {
@@ -229,6 +235,10 @@ function createBridge(options: { startState?: 'success' | 'failure' | 'cancelled
           }
         : { state: 'cancelled' },
   );
+  const generationListRuns = vi.fn(async () => ({
+    state: 'success',
+    data: { runs: [] as GenerationRun[] },
+  }));
   const generationGetRun = vi
     .fn()
     .mockResolvedValue({ state: 'success', data: run('succeeded', 'completed') });
@@ -237,7 +247,11 @@ function createBridge(options: { startState?: 'success' | 'failure' | 'cancelled
       planning: { listStructure: planningListStructure },
       providers: { list: providersList },
       stateProposal: { list: stateList, readSnapshot, resolve },
-      generation: { start: generationStart, getRun: generationGetRun },
+      generation: {
+        start: generationStart,
+        getRun: generationGetRun,
+        listRuns: generationListRuns,
+      },
     }),
     planningListStructure,
     providersList,
@@ -246,6 +260,7 @@ function createBridge(options: { startState?: 'success' | 'failure' | 'cancelled
     resolve,
     generationStart,
     generationGetRun,
+    generationListRuns,
   };
 }
 
@@ -253,6 +268,7 @@ async function renderPanel(
   bridge: RendererBridgeAdapter,
   readOnly = false,
   proposalCatalog = catalog(),
+  selectedBatchId?: string,
 ): Promise<TestRenderer> {
   controls.resource.data = { catalog: proposalCatalog, snapshot: null };
   let renderer!: TestRenderer;
@@ -263,6 +279,7 @@ async function renderPanel(
         projectId,
         projectName: '测试作品',
         readOnly,
+        ...(selectedBatchId ? { selectedBatchId, selectedChapterId: chapterId } : {}),
       }),
     );
     await flushPromises();
@@ -296,6 +313,47 @@ afterEach(async () => {
 });
 
 describe('StateProposalPanel author behavior coverage', () => {
+  it('displays only proposals from the requested extraction batch', async () => {
+    const otherBatch = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const otherProposalId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const original = catalog();
+    const selected = {
+      ...original,
+      batches: [...original.batches, { ...original.batches[0]!, batchId: otherBatch }],
+      proposals: [...original.proposals, proposal({ id: otherProposalId, batchId: otherBatch })],
+    };
+    const renderer = await renderPanel(createBridge().bridge, false, selected, otherBatch);
+    expect(
+      renderer.root.findAll((node) => node.props['data-accept-state-proposal'] === otherProposalId),
+    ).toHaveLength(1);
+    expect(
+      renderer.root.findAll((node) => node.props['data-accept-state-proposal'] === proposalId),
+    ).toHaveLength(0);
+  });
+
+  it('keeps historical batch viewing independent of a newer run or unavailable current snapshot', async () => {
+    const harness = createBridge();
+    harness.generationListRuns.mockResolvedValue({
+      state: 'success',
+      data: { runs: [{ ...run('running', 'queued'), runType: 'state_extract' }] },
+    });
+    harness.readSnapshot.mockResolvedValue({
+      state: 'failure',
+      error: { code: 'COMMON_NOT_FOUND_002', message: 'Missing current chapter' },
+    });
+    const renderer = await renderPanel(harness.bridge, false, catalog(), batchId);
+    expect(harness.generationListRuns).not.toHaveBeenCalled();
+    expect(
+      renderer.root.findAll((node) => node.props['data-state-extraction-provider'] !== undefined),
+    ).toHaveLength(0);
+    const loaded = await controls.queryLoad!();
+    expect(loaded).toMatchObject({
+      state: 'success',
+      data: { catalog: expect.any(Object), snapshot: null },
+    });
+    expect(harness.readSnapshot).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
+  });
   it('loads the selected final chapter, starts extraction with exact provenance and refreshes on terminal polling', async () => {
     const harness = createBridge();
     const renderer = await renderPanel(harness.bridge);
@@ -319,6 +377,11 @@ describe('StateProposalPanel author behavior coverage', () => {
       data: { catalog: expect.any(Object), snapshot: expect.any(Object) },
     });
 
+    await act(async () => {
+      invoke(nodeWithProp(renderer.root, 'data-state-extraction-provider'), 'onChange', {
+        target: { value: 'provider-local' },
+      });
+    });
     const analyze = buttonContaining(renderer.root, '分析定稿');
     expect(analyze.props.disabled).toBe(false);
     await act(async () => {

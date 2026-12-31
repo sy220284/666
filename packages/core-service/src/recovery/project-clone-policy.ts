@@ -60,6 +60,10 @@ const PROJECT_CLONE_POLICY = new Map<string, ProjectCloneAction>([
   // Historical review evidence survives a restore; the old project-bound authority
   // digest is intentionally retained, so a restored Candidate must be re-reviewed.
   ['candidate_semantic_reviews', 'clone-remap'],
+  // Retain completed recall receipts and their usage for historical inspection. The
+  // consent snapshot hashes the original project ID, so a clone must start a new
+  // approved recall before reusing its references. Never re-sign these snapshots.
+  ['semantic_memory_recalls', 'clone-remap'],
   ['generation_constraint_packages', 'preserve'],
   ['generation_result_refs', 'preserve'],
   ['generation_partial_buffers', 'drop'],
@@ -96,7 +100,9 @@ function quoteIdentifier(identifier: string): string {
 
 function schemaTables(database: DatabaseSync): readonly { name: string; sql: string | null }[] {
   return database
-    .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .prepare(
+      "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    )
     .all()
     .map((row) => ({
       name: String(row.name),
@@ -111,10 +117,7 @@ export function projectCloneTables(database: DatabaseSync): readonly string[] {
     .map((row) => row.name);
   const tables = rows
     .map((row) => row.name)
-    .filter(
-      (name) =>
-        !virtualRoots.some((root) => name !== root && name.startsWith(`${root}_`)),
-    )
+    .filter((name) => !virtualRoots.some((root) => name !== root && name.startsWith(`${root}_`)))
     .sort((left, right) => left.localeCompare(right, 'en'));
   const unknown = tables.filter((table) => !PROJECT_CLONE_POLICY.has(table));
   if (unknown.length > 0) {

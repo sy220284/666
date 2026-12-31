@@ -30,10 +30,11 @@ export function generationConstraintBudget(
   provider: ProviderConfig,
   requestedOutputTokens: number,
   taskPayload: unknown,
+  parameters?: { readonly maxOutputTokens?: number | undefined },
 ): { readonly maxInputTokens?: number; readonly safetyMarginTokens?: number } {
   return constraintBudgetForCapacity(
     configuredContextWindow(provider),
-    requestedOutputTokens,
+    parameters?.maxOutputTokens ?? requestedOutputTokens,
     taskPayload,
   );
 }

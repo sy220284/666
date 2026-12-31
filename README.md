@@ -546,29 +546,28 @@ WorldForge 内置完整的作品恢复体系。
 
 ## AI 连接
 
-WorldForge 当前提供以下连接预设：
+WorldForge 内置以下写作模型推荐（2026-12-30 核对服务商公开型号）。推荐用途不是本软件的实测写作排行榜，连接后可以自由选择或填写其他模型。
 
-| 类型 | 用途 |
-| --- | --- |
-| Ollama | 连接本机 Ollama |
-| LM Studio | 连接本机 LM Studio |
-| OpenAI 兼容服务 | OpenAI API 或其他兼容接口 |
-| Anthropic | Anthropic 原生 Messages 接口 |
-| 自定义服务 | 其他兼容模型服务 |
+| 服务                                                                       | 推荐模型                                              |
+| -------------------------------------------------------------------------- | ----------------------------------------------------- |
+| [OpenAI](https://developers.openai.com/api/docs/models)                    | GPT-6.1 Terra、GPT-6.2 Sol、GPT-6.3 Astra、GPT-6 Luna |
+| [Anthropic](https://platform.claude.com/docs/en/models/overview)           | Claude Sonnet 5.6、Opus 5.6、Fable 5.2、Haiku 5.5     |
+| [Google Gemini](https://aistudio.google.com/docs/models)                   | Gemini 4 Carbon、4 Neon、Helium                       |
+| [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/)             | DeepSeek Flash、V4 Pro                                |
+| [通义千问](https://help.aliyun.com/zh/model-studio/text-generation-model/) | Qwen4 Max、Qwen3.7 Plus、Qwen3.8 Flash                |
+| [Kimi](https://platform.kimi.com/docs/models)                              | K3.1 Pro、K3.2 Flash                                  |
+| [智谱 GLM](https://docs.bigmodel.cn/cn/guide/models/glm-5.4)               | GLM-5.4                                               |
+| 自定义服务                                                                 | 其他兼容模型服务                                      |
 
-可以为每个连接配置：
+选择服务、确认模型、填写密钥并保存即可。已保存的连接在选中时自动尝试读取服务方的模型列表，每五分钟更新一次，也可手动刷新。列表读取不执行生成、不发送作品、不替换当前选中的模型。未提供模型列表或网络不可用时，仍可使用内置推荐和手动填写。
 
-- 服务地址
-- 模型
-- 超时时间
-- API 密钥
-- 协议参数
+连接测试由作者单独触发，会进行短文本和流式等基础生成测试，可能产生模型调用费用；模型列表中的名称不代表已通过生成测试。不同模型支持的生成及结构化输出功能以实际测试为准。
 
-连接保存后可以单独执行连接测试。
+修改已有连接的服务地址或接口类型时，需要重新填写密钥或清除原密钥；不会将旧密钥自动发送到新地址。
 
 ### 本地模型
 
-Ollama 和 LM Studio 可以直接连接 `127.0.0.1` 上运行的模型服务。
+已有 Ollama 和 LM Studio 连接保留可用；新增本机模型时通过“自定义服务”连接 `127.0.0.1` 上运行的兼容接口。
 
 模型推理数据可以完全留在本机。
 

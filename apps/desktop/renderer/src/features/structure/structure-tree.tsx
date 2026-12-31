@@ -7,6 +7,8 @@ import { chapterMeta, statusLabel } from './structure-formatters.js';
 
 interface StructureTreeProps {
   readonly activeSelectedChapterId: string | null;
+  readonly selectedVolumeId?: string | null;
+  readonly onFocusVolume?: (element: HTMLElement | null) => void;
   readonly commandPending: boolean;
   readonly error: BridgeRequestError | null;
   readonly loading: boolean;
@@ -33,6 +35,8 @@ interface StructureTreeProps {
 
 export function StructureTree({
   activeSelectedChapterId,
+  selectedVolumeId,
+  onFocusVolume,
   commandPending,
   error,
   loading,
@@ -57,6 +61,11 @@ export function StructureTree({
     <div className="structure-tree" data-structure-tree data-compact={compact ? 'true' : 'false'}>
       {loading ? <p>正在读取卷章…</p> : null}
       {error ? <InlineError error={error} onRetry={onRetry} /> : null}
+      {selectedVolumeId &&
+      structure &&
+      !structure.volumes.some((volume) => volume.id === selectedVolumeId) ? (
+        <p role="status">目标卷已删除或不可用。</p>
+      ) : null}
       {structure?.volumes.length === 0 ? (
         <p data-structure-empty>专业空白项目：从新建卷开始。</p>
       ) : null}
@@ -64,10 +73,17 @@ export function StructureTree({
         <section
           className="structure-volume"
           data-volume-id={volume.id}
+          data-volume-selected={String(volume.id === selectedVolumeId)}
+          aria-current={volume.id === selectedVolumeId ? 'true' : undefined}
+          ref={volume.id === selectedVolumeId ? onFocusVolume : undefined}
           data-volume-title={volume.title}
           key={volume.id}
         >
-          <div className="structure-row">
+          <div
+            className={
+              volume.id === selectedVolumeId ? 'structure-row is-selected' : 'structure-row'
+            }
+          >
             <strong>{volume.title}</strong>
             {!compact ? <span>{statusLabel(volume.status)}</span> : null}
             <div className="inline-actions">

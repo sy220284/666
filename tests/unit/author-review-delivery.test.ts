@@ -13,6 +13,7 @@ import { visibleReviewLines } from '../../apps/desktop/renderer/src/features/wri
 import {
   applyProviderPreset,
   providerProtocolLabel,
+  PROVIDER_PRESETS,
 } from '../../apps/desktop/renderer/src/features/settings/provider-presets.js';
 import {
   finalizedVersionIds,
@@ -169,12 +170,14 @@ describe('作者差异审阅', () => {
 });
 
 describe('AI连接预设', () => {
-  it('本机预设不要求作者填写协议和地址', () => {
-    const ollama = applyProviderPreset('ollama');
-    const lmStudio = applyProviderPreset('lm-studio');
-    expect(ollama.baseUrl).toBe('http://127.0.0.1:11434/v1');
-    expect(lmStudio.baseUrl).toBe('http://127.0.0.1:1234/v1');
-    expect(providerProtocolLabel(ollama.protocol)).toBe('OpenAI兼容接口');
+  it('保留自定义兼容连接，并预填最新写作模型和服务地址', () => {
+    const custom = applyProviderPreset('custom');
+    const openai = applyProviderPreset('openai-compatible');
+    expect(PROVIDER_PRESETS.map((item) => item.id)).not.toContain('ollama');
+    expect(PROVIDER_PRESETS.map((item) => item.id)).not.toContain('lm-studio');
+    expect(openai.baseUrl).toBe('https://api.openai.com/v1');
+    expect(openai.model).toBe('gpt-6.1-terra');
+    expect(providerProtocolLabel(custom.protocol)).toBe('OpenAI兼容接口');
     expect(providerProtocolLabel('custom')).toBe('历史自定义接口（只读）');
   });
 

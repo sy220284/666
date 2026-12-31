@@ -31,17 +31,40 @@ function chapterLinks(connection: DatabaseSync, foreshadowingId: string) {
     {
       readonly chapterId: string;
       readonly role: string;
+      readonly versionId: string | null;
+      readonly blockId: string | null;
+      readonly contentHash: string | null;
+      readonly current: number;
     }[]
   >(
     connection
       .prepare(
-        `SELECT chapter_id AS chapterId, role
-           FROM foreshadowing_chapters
+        `SELECT link.chapter_id AS chapterId, link.role,
+ link.evidence_version_id AS versionId, link.evidence_block_id AS blockId,
+ link.evidence_hash AS contentHash,
+ EXISTS(SELECT 1 FROM chapters c JOIN versions v ON v.chapter_id=c.id AND v.id=c.final_version_id
+ JOIN version_blocks b ON b.version_id=v.id
+ WHERE c.id=link.chapter_id AND c.deleted_at IS NULL AND v.id=link.evidence_version_id
+ AND b.logical_block_id=link.evidence_block_id AND b.content_hash=link.evidence_hash) AS current
+           FROM foreshadowing_chapters link
           WHERE foreshadowing_id = ?
           ORDER BY chapter_id, role`,
       )
       .all(foreshadowingId),
-  ).map((row) => ({ chapterId: narrativeText(row.chapterId), role: narrativeText(row.role) }));
+  ).map((row) => ({
+    chapterId: narrativeText(row.chapterId),
+    role: narrativeText(row.role),
+    ...(row.versionId
+      ? {
+          evidence: {
+            versionId: row.versionId,
+            blockId: row.blockId,
+            contentHash: row.contentHash,
+            freshness: row.current ? 'current' : 'stale',
+          },
+        }
+      : {}),
+  }));
 }
 
 function foreshadowingRelations(connection: DatabaseSync, foreshadowingId: string) {
@@ -368,7 +391,38 @@ export function readNarrativePlanningCatalog(
       )
       .all(input.projectId, input.includeResolved ? 1 : 0),
   );
+  const filter = input.sceneFilter;
+  const scenes = filter
+    ? connection
+        .prepare(
+          `SELECT b.chapter_id AS chapterId,b.id AS sceneId,b.title,b.viewpoint
+    FROM scene_beats b
+    JOIN chapters c ON c.id=b.chapter_id AND c.deleted_at IS NULL
+    JOIN volumes v ON v.id=c.volume_id AND v.project_id=b.project_id AND v.deleted_at IS NULL
+    WHERE b.project_id=? AND b.deleted_at IS NULL AND (
+      (?='viewpoint' AND b.viewpoint IS ?) OR (?='plot' AND b.plot_node_id=?) OR
+      (?='entity' AND b.id IN (
+         SELECT scene_beat_id FROM scene_beat_entities
+         WHERE project_id=? AND entity_id=? AND role IN ('character','location')
+      )))
+    ORDER BY v.order_key,c.order_key,c.id,b.order_key,b.id LIMIT 501 OFFSET ?`,
+        )
+        .all(
+          input.projectId,
+          filter.kind,
+          filter.id,
+          filter.kind,
+          filter.id,
+          filter.kind,
+          input.projectId,
+          filter.id,
+          input.sceneOffset ?? 0,
+        )
+    : null;
   return NarrativePlanningCatalogSchema.parse({
+    ...(scenes
+      ? { sceneMatches: { items: scenes.slice(0, 500), truncated: scenes.length > 500 } }
+      : {}),
     projectId: input.projectId,
     foreshadowings: foreshadowingRows
       .map((row) => parseForeshadowing(connection, row, reference))

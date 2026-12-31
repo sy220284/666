@@ -12,6 +12,12 @@ import {
 } from '@playwright/test';
 import type { WorldforgeBridge } from '@worldforge/contracts';
 
+import {
+  clickProjectControl,
+  openAuthorCommand,
+  openPrimaryNavigation,
+  openProjectControls,
+} from './author-shell-navigation.js';
 import { confirmAuthorDialog } from './author-dialog.js';
 
 const root = process.cwd();
@@ -104,13 +110,13 @@ test('completes the M1-01 through M1-08 evidence-backed UI acceptance chain', as
     await page.locator('[data-project-name]').fill('M1验收项目');
     await page.locator('[data-confirm-create-project]').click();
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'open');
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     await expect(page.locator('[data-recent-card]')).toHaveCount(1);
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await page.locator('[data-default-mode]').selectOption('professional');
     await page.locator('[data-save-settings]').click();
     await page.locator('[data-settings-navigation="appearance"]').click();
-    await page.locator('[data-theme-id]').selectOption('theme-b');
+    await expect(page.locator('[data-theme-id]')).toHaveCount(0);
     await page.locator('[data-theme-variant]').selectOption('dark');
     await page.locator('[data-save-settings]').click();
     await expect(page.locator('[data-settings-status]')).toHaveText('显示设置已保存到应用数据库。');
@@ -123,7 +129,7 @@ test('completes the M1-01 through M1-08 evidence-backed UI acceptance chain', as
     expect(await realpath(activeProjectPath)).toBe(await realpath(workspacePath));
     await capture(page, 'm1-02-project-workspace.png');
 
-    await page.locator('[data-open-planning]').click();
+    await openAuthorCommand(page, 'navigation.planning', '创作规划');
     await expect(page.locator('[data-planning-dialog]')).toBeVisible();
     await page.locator('[data-create-volume]').click();
     await page.locator('[data-structure-title]').fill('第二卷');
@@ -207,7 +213,6 @@ test('completes the M1-01 through M1-08 evidence-backed UI acceptance chain', as
     await expect(page.locator('[data-draft-text-count]')).not.toHaveText('0');
     await capture(page, 'm1-06-autosave-stats-find.png');
 
-    await page.locator('details.writing-more-menu > summary').click();
     await page.locator('[data-create-version]').click();
     await page.locator('[data-version-title]').fill('M1验收版本');
     await page.locator('[data-version-label]').fill('阶段定稿');
@@ -220,7 +225,7 @@ test('completes the M1-01 through M1-08 evidence-backed UI acceptance chain', as
     await page.locator('[data-close-versions]').click();
 
     await page.locator('[data-back-project]').click();
-    await page.locator('[data-open-recovery]').click();
+    await clickProjectControl(page, '[data-open-recovery]');
     await page.locator('[data-create-checkpoint]').click();
     await expect(page.locator('[data-recovery-checkpoints] .recovery-row')).toHaveCount(1, {
       timeout: 10_000,
@@ -229,7 +234,7 @@ test('completes the M1-01 through M1-08 evidence-backed UI acceptance chain', as
     await expect(page.locator('[data-recovery-status]')).toContainText('已导出');
     await capture(page, 'm1-08-recovery-center.png');
     await page.locator('[data-close-recovery]').click();
-    await page.locator('[data-close-project]').click();
+    await clickProjectControl(page, '[data-close-project]');
     await closeGracefully(application);
     closed = true;
   } finally {
@@ -253,9 +258,10 @@ test('completes the M1-01 through M1-08 evidence-backed UI acceptance chain', as
     await page.locator('[data-open-recent]').click();
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'read-only');
     await expect(page.locator('[data-active-project-readonly]')).toContainText('future-schema');
+    await openProjectControls(page);
     await expect(page.locator('[data-move-project]')).toBeDisabled();
     await capture(page, 'm1-02-read-only.png');
-    await page.locator('[data-open-recovery]').click();
+    await clickProjectControl(page, '[data-open-recovery]');
     await expect(page.locator('[data-recovery-checkpoints] .recovery-row')).toHaveCount(1, {
       timeout: 20_000,
     });

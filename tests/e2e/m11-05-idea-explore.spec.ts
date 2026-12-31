@@ -11,6 +11,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { openAuthorCommand, openPrimaryNavigation } from './author-shell-navigation.js';
+
 const temporaryDirectories: string[] = [];
 const root = process.cwd();
 
@@ -151,7 +153,7 @@ async function closeServer(server: Server): Promise<void> {
 }
 
 async function configureProvider(page: Page, baseUrl: string): Promise<void> {
-  await page.locator('[data-open-settings]').click();
+  await openPrimaryNavigation(page, 'settings');
   await page.locator('[data-settings-navigation="providers"]').click();
   await page.locator('details.provider-advanced-settings > summary').click();
   await page.locator('[data-provider-id]').fill('idea-e2e');
@@ -171,7 +173,7 @@ async function createProject(page: Page, name: string): Promise<void> {
 }
 
 async function openIdeaPanel(page: Page) {
-  await page.locator('[data-open-planning]').click();
+  await openAuthorCommand(page, 'navigation.planning', '创作规划');
   const panel = page.locator('[data-idea-capsule]');
   await expect(panel).toBeVisible();
   return panel;

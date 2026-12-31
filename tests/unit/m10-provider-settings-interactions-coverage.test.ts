@@ -1,6 +1,10 @@
 import { createRequire } from 'node:module';
 
-import type { ProviderConnectionTestResult, ProviderSummary } from '@worldforge/contracts';
+import type {
+  ProviderConnectionTestResult,
+  ProviderSummary,
+  ProviderModelCatalogResult,
+} from '@worldforge/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { createElement as createReactElement, ReactElement } from 'react';
 
@@ -57,7 +61,7 @@ const customProvider: ProviderSummary = {
   name: '旧接口',
   protocol: 'custom',
   credentialConfigured: false,
-  endpoint: { ...endpoint, scope: 'remote', secureTransport: true, warnings: [] },
+  endpoint: { ...endpoint, scope: 'external', secureTransport: true, warnings: [] },
 };
 const connection: ProviderConnectionTestResult = {
   providerId: provider.id,
@@ -139,6 +143,16 @@ function bridge(overrides: Partial<RendererBridgeAdapter['providers']> = {}) {
       save: vi.fn(async () => success(provider)),
       remove: vi.fn(async () => success({ providerId: provider.id, removed: true })),
       testConnection: vi.fn(async () => success(connection)),
+      listModels: vi.fn(async () =>
+        success({
+          providerId: provider.id,
+          configUpdatedAt: provider.updatedAt,
+          status: 'available' as const,
+          models: [provider.model, 'new-writer-model'],
+          complete: true,
+          checkedAt: now,
+        }),
+      ),
       ...overrides,
     },
   });
@@ -261,6 +275,185 @@ describe('M10 智能连接设置交互覆盖', () => {
     renderer.unmount();
   });
 
+  it('打开已保存连接自动读取目录，作者选择才变更模型；刷新不触发生成或保存', async () => {
+    const providerBridge = bridge();
+    const input = props(providerBridge);
+    const renderer = await mount(input);
+    expect(providerBridge.providers.listModels).toHaveBeenCalledWith(
+      { providerId: provider.id, force: false },
+      { mode: 'replace' },
+    );
+    expect(providerBridge.providers.testConnection).not.toHaveBeenCalled();
+    expect(providerBridge.providers.save).not.toHaveBeenCalled();
+    const currentModel = () =>
+      control(renderer.root, 'input', (node) => Boolean(node.props['data-provider-model']));
+    expect(currentModel().props.value).toBe(provider.model);
+    expect(textContent(renderer.root)).toContain('new-writer-model');
+    await invoke(
+      control(renderer.root, 'button', (node) => Boolean(node.props['data-refresh-model-catalog'])),
+      'onClick',
+    );
+    expect(providerBridge.providers.listModels).toHaveBeenLastCalledWith(
+      { providerId: provider.id, force: true },
+      { mode: 'replace' },
+    );
+    expect(currentModel().props.value).toBe(provider.model);
+    await invoke(
+      control(renderer.root, 'select', (node) => Boolean(node.props['data-provider-model-choice'])),
+      'onChange',
+      { target: { value: 'new-writer-model' } },
+    );
+    expect(currentModel().props.value).toBe('new-writer-model');
+    expect(providerBridge.providers.save).not.toHaveBeenCalled();
+    expect(input.onProviderConnectionVerified).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
+  });
+
+  it('ChatGPT 套餐通过账号授权入口接入，随后只能选择账号模型而不能编辑服务密钥', async () => {
+    const plan = {
+      ...provider,
+      id: 'chatgpt-plan-fixture',
+      name: 'ChatGPT 套餐',
+      baseUrl: 'https://api.openai.com/v1',
+      protocol: 'openai_compatible' as const,
+      model: 'gpt-6.2-sol',
+      options: { chatgptPlan: 'enabled' as const },
+      endpoint: { ...endpoint, scope: 'external' as const, secureTransport: true },
+    };
+    let current: readonly ProviderSummary[] = [];
+    const providerBridge = bridge({
+      list: vi.fn(async () => success({ providers: current })),
+      save: vi.fn(async () => {
+        current = [plan];
+        return success(plan);
+      }),
+      listModels: vi.fn(async () =>
+        success({
+          providerId: plan.id,
+          configUpdatedAt: now,
+          status: 'available' as const,
+          models: [plan.model, 'gpt-6.3-astra'],
+          displayNames: { 'gpt-6.3-astra': 'GPT-6.3 Astra' },
+          complete: true,
+          checkedAt: now,
+        }),
+      ),
+    });
+    const renderer = await mount(props(providerBridge));
+    await invoke(
+      control(renderer.root, 'button', (node) => Boolean(node.props['data-chatgpt-sign-in'])),
+      'onClick',
+    );
+    expect(providerBridge.providers.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({
+          baseUrl: 'https://api.openai.com/v1',
+          options: { chatgptPlan: 'disconnected' },
+        }),
+        credential: { action: 'chatgpt_sign_in', attemptId: expect.any(String) },
+      }),
+    );
+    expect(
+      renderer.root.findAll((node) => Boolean(node.props['data-provider-credential'])),
+    ).toHaveLength(0);
+    expect(
+      control(renderer.root, 'input', (node) => Boolean(node.props['data-provider-base-url'])).props
+        .readOnly,
+    ).toBe(true);
+    expect(textContent(renderer.root)).toContain('GPT-6.3 Astra');
+    expect(textContent(renderer.root)).toContain('使用套餐额度');
+    expect(providerBridge.providers.testConnection).not.toHaveBeenCalled();
+    const { resetAuthorDialogsForTesting } =
+      await import('../../apps/desktop/renderer/src/runtime/author-dialog.js');
+    resetAuthorDialogsForTesting();
+    await act(async () => renderer.unmount());
+  });
+
+  it('浏览器未回调时可取消登录且界面恢复原连接', async () => {
+    let complete!: (value: Awaited<ReturnType<RendererBridgeAdapter['providers']['save']>>) => void;
+    const waiting = new Promise<Awaited<ReturnType<RendererBridgeAdapter['providers']['save']>>>(
+      (resolve) => {
+        complete = resolve;
+      },
+    );
+    const save = vi.fn(
+      (_input: Parameters<RendererBridgeAdapter['providers']['save']>[0]) => waiting,
+    );
+    const cancelSignIn = vi.fn(async () => {
+      complete({
+        ...failure('已取消登录。'),
+        error: { code: 'COMMON_CANCELLED_004' as const, message: '已取消登录。', retryable: false },
+      });
+      return success({ cancelled: true });
+    });
+    const providerBridge = bridge({ save, cancelSignIn });
+    const renderer = await mount(props(providerBridge));
+    await invoke(
+      control(renderer.root, 'button', (node) => Boolean(node.props['data-chatgpt-sign-in'])),
+      'onClick',
+    );
+    const cancelButton = control(renderer.root, 'button', (node) =>
+      Boolean(node.props['data-chatgpt-cancel-sign-in']),
+    );
+    expect(cancelButton.props.disabled).toBe(false);
+    const request = save.mock.calls[0]![0];
+    if (request.credential.action !== 'chatgpt_sign_in')
+      throw new Error('Missing sign-in attempt.');
+    await invoke(cancelButton, 'onClick');
+    expect(cancelSignIn).toHaveBeenCalledWith(request.config.id, request.credential.attemptId);
+    expect(textContent(renderer.root)).toContain('已取消登录。');
+    expect(
+      control(renderer.root, 'button', (node) => Boolean(node.props['data-chatgpt-sign-in'])).props
+        .disabled,
+    ).toBe(false);
+    expect(
+      renderer.root.findAll((node) => Boolean(node.props['data-chatgpt-cancel-sign-in'])),
+    ).toHaveLength(0);
+    expect(textContent(renderer.root)).toContain(provider.name);
+    await act(async () => renderer.unmount());
+  });
+
+  it('连接地址更换时隐藏原目录，晚到的旧列表不会污染新预设', async () => {
+    let resolve!: (value: ReturnType<typeof success<ProviderModelCatalogResult>>) => void;
+    const listModels = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof success<ProviderModelCatalogResult>>>((done) => {
+          resolve = done;
+        }),
+    );
+    const providerBridge = bridge({ listModels });
+    const renderer = await mount(props(providerBridge));
+    expect(listModels).toHaveBeenCalledOnce();
+    await invoke(
+      control(
+        renderer.root,
+        'button',
+        (node) => node.props['data-provider-preset'] === 'anthropic',
+      ),
+      'onClick',
+    );
+    await act(async () => {
+      resolve(
+        success({
+          providerId: provider.id,
+          configUpdatedAt: provider.updatedAt,
+          checkedAt: now,
+          status: 'available',
+          models: ['stale-model'],
+          complete: true,
+        }),
+      );
+      await Promise.resolve();
+    });
+    expect(textContent(renderer.root)).not.toContain('stale-model');
+    expect(
+      control(renderer.root, 'input', (node) => Boolean(node.props['data-provider-model'])).props
+        .value,
+    ).toBe('claude-sonnet-5-6');
+    expect(listModels).toHaveBeenCalledOnce();
+    await act(async () => renderer.unmount());
+  });
+
   it('覆盖编辑、保留/移除密钥、测试连接、双击删除与重置', async () => {
     const providerBridge = bridge();
     const input = props(providerBridge);
@@ -322,8 +515,8 @@ describe('M10 智能连接设置交互覆盖', () => {
     expect(providerBridge.providers.remove).toHaveBeenCalledWith(provider.id);
     expect(input.onProviderInvalidated).toHaveBeenCalledWith(provider.id);
 
-    await invoke(button(renderer.root, '新建本机连接'), 'onClick');
-    expect(textContent(renderer.root)).toContain('Ollama（本机）预设已填入');
+    await invoke(button(renderer.root, '新建连接'), 'onClick');
+    expect(textContent(renderer.root)).toContain('OpenAI预设已填入');
     renderer.unmount();
   });
 

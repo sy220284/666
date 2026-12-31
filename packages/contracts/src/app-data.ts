@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ExportVersionsInputSchema } from './import-export.js';
 import { ErrorCodeSchema } from './error-codes.js';
 import { ProjectIdSchema, TASK_PROTOCOL_VERSION } from './task-protocol.js';
 
@@ -61,6 +62,69 @@ export const ThemeSealTextSchema = z
   .max(12)
   .regex(/^[\p{Script=Han}A-Za-z0-9·•._\- ]*$/u);
 
+export const ProjectCategorySchema = z.enum(['novel', 'script', 'world', 'setting']);
+export const WORKFLOW_STAGE_IDS = [
+  'inspiration',
+  'planning',
+  'writing',
+  'review',
+  'delivery',
+] as const;
+export const WorkflowStageIdSchema = z.enum(WORKFLOW_STAGE_IDS);
+export const WorkflowStagesSchema = z
+  .array(WorkflowStageIdSchema)
+  .min(2)
+  .max(5)
+  .superRefine((stages, context) => {
+    const positions = stages.map((stage) => WORKFLOW_STAGE_IDS.indexOf(stage));
+    if (
+      !stages.includes('review') ||
+      !stages.includes('delivery') ||
+      positions.some((position, index) => index > 0 && position <= positions[index - 1]!)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Workflow stages must follow the authoring order and retain review and delivery.',
+      });
+    }
+  });
+
+const PublicationPresetSchema = ExportVersionsInputSchema.omit({ projectId: true }).extend({
+  name: z.string().trim().min(1).max(48),
+  followFinals: z.boolean(),
+});
+export const ProjectPreferenceSchema = z
+  .strictObject({
+    projectId: ProjectIdSchema,
+    category: ProjectCategorySchema.nullable().optional(),
+    workflowStages: WorkflowStagesSchema.optional(),
+    publicationPresets: z
+      .array(PublicationPresetSchema)
+      .max(8)
+      .refine((items) => new Set(items.map((i) => i.name)).size === items.length)
+      .optional(),
+  })
+  .refine(
+    (value) =>
+      value.category !== undefined ||
+      value.workflowStages !== undefined ||
+      value.publicationPresets !== undefined,
+    {
+      message:
+        'A project preference update must include a category, workflow stages or publication presets.',
+    },
+  );
+export const ProjectPreferencesSchema = z
+  .array(ProjectPreferenceSchema)
+  .max(1024)
+  .refine((items) => new Set(items.map((item) => item.projectId)).size === items.length, {
+    message: 'Project preference ids must be unique.',
+  });
+
+export type ProjectCategory = z.infer<typeof ProjectCategorySchema>;
+export type WorkflowStageId = z.infer<typeof WorkflowStageIdSchema>;
+export type ProjectPreference = z.infer<typeof ProjectPreferenceSchema>;
+
 export const AppSettingsSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
@@ -78,6 +142,7 @@ export const AppSettingsSchema = z
     typewriterMode: z.boolean().default(false),
     typewriterAnchorPercent: z.number().int().min(25).max(75).default(45),
     themeSealText: ThemeSealTextSchema.default(''),
+    projectPreferences: ProjectPreferencesSchema.default([]),
   })
   .superRefine((settings, context) => {
     const commandIds = new Set<string>();
@@ -117,6 +182,7 @@ export const AppSettingsUpdateSchema = z.strictObject({
   typewriterMode: z.boolean().optional(),
   typewriterAnchorPercent: z.number().int().min(25).max(75).optional(),
   themeSealText: ThemeSealTextSchema.optional(),
+  projectPreference: ProjectPreferenceSchema.optional(),
 });
 
 export const DEFAULT_APP_SETTINGS = {
@@ -135,6 +201,7 @@ export const DEFAULT_APP_SETTINGS = {
   typewriterMode: false,
   typewriterAnchorPercent: 45,
   themeSealText: '',
+  projectPreferences: [],
 } as const satisfies z.infer<typeof AppSettingsSchema>;
 
 export const AppSettingsSnapshotSchema = z.discriminatedUnion('source', [
@@ -166,6 +233,7 @@ export const RecentProjectRegistrationSchema = z.strictObject({
 const providerContextWindow = z.number().int().min(4_096).max(4_194_304).optional();
 const OpenAiCompatibleProviderOptionsSchema = z.strictObject({
   contextWindowTokens: providerContextWindow,
+  chatgptPlan: z.enum(['enabled', 'disconnected', 'consent_required']).optional(),
 });
 const AnthropicProviderOptionsSchema = z.strictObject({
   anthropicVersion: z.string().trim().min(1).max(64).optional(),

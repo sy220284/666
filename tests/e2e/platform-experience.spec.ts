@@ -10,6 +10,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { openPrimaryNavigation } from './author-shell-navigation.js';
+
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
 
@@ -80,7 +82,7 @@ async function closeGracefully(application: ElectronApplication): Promise<void> 
 async function captureScreenshot(page: Page, viewport: ViewportProfile) {
   const directory = path.join(evidenceDirectory(), 'screenshots', platformId());
   await mkdir(directory, { recursive: true });
-  const filename = `${viewport.id}-theme-b-dark.png`;
+  const filename = `${viewport.id}-workbench-dark.png`;
   const screenshotPath = path.join(directory, filename);
   await page.screenshot({
     path: screenshotPath,
@@ -163,13 +165,13 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
     expect(layout.overflow).toBeLessThanOrEqual(1);
     assertions.push('layout-no-horizontal-overflow');
 
-    await page.locator('[data-open-settings]').click();
+    await openPrimaryNavigation(page, 'settings');
     await expect(page.locator('[data-settings-dialog]')).toBeVisible();
     await page.locator('[data-settings-navigation="appearance"]').click();
-    await page.locator('[data-theme-id]').selectOption('theme-b');
+    await expect(page.locator('[data-theme-id]')).toHaveCount(0);
     await page.locator('[data-theme-variant]').selectOption('dark');
     await page.locator('[data-save-settings]').click();
-    await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-b');
+    await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-a');
     await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', 'dark');
     await page.locator('[data-close-settings]').click();
     await expect(page.locator('[data-writing-workbench]')).toBeVisible();

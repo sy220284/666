@@ -1,5 +1,7 @@
 import {
   ProviderSaveCommandSchema,
+  ProviderListModelsCommandSchema,
+  ProviderModelCatalogResultSchema,
   ProviderSaveInputSchema,
   ProviderSummarySchema,
   PROTOCOL_VERSION,
@@ -33,6 +35,50 @@ describe('M4-03 Provider contracts', () => {
         config: { ...base, options: { apiToken: 'must-not-enter-app-db' } },
         credential: { action: 'preserve' },
       }).success,
+    ).toBe(false);
+  });
+
+  it('allows only a saved ID for model catalog requests and bounds the public list', () => {
+    const command = {
+      protocolVersion: PROTOCOL_VERSION,
+      requestId: '550e8400-e29b-41d4-a716-446655440000',
+      sentAt: '2026-12-30T01:00:00.000Z',
+      command: 'ai.provider.listModels',
+      payload: { providerId: 'local-openai', force: false },
+    };
+    expect(ProviderListModelsCommandSchema.safeParse(command).success).toBe(true);
+    for (const extra of [
+      { baseUrl: 'https://elsewhere.invalid' },
+      { credential: 'secret' },
+      { prompt: 'book' },
+    ]) {
+      expect(
+        ProviderListModelsCommandSchema.safeParse({
+          ...command,
+          payload: { ...command.payload, ...extra },
+        }).success,
+      ).toBe(false);
+    }
+    const result = {
+      providerId: 'local-openai',
+      configUpdatedAt: command.sentAt,
+      checkedAt: command.sentAt,
+      status: 'available',
+      models: ['writer-next'],
+      complete: true,
+    };
+    expect(ProviderModelCatalogResultSchema.safeParse(result).success).toBe(true);
+    expect(
+      ProviderModelCatalogResultSchema.safeParse({
+        ...result,
+        models: ['writer-next', 'writer-next'],
+      }).success,
+    ).toBe(false);
+    expect(
+      ProviderModelCatalogResultSchema.safeParse({ ...result, models: ['bad\nmodel'] }).success,
+    ).toBe(false);
+    expect(
+      ProviderModelCatalogResultSchema.safeParse({ ...result, status: 'unsupported' }).success,
     ).toBe(false);
   });
 

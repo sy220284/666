@@ -44,6 +44,9 @@ export function SearchPanel({
   const [, setRequestStateVersion] = useState(0);
   const [notice, setNotice] = useState('搜索覆盖当前稿、历史版本与人物世界设定。');
   const [reloadToken, setReloadToken] = useState(0);
+  const [required, setRequired] = useState('');
+  const [excluded, setExcluded] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
   const requestGroup = useRef(new RequestGenerationGroup<SearchPanelRequestLane>()).current;
   const searchPending = requestGroup.isActive('search');
   const replacePending = requestGroup.isActive('replace');
@@ -131,13 +134,31 @@ export function SearchPanel({
     };
   }, [beginRequest, bridge, completeRequest, projectId, reloadToken, requestGroup]);
 
-  const search = async (term: string, sources: Set<SearchSourceType>): Promise<void> => {
+  const search = async (
+    term: string,
+    sources: Set<SearchSourceType>,
+    advanced = false,
+  ): Promise<void> => {
     if (!term.trim() || sources.size === 0) return;
+    const filters =
+      advanced && (required.trim() || excluded.trim() || caseSensitive)
+        ? {
+            required: required.trim() || undefined,
+            excluded: excluded.trim() || undefined,
+            caseSensitive,
+          }
+        : undefined;
+    if (filters?.required && filters.required === filters.excluded) {
+      setResult(null);
+      setNotice('同时包含和排除不能是同一个词。');
+      return;
+    }
     const generation = beginRequest('search');
     try {
       const outcome = await bridge.searchTools.search({
         projectId,
         query: term,
+        ...(filters ? { filters } : {}),
         sourceTypes: [...sources],
         includeArchived: false,
         limit: 100,
@@ -156,6 +177,9 @@ export function SearchPanel({
 
   const reviewOldTerm = (term: string, source: SearchSourceType): void => {
     const sources = new Set([source]);
+    setRequired('');
+    setExcluded('');
+    setCaseSensitive(false);
     setQuery(term);
     setSourceTypes(sources);
     setResult(null);
@@ -323,7 +347,7 @@ export function SearchPanel({
         className="filter-bar"
         onSubmit={(event) => {
           event.preventDefault();
-          void search(query, sourceTypes);
+          void search(query, sourceTypes, true);
         }}
       >
         <input
@@ -356,6 +380,58 @@ export function SearchPanel({
                   : '人物设定'}
           </label>
         ))}
+        <details>
+          <summary>高级查找{required || excluded || caseSensitive ? '（已启用）' : ''}</summary>
+          <p>在同一段或同一字段内按字面匹配。启用后不展开词典，不影响安全替换。</p>
+          <label>
+            同时包含
+            <input
+              maxLength={120}
+              value={required}
+              disabled={searchPending}
+              onChange={(e) => {
+                setRequired(e.currentTarget.value);
+                setResult(null);
+              }}
+            />
+          </label>
+          <label>
+            排除
+            <input
+              maxLength={120}
+              value={excluded}
+              disabled={searchPending}
+              onChange={(e) => {
+                setExcluded(e.currentTarget.value);
+                setResult(null);
+              }}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={caseSensitive}
+              disabled={searchPending}
+              onChange={(e) => {
+                setCaseSensitive(e.currentTarget.checked);
+                setResult(null);
+              }}
+            />
+            区分英文大小写
+          </label>
+          <button
+            type="button"
+            disabled={searchPending}
+            onClick={() => {
+              setRequired('');
+              setExcluded('');
+              setCaseSensitive(false);
+              setResult(null);
+            }}
+          >
+            清除高级条件
+          </button>
+        </details>
         <button disabled={searchToolsPending} type="submit">
           {searchPending ? '正在搜索…' : '搜索'}
         </button>

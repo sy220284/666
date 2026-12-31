@@ -561,7 +561,13 @@ export class StoryKnowledgeProjectionService {
             view: input.view,
             projectId: input.projectId,
             bounded: true,
-            preview: prepareMemoryRecall(connection, input.projectId, input.chapterId, input.scope),
+            preview: prepareMemoryRecall(
+              connection,
+              input.projectId,
+              input.chapterId,
+              input.scope,
+              input.offline,
+            ),
           });
         case 'memory_recall_result':
           return StoryKnowledgeProjectionSchema.parse({

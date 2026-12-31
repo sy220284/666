@@ -152,6 +152,9 @@ export class ExportVersionService {
       }
       return rows.map((row) => ({
         chapterTitle: row.chapterTitle,
+        volumeTitle: row.volumeTitle,
+        versionTitle: row.versionTitle,
+        createdAt: row.createdAt,
         blocks: sqliteResult<ExportBlockRow[]>(
           database
             .prepare(
@@ -162,7 +165,11 @@ export class ExportVersionService {
         ),
       }));
     });
-    const content = renderExportContent(input.format, versions, fileName.replace(/\.epub$/iu, ''));
+    const content = renderExportContent(
+      input.format,
+      versions,
+      fileName.replace(/\.(?:epub|html)$/iu, ''),
+    );
     const temporaryPath = path.join(directory, `.${fileName}.tmp-${this.#idFactory()}`);
     try {
       await this.#writeTarget(temporaryPath, content);

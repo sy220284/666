@@ -45,13 +45,7 @@ export function renderEpub(
     contents.push(`<li><a href="${name}">${label}</a></li>`);
     manifest.push(`<item id="${id}" href="${name}" media-type="application/xhtml+xml"/>`);
     spine.push(`<itemref idref="${id}"/>`);
-    const body = version.blocks
-      .map((block) => {
-        if (block.blockType === 'separator') return '<hr/>';
-        const tag = block.blockType === 'heading' ? 'h2' : 'p';
-        return `<${tag}>${xml(block.text).replace(/\r\n?|\n/gu, '<br/>')}</${tag}>`;
-      })
-      .join('\n');
+    const body = chapterBody(version.blocks);
     entries[name] = page(version.chapterTitle, '<h1>' + label + '</h1>' + body);
   }
   entries['nav.xhtml'] = page(
@@ -66,4 +60,43 @@ export function renderEpub(
  <manifest><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>${manifest.join('')}</manifest>
  <spine>${spine.join('')}</spine></package>`);
   return Buffer.from(zipSync(entries));
+}
+
+function chapterBody(blocks: readonly ExportBlockRow[]) {
+  return blocks
+    .map((block) => {
+      if (block.blockType === 'separator') return '<hr/>';
+      const tag = block.blockType === 'heading' ? 'h2' : 'p';
+      return `<${tag}>${xml(block.text).replace(/\r\n?|\n/gu, '<br/>')}</${tag}>`;
+    })
+    .join('\n');
+}
+
+export function renderReadingArchive(
+  versions: readonly {
+    chapterTitle: string;
+    volumeTitle?: string;
+    versionTitle?: string;
+    createdAt?: string;
+    blocks: ExportBlockRow[];
+  }[],
+  title: string,
+) {
+  const labels = versions.map((v) =>
+    [v.volumeTitle, v.chapterTitle, v.versionTitle]
+      .filter(Boolean)
+      .map((value) => xml(value ?? ''))
+      .join(' · '),
+  );
+  const toc = labels.map((label, i) => `<li><a href="#ch-${i}">${label}</a></li>`).join('');
+  const chapters = versions
+    .map(
+      (v, i) =>
+        `<article id="ch-${i}"><header><small>${labels[i]} · ${xml(v.createdAt ?? '')}</small><h2>${xml(v.chapterTitle)}</h2></header>${chapterBody(v.blocks)}<a href="#contents">返回目录</a></article>`,
+    )
+    .join('');
+  return Buffer.from(
+    `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title><style>html{color-scheme:light dark}body{font:1.14rem/1.95 serif;max-width:38em;margin:auto;padding:5vw}article{border-top:1px solid;padding-block:2em;margin-top:2em}p,h2,li,small{overflow-wrap:anywhere;white-space:pre-wrap}small{opacity:.8}a{color:inherit;text-underline-offset:.24em}@media print{article{break-before:page}article>a{display:none}}</style></head><body><nav id="contents"><h1>${xml(title)}</h1><p>阅读归档 · ${versions.length} 个版本 · 仅包含选定版本，无法恢复工程</p><ol>${toc}</ol></nav><main>${chapters}</main></body></html>`,
+    'utf8',
+  );
 }

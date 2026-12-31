@@ -56,10 +56,12 @@ function MemoryPanel({
   const running = run?.status === 'queued' || run?.status === 'running';
   const runId = run?.runId;
   const provider = providers.find((item) => item.id === selectedProvider);
-  const prepare = async (offset = 0) => {
+  const [local, setLocal] = useState(false);
+  const prepare = async (offset = 0, offline = false) => {
     if (!query.trim()) return;
     const epoch = ++requestEpoch.current;
     setPending(true);
+    setLocal(offline);
     setPreview(null);
     setResult(null);
     setSelection(new Set());
@@ -68,6 +70,7 @@ function MemoryPanel({
       const value = await bridge.storyKnowledge.project(
         {
           view: 'memory_recall_preview',
+          ...(offline ? { offline: true } : {}),
           projectId,
           chapterId,
           scope: {
@@ -85,9 +88,13 @@ function MemoryPanel({
       if (value.state === 'success' && value.data.view === 'memory_recall_preview') {
         setPreview(value.data.preview);
         setStatus(
-          value.data.preview.passages.length
-            ? '请先检查本次将发送的原文。'
-            : '这段范围没有可用的前文定稿。',
+          offline
+            ? value.data.preview.passages.length
+              ? '已在本机按词典别名和字词相关度排序。'
+              : '所选前文没有匹配的定稿片段。'
+            : value.data.preview.passages.length
+              ? '请先检查本次将发送的原文。'
+              : '这段范围没有可用的前文定稿。',
         );
       } else
         setStatus(value.state === 'failure' ? authorErrorSummary(value.error) : '范围预览已取消。');
@@ -98,7 +105,16 @@ function MemoryPanel({
     }
   };
   const start = async () => {
-    if (readOnly || !preview || !provider || !preview.passages.length || pending || running) return;
+    if (
+      local ||
+      readOnly ||
+      !preview ||
+      !provider ||
+      !preview.passages.length ||
+      pending ||
+      running
+    )
+      return;
     setPending(true);
     setResult(null);
     setSelection(new Set());
@@ -261,11 +277,45 @@ function MemoryPanel({
           rangeEnd < rangeStart ||
           rangeEnd - rangeStart >= 100
         }
+        onClick={() => void prepare(0, true)}
+      >
+        离线查找前文
+      </button>
+      <small>
+        按作品词典中的别名、同义词和字词匹配排序，最多展示 8 条。不会调用模型或自动引用。
+      </small>
+      <button
+        type="button"
+        disabled={
+          pending ||
+          running ||
+          !query.trim() ||
+          !Number.isInteger(rangeStart) ||
+          rangeStart < 1 ||
+          !Number.isInteger(rangeEnd) ||
+          rangeEnd < rangeStart ||
+          rangeEnd - rangeStart >= 100
+        }
         onClick={() => void prepare()}
       >
         预览本次范围
       </button>
-      {preview ? (
+      {preview && local ? (
+        <section aria-label="离线前文结果">
+          <p>
+            已查 {preview.finalizedChapterCount} 章定稿，共 {preview.totalPassages}{' '}
+            段。下列为查询时的原文快照。
+          </p>
+          {preview.passages.map((p) => (
+            <blockquote key={p.id}>
+              <strong>
+                第{p.chapterPosition}章 · {p.chapterTitle}
+              </strong>
+              <p>{p.text}</p>
+            </blockquote>
+          ))}
+        </section>
+      ) : preview ? (
         <>
           <p>
             本章之前共{preview.priorChapterCount}章，所选范围有{preview.finalizedChapterCount}

@@ -1,3 +1,4 @@
+import { offlineScorer } from './offline-memory.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -41,6 +42,7 @@ export function prepareMemoryRecall(
   projectId: string,
   chapterId: string,
   raw: MemoryRecallScope,
+  offline = false,
 ): MemoryRecallPreview {
   const scope = MemoryRecallScopeSchema.parse({
     query: raw.query,
@@ -50,6 +52,8 @@ export function prepareMemoryRecall(
     offset: raw.offset,
     maxCharacters: raw.maxCharacters,
   });
+  const rank = offline ? offlineScorer(db, scope.query) : null;
+  const best: { score: number; passage: MemoryRecallPreview['passages'][number] }[] = [];
   const prior = chapters(db, projectId, chapterId);
   const selected = prior.slice(scope.rangeStart - 1, scope.rangeEnd);
   const passages: MemoryRecallPreview['passages'] = [];
@@ -68,6 +72,7 @@ export function prepareMemoryRecall(
     for (const block of blocks) {
       const text = String(block.text);
       if (!text.trim()) continue;
+      let textHash: string | undefined;
       for (let start = 0; start < text.length;) {
         let end = Math.min(start + 800, text.length);
         if (
@@ -78,31 +83,50 @@ export function prepareMemoryRecall(
           end -= 1;
         const body = text.slice(start, end);
         const index = totalPassages++;
-        if (index >= scope.offset && nextOffset === null) {
-          if (passages.length >= 40 || sentCharacters + body.length > scope.maxCharacters) {
+        const score = rank?.(body) ?? 0;
+        if (
+          rank
+            ? score > 0 && (best.length < 8 || score > best[best.length - 1]!.score)
+            : index >= scope.offset && nextOffset === null
+        ) {
+          if (
+            !rank &&
+            (passages.length >= 40 || sentCharacters + body.length > scope.maxCharacters)
+          ) {
             nextOffset = index;
           } else {
-            passages.push({
-              id: memoryHash(
-                stableJson([chapter.versionId, block.blockId, start, end, memoryHash(text)]),
-              ),
+            textHash ??= memoryHash(text);
+            const passage = {
+              id: memoryHash(stableJson([chapter.versionId, block.blockId, start, end, textHash])),
               chapterId: String(chapter.id),
               chapterTitle: String(chapter.title),
               chapterPosition: scope.rangeStart + position,
               versionId: chapter.versionId,
               blockId: String(block.blockId),
               blockHash: String(block.blockHash),
-              textHash: memoryHash(text),
+              textHash: textHash,
               start,
               end,
               text: body,
-            });
-            sentCharacters += body.length;
+            };
+            if (rank) {
+              best.push({ score, passage });
+              best.sort((a, b) => b.score - a.score);
+              if (best.length > 8) best.pop();
+            } else {
+              passages.push(passage);
+              sentCharacters += body.length;
+            }
           }
         }
         start = end;
       }
     }
+  }
+  for (const { passage } of best) {
+    if (sentCharacters + passage.text.length > scope.maxCharacters) continue;
+    passages.push(passage);
+    sentCharacters += passage.text.length;
   }
   const value = {
     scope,

@@ -7,7 +7,7 @@ import { ImportExportServiceError } from './import-export-model.js';
 
 export function safeFileName(value: string, format: ExportVersionsInput['format']): string {
   const extension = format === 'markdown' ? '.md' : '.' + format;
-  const base = value.trim().replace(/\.(?:txt|md|markdown|docx|epub)$/iu, '');
+  const base = value.trim().replace(/\.(?:txt|md|markdown|docx|epub|html)$/iu, '');
   if (
     !base ||
     base !== path.basename(base) ||

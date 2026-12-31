@@ -128,7 +128,9 @@ export class HardenedSearchIndexService extends BaseSearchIndexService {
     const base = super.search(input);
     const requestedSources = input.sourceTypes ?? [...SOURCE_ORDER];
     const usesFreshFts =
-      Array.from(base.normalizedQuery).length >= 3 && base.indexStatus === 'ready';
+      !input.filters &&
+      Array.from(base.normalizedQuery).length >= 3 &&
+      base.indexStatus === 'ready';
     if (usesFreshFts || !requestedSources.some((source) => source !== 'entity')) return base;
 
     const titleItems = this.#workspace.readProject(input.projectId, (connection) => {
@@ -141,9 +143,18 @@ export class HardenedSearchIndexService extends BaseSearchIndexService {
       return requestedSources.flatMap((sourceType) => {
         if (sourceType === 'entity' || sourceType === 'research') return [];
         return titleRows(connection, input.projectId, sourceType)
-          .filter((row) =>
-            matchesNormalizedTitle(requiredText(row.title, 'title'), base.normalizedQuery),
-          )
+          .filter((row) => {
+            const title = requiredText(row.title, 'title');
+            if (!input.filters) return matchesNormalizedTitle(title, base.normalizedQuery);
+            const normalize = (term: string) =>
+              input.filters?.caseSensitive ? term : term.replace(/[A-Z]/gu, (c) => c.toLowerCase());
+            const value = normalize(title);
+            return (
+              value.includes(normalize(input.query)) &&
+              value.includes(normalize(input.filters.required ?? '')) &&
+              (!input.filters.excluded || !value.includes(normalize(input.filters.excluded)))
+            );
+          })
           .map((row) => titleItem(sourceType, row));
       });
     });

@@ -119,6 +119,24 @@ describe('M4-04 full-project search, safe replacement and rhythm metrics', () =>
       expect(search.items.some((item) => item.sourceType === 'draft')).toBe(true);
       expect(search.items.some((item) => item.sourceType === 'version')).toBe(true);
 
+      const scope = {
+        projectId: seeded.project.projectId,
+        query: '旧名',
+        sourceTypes: ['draft' as const],
+        includeArchived: false,
+        limit: 1,
+      };
+      const advanced = {
+        ...scope,
+        filters: { required: '锁定', excluded: '走向', caseSensitive: false },
+      };
+      expect(tools.search(advanced).items.map((item) => item.anchorId)).toEqual([
+        locked.logicalBlockId,
+      ]);
+      expect(
+        tools.search({ ...advanced, filters: { required: '[.*', caseSensitive: true } }).items,
+      ).toEqual([]);
+      expect(tools.search(scope).items[0]?.anchorId).toBe(firstBlock.logicalBlockId);
       const beforeMetrics = await harness.validation.list({
         projectId: seeded.project.projectId,
         chapterId: null,

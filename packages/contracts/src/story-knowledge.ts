@@ -28,6 +28,7 @@ const chapterId = z.uuid();
 export const StoryKnowledgeProjectionInputSchema = z.discriminatedUnion('view', [
   z.strictObject({
     view: z.literal('memory_recall_preview'),
+    offline: z.boolean().optional(),
     projectId: ProjectIdSchema,
     chapterId,
     scope: MemoryRecallScopeSchema,

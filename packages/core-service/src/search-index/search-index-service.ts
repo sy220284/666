@@ -255,6 +255,26 @@ export class SearchIndexService {
     }
     return this.#workspace.readProject(input.projectId, (connection) => {
       const state = readState(connection, input.projectId);
+      if (input.filters) {
+        const items = authoritativeLike(
+          connection,
+          input.projectId,
+          [input.query],
+          input.query,
+          input.sourceTypes ?? [...sourceTypes],
+          input.includeArchived,
+          input.limit,
+          input.filters,
+        );
+        return SearchProjectResultSchema.parse({
+          projectId: input.projectId,
+          query: input.query,
+          normalizedQuery: input.query,
+          strategy: 'authoritative-like',
+          indexStatus: state.status,
+          items,
+        });
+      }
       const dictionary = dictionaryMatch(connection, originalQuery);
       if (dictionary?.action === 'ignore') {
         return SearchProjectResultSchema.parse({

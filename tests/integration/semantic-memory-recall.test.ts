@@ -148,6 +148,38 @@ function fixture() {
 }
 
 describe('bounded semantic candidates and evidence authority (injected selector, not live-model quality)', () => {
+  it('ranks author-defined equivalent names offline outside the first window and drops superseded finals', () => {
+    const f = fixture();
+    try {
+      f.db.exec(
+        "CREATE TABLE project_dictionary(term TEXT, normalized_term TEXT, replacement_term TEXT,action TEXT); INSERT INTO project_dictionary VALUES('信物','信物','铜铃','alias'),('凭证','凭证','铜铃','alias')",
+      );
+      const lookup = (query: string) =>
+        prepareMemoryRecall(
+          f.db,
+          f.projectId,
+          f.chapterId,
+          {
+            query,
+            intentKey: 'local',
+            rangeStart: 1,
+            rangeEnd: 10,
+            offset: 0,
+            maxCharacters: 2000,
+          },
+          true,
+        );
+      f.db
+        .prepare('UPDATE version_blocks SET text=? WHERE text=?')
+        .run('无'.repeat(4000) + f.examples[0]!.text, f.examples[0]!.text);
+      expect(lookup('凭证').passages[0]?.text).toBe(f.examples[0]!.text);
+      expect(lookup('未来揭晓').passages).toHaveLength(0);
+      f.db.exec('UPDATE chapters SET final_version_id=NULL WHERE order_key=1');
+      expect(lookup('信物').passages).toHaveLength(0);
+    } finally {
+      f.db.close();
+    }
+  });
   it('admits independent no-overlap examples to the same nonlexical historical range and preserves negative abstention', () => {
     const f = fixture();
     try {

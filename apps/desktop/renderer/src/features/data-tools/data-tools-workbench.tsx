@@ -778,6 +778,7 @@ function TextIoPanel({
             <option value="txt">TXT</option>
             <option value="markdown">Markdown</option>
             <option value="docx">DOCX</option>
+            <option value="html">离线阅读归档 HTML（仅所选版本，不含工程备份）</option>
             <option value="epub">EPUB 3 电子书</option>
           </select>
         </label>

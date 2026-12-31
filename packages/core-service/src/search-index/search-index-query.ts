@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   SearchResultItemSchema,
   type SearchResultItem,
+  type SearchProjectInput,
   type SearchSourceType,
 } from '@worldforge/contracts';
 
@@ -248,7 +249,19 @@ export function authoritativeLike(
   requestedSources: readonly SearchSourceType[],
   includeArchived: boolean,
   limit: number,
+  filters?: SearchProjectInput['filters'],
 ): SearchResultItem[] {
+  const values = filters
+    ? [query, filters.required ?? '', filters.excluded ?? '', filters.excluded ?? '']
+    : queryVariants;
+  // Bound parameters only. All conditions apply to the same source field before LIMIT.
+  function fieldClause(column: string, count: number) {
+    if (!filters) return likeClause(column, count);
+    const field = filters.caseSensitive ? column : 'lower(' + column + ')';
+    const term = filters.caseSensitive ? '?' : 'lower(?)';
+    return `instr(${field},${term})>0 AND instr(${field},${term})>0 AND (?='' OR instr(${field},${term})=0)`;
+  }
+
   const hits: FtsHit[] = [];
   if (requestedSources.includes('draft')) {
     hits.push(
@@ -262,11 +275,11 @@ export function authoritativeLike(
              JOIN volumes volume ON volume.id = chapter.volume_id
             WHERE volume.project_id = ? AND draft.status = 'active'
               AND chapter.deleted_at IS NULL AND volume.deleted_at IS NULL
-              AND (${likeClause('chapter.title', queryVariants.length)})
+              AND (${fieldClause('chapter.title', queryVariants.length)})
             ORDER BY volume.order_key, chapter.order_key, draft.id
             LIMIT ?`,
           )
-          .all(projectId, ...queryVariants, limit),
+          .all(projectId, ...values, limit),
       ),
       ...sqliteResult<FtsHit[]>(
         connection
@@ -279,11 +292,11 @@ export function authoritativeLike(
              JOIN volumes volume ON volume.id = chapter.volume_id
             WHERE volume.project_id = ? AND draft.status = 'active'
               AND chapter.deleted_at IS NULL AND volume.deleted_at IS NULL
-              AND (${likeClause('block.text', queryVariants.length)})
+              AND (${fieldClause('block.text', queryVariants.length)})
             ORDER BY volume.order_key, chapter.order_key, block.order_key, block.id
             LIMIT ?`,
           )
-          .all(projectId, ...queryVariants, limit),
+          .all(projectId, ...values, limit),
       ),
     );
   }
@@ -299,11 +312,11 @@ export function authoritativeLike(
              JOIN volumes volume ON volume.id = chapter.volume_id
             WHERE volume.project_id = ? AND chapter.deleted_at IS NULL
               AND volume.deleted_at IS NULL
-              AND (${likeClause('chapter.title', queryVariants.length)})
+              AND (${fieldClause('chapter.title', queryVariants.length)})
             ORDER BY version.created_at DESC, version.id
             LIMIT ?`,
           )
-          .all(projectId, ...queryVariants, limit),
+          .all(projectId, ...values, limit),
       ),
       ...sqliteResult<FtsHit[]>(
         connection
@@ -316,11 +329,11 @@ export function authoritativeLike(
              JOIN volumes volume ON volume.id = chapter.volume_id
             WHERE volume.project_id = ? AND chapter.deleted_at IS NULL
               AND volume.deleted_at IS NULL
-              AND (${likeClause('block.text', queryVariants.length)})
+              AND (${fieldClause('block.text', queryVariants.length)})
             ORDER BY version.created_at DESC, block.order_key, block.logical_block_id
             LIMIT ?`,
           )
-          .all(projectId, ...queryVariants, limit),
+          .all(projectId, ...values, limit),
       ),
     );
   }
@@ -334,17 +347,17 @@ export function authoritativeLike(
              FROM entities entity
             WHERE entity.project_id = ? AND (? = 1 OR entity.status = 'active')
               AND (
-                (${likeClause('entity.name', queryVariants.length)}) OR
-                (${likeClause('entity.aliases_json', queryVariants.length)}) OR
-                (${likeClause('entity.summary', queryVariants.length)}) OR
+                (${fieldClause('entity.name', queryVariants.length)}) OR
+                (${fieldClause('entity.aliases_json', queryVariants.length)}) OR
+                (${fieldClause('entity.summary', queryVariants.length)}) OR
                 EXISTS (
                   SELECT 1 FROM canon_facts fact
                    WHERE fact.entity_id = entity.id AND fact.project_id = entity.project_id
                      AND fact.status = 'current'
                      AND (
-                       (${likeClause('fact.fact_key', queryVariants.length)}) OR
-                       (${likeClause('fact.value_json', queryVariants.length)}) OR
-                       (${likeClause('fact.description', queryVariants.length)})
+                       (${fieldClause('fact.fact_key', queryVariants.length)}) OR
+                       (${fieldClause('fact.value_json', queryVariants.length)}) OR
+                       (${fieldClause('fact.description', queryVariants.length)})
                      )
                 )
               )
@@ -354,12 +367,12 @@ export function authoritativeLike(
           .all(
             projectId,
             includeArchived ? 1 : 0,
-            ...queryVariants,
-            ...queryVariants,
-            ...queryVariants,
-            ...queryVariants,
-            ...queryVariants,
-            ...queryVariants,
+            ...values,
+            ...values,
+            ...values,
+            ...values,
+            ...values,
+            ...values,
             limit,
           ),
       ),
@@ -375,10 +388,10 @@ export function authoritativeLike(
              FROM research_notes note
             WHERE note.project_id = ? AND (? = 1 OR note.status = 'active')
               AND (
-                (${likeClause('note.title', queryVariants.length)}) OR
-                (${likeClause('note.body', queryVariants.length)}) OR
-                (${likeClause('note.tags_json', queryVariants.length)}) OR
-                (${likeClause("COALESCE(note.source_uri, '')", queryVariants.length)})
+                (${fieldClause('note.title', queryVariants.length)}) OR
+                (${fieldClause('note.body', queryVariants.length)}) OR
+                (${fieldClause('note.tags_json', queryVariants.length)}) OR
+                (${fieldClause("COALESCE(note.source_uri, '')", queryVariants.length)})
               )
             ORDER BY note.status = 'archived', note.updated_at DESC, note.id
             LIMIT ?`,
@@ -386,10 +399,10 @@ export function authoritativeLike(
           .all(
             projectId,
             includeArchived ? 1 : 0,
-            ...queryVariants,
-            ...queryVariants,
-            ...queryVariants,
-            ...queryVariants,
+            ...values,
+            ...values,
+            ...values,
+            ...values,
             limit,
           ),
       ),

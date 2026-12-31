@@ -12,6 +12,7 @@ const actionPins = new Map([
       allowed: new Set([
         'd23441a48e516b6c34aea4fa41551a30e30af803',
         'de0fac2e4500dabe0009e67214ff5f5447ce83dd',
+        '3d3c42e5aac5ba805825da76410c181273ba90b1',
       ]),
     },
   ],
@@ -22,6 +23,7 @@ const actionPins = new Map([
       allowed: new Set([
         '249970729cb0ef3589644e2896645e5dc5ba9c38',
         '48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e',
+        '8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
       ]),
     },
   ],
@@ -29,14 +31,20 @@ const actionPins = new Map([
     'actions/upload-artifact',
     {
       preferred: '043fb46d1a93c77aae656e7c1c64a875d1fc6a0a',
-      allowed: new Set(['043fb46d1a93c77aae656e7c1c64a875d1fc6a0a']),
+      allowed: new Set([
+        '043fb46d1a93c77aae656e7c1c64a875d1fc6a0a',
+        'cf430e030ddbb5b0abf93d22962f4752f3646cd9',
+      ]),
     },
   ],
   [
     'actions/download-artifact',
     {
       preferred: '3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c',
-      allowed: new Set(['3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c']),
+      allowed: new Set([
+        '3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c',
+        '9000827ccba6bdab643e8b6fd33ac0654aef8333',
+      ]),
     },
   ],
   [
@@ -46,6 +54,7 @@ const actionPins = new Map([
       allowed: new Set([
         'b906affcce14559ad1aafd4ab0e942779e9f58b1',
         '0ebf47130e4866e96fce0953f49152a61190b271',
+        '73e46992e05b19abd31f2f3c20e0e7370d762115',
       ]),
     },
   ],

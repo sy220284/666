@@ -280,6 +280,39 @@ describe('AppShell pure runtime models', () => {
     ).toBeNull();
   });
 
+  it('keeps routine queued indexing quiet without hiding failures or unqueued stale indexes', () => {
+    const base: Omit<Parameters<typeof buildGlobalStatus>[0], 'workspaceAttention'> = {
+      activeProject: project(),
+      aiReadiness: readiness('ready'),
+      coreStatus: core('healthy'),
+      creativePath: 'offline-first',
+      failure: null,
+      message: null,
+      recentProjects: [],
+      tasks: [],
+    };
+    const queued = attention({ searchStatus: 'stale', searchPendingCount: 3 });
+    expect(buildGlobalStatus({ ...base, workspaceAttention: queued })).toBeNull();
+    expect(
+      buildGlobalStatus({
+        ...base,
+        workspaceAttention: { ...queued, searchFailedCount: 1 },
+      }),
+    ).toMatchObject({ id: 'search-failed' });
+    expect(
+      buildGlobalStatus({
+        ...base,
+        workspaceAttention: { ...queued, searchPendingCount: 0 },
+      }),
+    ).toMatchObject({ id: 'search-stale' });
+    expect(
+      buildGlobalStatus({
+        ...base,
+        workspaceAttention: { ...queued, unavailableSources: ['search'] },
+      }),
+    ).toMatchObject({ id: 'search-stale' });
+  });
+
   it('registers lifecycle-only hooks while keeping pure AppShell models in coverage', async () => {
     const [config, baselineSource, exclusionsSource] = await Promise.all([
       readFile('vitest.coverage.config.ts', 'utf8'),

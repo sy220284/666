@@ -8,7 +8,10 @@ import type {
 
 import type { AiReadiness } from '../runtime/ai-readiness.js';
 import { RendererStatusArbitrator, type RendererStatus } from '../runtime/status-arbitrator.js';
-import type { WorkspaceAttention } from '../runtime/workspace-attention.js';
+import {
+  hasPendingWorkspaceSearch,
+  type WorkspaceAttention,
+} from '../runtime/workspace-attention.js';
 import type { HomeHealthSignal } from '../shell/home-dashboard-model.js';
 import type { FailureView } from './app-shell-helpers.js';
 import type { WorkspaceStartupResourceStates } from './use-workspace-runtime.js';
@@ -195,7 +198,10 @@ export function buildGlobalStatus({
       persistence: 'sticky',
       createdAt: 56,
     });
-  } else if (workspaceAttention.searchStatus === 'stale') {
+  } else if (
+    workspaceAttention.searchStatus === 'stale' &&
+    !(activeProject?.databaseMode === 'read-write' && hasPendingWorkspaceSearch(workspaceAttention))
+  ) {
     arbitrator.publish({
       id: 'search-stale',
       priority: 'P2',

@@ -39,6 +39,7 @@ export interface RendererSelectionState {
 export interface RendererReturnLocation {
   readonly route: RendererRouteId;
   readonly focusKey: string | null;
+  readonly focusViewportTop?: number | null;
   readonly selection: RendererSelectionState;
   readonly filters: Readonly<Record<string, string>>;
   readonly scrollTop: number;
@@ -274,10 +275,16 @@ function assertReturnLocation(value: unknown): void {
   const record = value as Record<string, unknown>;
   if (
     Object.keys(record).some(
-      (key) => !['route', 'focusKey', 'selection', 'filters', 'scrollTop'].includes(key),
+      (key) =>
+        !['route', 'focusKey', 'focusViewportTop', 'selection', 'filters', 'scrollTop'].includes(
+          key,
+        ),
     ) ||
     !RENDERER_ROUTE_IDS.includes(record.route as RendererRouteId) ||
     !isNullableString(record.focusKey) ||
+    (record.focusViewportTop !== undefined &&
+      record.focusViewportTop !== null &&
+      (typeof record.focusViewportTop !== 'number' || !Number.isFinite(record.focusViewportTop))) ||
     typeof record.scrollTop !== 'number' ||
     !Number.isFinite(record.scrollTop) ||
     record.scrollTop < 0

@@ -19,14 +19,47 @@ export function authorReturnFocusKey(element: Element | null): string | null {
   return element instanceof HTMLElement ? (element.dataset.authorReturnKey ?? null) : null;
 }
 
-export function focusAuthorReturnTarget(focusKey: string | null): boolean {
+export function authorReturnViewportTop(
+  container: HTMLElement | null,
+  element: Element | null,
+): number | null {
+  if (!container || !(element instanceof HTMLElement) || !container.contains(element)) return null;
+  return Math.round(element.getBoundingClientRect().top - container.getBoundingClientRect().top);
+}
+
+export function authorReturnScrollTop(
+  currentScrollTop: number,
+  currentViewportTop: number,
+  savedViewportTop: number,
+): number {
+  return Math.max(0, Math.round(currentScrollTop + currentViewportTop - savedViewportTop));
+}
+
+export function focusAuthorReturnTarget(
+  focusKey: string | null,
+  container?: HTMLElement | null,
+  savedViewportTop?: number | null,
+): boolean {
   if (!focusKey) return true;
   const target = Array.from(
     document.querySelectorAll<HTMLElement>('[data-author-return-key]'),
   ).find((element) => element.dataset.authorReturnKey === focusKey);
   if (!target) return false;
   target.focus({ preventScroll: true });
-  return document.activeElement === target;
+  if (document.activeElement !== target) return false;
+  if (container && savedViewportTop !== undefined && savedViewportTop !== null) {
+    const currentViewportTop = authorReturnViewportTop(container, target);
+    if (currentViewportTop !== null) {
+      // A status banner or other content above the target may have changed height.
+      // Preserve the author's visual position, allowing the browser to clamp at page bounds.
+      container.scrollTop = authorReturnScrollTop(
+        container.scrollTop,
+        currentViewportTop,
+        savedViewportTop,
+      );
+    }
+  }
+  return true;
 }
 
 export function continuationRoute(

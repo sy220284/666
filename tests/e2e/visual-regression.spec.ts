@@ -11,6 +11,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import type { SearchToolsBridge, WorldforgeBridge } from '@worldforge/contracts';
 
 import {
   loadVisualBaselineManifest,
@@ -140,6 +141,33 @@ async function applyTheme(
   await expect(page.locator('.structure-chapter-title strong')).toBeVisible();
 }
 
+/** Capture the normal healthy workspace, not an arbitrary asynchronous indexing phase. */
+async function expectHealthyIndex(page: Page): Promise<void> {
+  await expect
+    .poll(async () =>
+      page.evaluate(async () => {
+        const globals = globalThis as unknown as {
+          readonly worldforge: WorldforgeBridge;
+          readonly worldforgeSearchTools: SearchToolsBridge;
+        };
+        const active = await globals.worldforge.project.getActive();
+        if (!active.ok || !active.data) return null;
+        const state = await globals.worldforgeSearchTools.getIndexState({
+          projectId: active.data.projectId,
+        });
+        return state.ok
+          ? {
+              status: state.data.status,
+              pending: state.data.pendingCount,
+              failed: state.data.failedCount,
+            }
+          : null;
+      }),
+    )
+    .toEqual({ status: 'ready', pending: 0, failed: 0 });
+  await expect(page.locator('.react-safety-banner')).toHaveCount(0);
+}
+
 async function expectBaseline(
   page: Page,
   manifest: VisualBaselineManifest,
@@ -234,6 +262,7 @@ if (process.platform === 'linux') {
       const expectedSnapshots: string[] = [];
       for (const variant of ['light', 'dark', 'eye-care', 'high-contrast'] as const) {
         await applyTheme(page, variant, '落笔生花');
+        await expectHealthyIndex(page);
         const snapshotName = `workbench-${variant}-2560x1440.png`;
         expectedSnapshots.push(snapshotName);
         await collect(snapshotName);

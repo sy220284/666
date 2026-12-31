@@ -23,6 +23,7 @@ import type { RendererReturnLocation, RendererRouteId } from '../state/ui-state-
 import { useRendererUiStore } from '../state/ui-store.js';
 import {
   authorReturnFocusKey,
+  authorReturnViewportTop,
   focusAuthorReturnTarget,
   isWritingRoute,
   type FailureView,
@@ -114,7 +115,10 @@ export function useAppShellNavigation({
 
     const restore = (): boolean => {
       if (mainContent.current) mainContent.current.scrollTop = location.scrollTop;
-      if (!focusAuthorReturnTarget(location.focusKey)) return false;
+      if (
+        !focusAuthorReturnTarget(location.focusKey, mainContent.current, location.focusViewportTop)
+      )
+        return false;
       setPendingReturnRestore((current) => (current === location ? null : current));
       return true;
     };
@@ -242,6 +246,20 @@ export function useAppShellNavigation({
           setMessage('目标不属于当前项目，已阻止跨项目跳转。');
           return;
         }
+        const sourceElement = document.activeElement;
+        const focusKey = authorReturnFocusKey(sourceElement);
+        // Capture what the author actually activated, before any save/confirmation
+        // can refresh the workspace and change the displayed layout or focus.
+        const sourceLocation: RendererReturnLocation = {
+          route,
+          selection: { ...selection },
+          filters: { ...filters },
+          scrollTop: Math.max(0, Math.round(mainContent.current?.scrollTop ?? 0)),
+          focusKey,
+          focusViewportTop: focusKey
+            ? authorReturnViewportTop(mainContent.current, sourceElement)
+            : null,
+        };
         if (!(await confirmRegisteredUnsavedChanges('打开目标内容'))) {
           setMessage('已保留当前页面的未保存修改。');
           return;
@@ -253,13 +271,7 @@ export function useAppShellNavigation({
         }
         setFailure(null);
         setMessage(null);
-        const sourceLocation: RendererReturnLocation = {
-          route,
-          selection: { ...selection },
-          filters: { ...filters },
-          scrollTop: Math.max(0, Math.round(mainContent.current?.scrollTop ?? 0)),
-          focusKey: authorReturnFocusKey(document.activeElement),
-        };
+
         if (
           target.type === 'entity' ||
           (target.type === 'research-link-target' && target.targetType === 'entity')

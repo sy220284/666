@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
-import { ChapterQueueSchema, GenerationStartInputSchema } from '@worldforge/contracts';
+import { ChapterWorkflowRecordSchema, GenerationStartInputSchema } from '@worldforge/contracts';
 import { runQueue } from '../../apps/desktop/renderer/src/features/writing/chapter-queue.js';
 import { workflowHarness, chapterWorkflowIntent } from '../testkit/chapter-workflow-fixture.js';
 
 function setup() {
   const h = workflowHarness();
-  const queue = ChapterQueueSchema.parse({
+  const queue = ChapterWorkflowRecordSchema.shape.queue.unwrap().parse({
     targetCharacters: 1200,
     targetLanguage: 'zh-CN',
     entries: [1, 2].map(() => ({

@@ -51,9 +51,7 @@ export const SceneBeatBlockLinkSchema = z.strictObject({
   chapterId: z.uuid(),
 });
 
-export const SceneViewpointSchema = z
-  .union([z.uuid(), z.enum(['omniscient', 'observer'])])
-  .nullable();
+const SceneViewpointSchema = z.union([z.uuid(), z.enum(['omniscient', 'observer'])]).nullable();
 export const SceneBeatSchema = z.strictObject({
   id: SceneBeatIdSchema,
   projectId: ProjectIdSchema,

@@ -3,7 +3,6 @@ import { ModelEvaluationInputSchema, ModelEvaluationReportSchema } from './model
 import { ChapterWorkflowRecordSchema } from './chapter-workflow.js';
 export {
   ChapterWorkflowRecordSchema,
-  ChapterQueueSchema,
   type ChapterQueue,
   type ChapterWorkflowRecord,
 } from './chapter-workflow.js';

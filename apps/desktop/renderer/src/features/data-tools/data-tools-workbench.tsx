@@ -791,12 +791,7 @@ function TextIoPanel({
           />
         </label>
         {exportReady && exports.data ? (
-          <PublicationPreview
-            key={JSON.stringify([...selectedVersions])}
-            bridge={bridge}
-            catalog={exports.data}
-            selected={selectedVersions}
-          />
+          <PublicationPreview bridge={bridge} catalog={exports.data} selected={selectedVersions} />
         ) : null}
         {mixedFinals ? (
           <p role="alert">已选全部定稿，请取消勾选其他版本，或将其他版本单独导出。</p>

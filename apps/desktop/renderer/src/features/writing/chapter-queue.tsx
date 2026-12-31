@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  ChapterQueueSchema,
+  ChapterWorkflowRecordSchema,
   type ChapterQueue,
   type GenerationRun,
   type ProviderSummary,
 } from '@worldforge/contracts';
-import type { ChapterWorkflowPanelProps } from './chapter-workflow-panel.js';
+import type { ChapterWorkflowPanelProps } from './chapter-workflow-props.js';
 import { ChapterWorkflowSession, workflowProviderBinding } from './chapter-workflow-controller.js';
 
 class QueueNotice extends Error {}
@@ -73,7 +73,7 @@ export async function prepareQueue(
     entries.push(entry);
     titles.push(chapter.title + ' · ' + scenes.length + ' 场 · 稿件修订 ' + entry.revision);
   }
-  const queue = ChapterQueueSchema.parse(
+  const queue = ChapterWorkflowRecordSchema.shape.queue.unwrap().parse(
     saved ?? {
       entries,
       targetCharacters: props.intent.targetCharacters,

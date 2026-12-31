@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { affectedWindows } from '../../apps/desktop/renderer/src/features/structure/move-window-review.js';
 import { peopleAt } from '../../apps/desktop/renderer/src/features/writing/character-peek.js';
 import {
+  previewKey,
   publicationChecks,
   publicationOrder,
 } from '../../apps/desktop/renderer/src/features/data-tools/publication-preview.js';
@@ -70,6 +71,16 @@ describe('author reading and publication checks', () => {
       'c',
     ]);
     expect(publicationChecks('来信', '来信\n待补')).toEqual(['首行与标题重复', '可能有待补标记']);
+    const versions = publicationOrder(catalog, new Set(['a', 'c']));
+    const key = previewKey('p', versions);
+    expect(previewKey('p', [...versions].reverse())).not.toBe(key);
+    expect(
+      previewKey(
+        'p',
+        versions.map((v) => ({ ...v, chapterTitle: '更名' })),
+      ),
+    ).not.toBe(key);
+    expect(previewKey('other', versions)).not.toBe(key);
     expect(publicationChecks('来信', '   ')).toEqual(['正文为空']);
     expect(publicationChecks('来信', '铜铃响了。')).toEqual([]);
   });

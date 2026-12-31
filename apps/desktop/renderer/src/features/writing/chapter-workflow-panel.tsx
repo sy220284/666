@@ -1,7 +1,7 @@
 import { QueuePanel } from './chapter-queue.js';
 import { useEffect, useRef, useState } from 'react';
-import type { GenerationIntent, GenerationRun, ProviderSummary } from '@worldforge/contracts';
-import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
+import type { GenerationRun } from '@worldforge/contracts';
+import type { ChapterWorkflowPanelProps } from './chapter-workflow-props.js';
 import {
   ChapterWorkflowSession,
   workflowRuns,
@@ -9,20 +9,6 @@ import {
   type ChapterWorkflowSnapshot,
 } from './chapter-workflow-controller.js';
 
-export interface ChapterWorkflowPanelProps {
-  readonly bridge: RendererBridgeAdapter;
-  readonly projectId: string;
-  readonly chapterId: string;
-  readonly intent: Extract<GenerationIntent, { runType: 'chapter' }>;
-  readonly providers: readonly ProviderSummary[];
-  readonly currentProviderId: string;
-  readonly disabled: boolean;
-  readonly flush: () => Promise<boolean>;
-  readonly onBusy: (value: boolean) => void;
-  readonly onCandidate: (id: string) => void;
-  readonly onRun: (run: GenerationRun) => void;
-  readonly onRefresh: () => Promise<unknown>;
-}
 export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
   const [maxRepairRounds, setMaxRepairRounds] = useState(0);
   const [providerId, setProviderId] = useState(props.currentProviderId);

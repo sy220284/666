@@ -21,6 +21,11 @@ on:
       - .github/workflows/workspace-bootstrap-export.yml
       - .github/workflows/toolchain-host-probe.yml
       - .github/workflows/toolchain-maintenance.yml
+      - .github/governance/toolchain-refresh-plan.mjs
+  workflow_run:
+    workflows: [Main Verification]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '17 3 * * 1,4'
   pull_request:
@@ -61,22 +66,45 @@ concurrency:
 jobs:
   policy:
     name: toolchain-policy
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'snapshots')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      (github.event_name != 'workflow_dispatch' || inputs.mode == 'snapshots') &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'workflow_dispatch' &&
+        github.event.workflow_run.path == '.github/workflows/main-verification.yml' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.actor.login == 'github-actions[bot]'))
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      refresh: ${{ steps.refresh-plan.outputs.refresh }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Validate snapshot maintenance authority
         run: node scripts/toolchain-policy.mjs
       - name: Validate complete development toolchain contract
         run: node scripts/toolchain-completeness-policy.mjs
+      - name: Decide whether verified main needs new snapshots
+        id: refresh-plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/governance/toolchain-refresh-plan.mjs
 
   refresh-toolchain:
     name: refresh-quality-toolchain
     needs: policy
+    if: needs.policy.outputs.refresh == 'true'
     uses: ./.github/workflows/toolchain-export.yml
     with:
       source_sha: ${{ github.sha }}
@@ -86,6 +114,7 @@ jobs:
   refresh-workspace:
     name: refresh-workspace-bootstrap
     needs: policy
+    if: needs.policy.outputs.refresh == 'true'
     uses: ./.github/workflows/workspace-bootstrap-export.yml
     with:
       source_sha: ${{ github.sha }}
@@ -93,6 +122,7 @@ jobs:
   refresh-host-capabilities:
     name: refresh-host-capabilities
     needs: policy
+    if: needs.policy.outputs.refresh == 'true'
     uses: ./.github/workflows/toolchain-host-probe.yml
 
   resolve-candidate-lock:

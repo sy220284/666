@@ -1,3 +1,4 @@
+import { createWorldforgeEditorSchema } from '../../packages/editor-core/src/index.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Editor } from '@worldforge/editor-core';
@@ -105,6 +106,7 @@ describe('M10-13 Writing上下文所有权', () => {
 
   it('Autosave上下文只在章节、Draft、Editor与generation全部相同时有效', () => {
     const editor = contractInput<Editor>({});
+    const schema = createWorldforgeEditorSchema();
     const context = createDraftSaveContext({
       projectId: 'project-a',
       chapterId: 'chapter-a',
@@ -112,7 +114,7 @@ describe('M10-13 Writing上下文所有权', () => {
       baseRevision: 1,
       editor,
       editorGeneration: 3,
-      documentFingerprint: '{}',
+      requestDocument: schema.node('chapterDocument', null, [schema.node('paragraph')]),
       requestSnapshot: [],
       requestedAt: 1,
     });

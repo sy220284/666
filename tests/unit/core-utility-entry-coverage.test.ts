@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ProjectSearchIndexMaintenance } from '../../packages/core-service/src/project-workspace.js';
+
 const state = vi.hoisted(() => ({
   parentListener: undefined as
     ((event: { data: unknown; ports: readonly FakeTransferredPort[] }) => void) | undefined,
@@ -13,6 +15,7 @@ const state = vi.hoisted(() => ({
   executeAppResult: { ok: true, operation: 'app.test', data: {} } as unknown,
   executeProjectResult: { ok: true, operation: 'project.test', data: {} } as unknown,
   openRuntime: vi.fn(),
+  installSearchIndexMaintenance: vi.fn(),
   executeApp: vi.fn(),
   executeProject: vi.fn(),
   processExit: vi.fn(),
@@ -134,7 +137,17 @@ vi.mock('../../packages/core-service/src/version.js', () => ({
 
 vi.mock('../../packages/core-service/src/project-workspace.js', () => ({
   ProjectWorkspaceService: class {
+    #maintenance: ProjectSearchIndexMaintenance | undefined;
+
+    installSearchIndexMaintenance(maintenance: ProjectSearchIndexMaintenance): void {
+      if (this.#maintenance) throw new Error('SEARCH_INDEX_MAINTENANCE_ALREADY_INSTALLED');
+      state.installSearchIndexMaintenance(maintenance);
+      this.#maintenance = maintenance;
+      maintenance.resume(null);
+    }
+
     async shutdown() {
+      await this.#maintenance?.pause();
       if (state.workspaceShutdownError) throw state.workspaceShutdownError;
     }
   },
@@ -218,6 +231,7 @@ describe('Core utility entry unit and integration coverage', () => {
     state.executeAppResult = { ok: true, operation: 'app.test', data: {} };
     state.executeProjectResult = { ok: true, operation: 'project.test', data: {} };
     state.openRuntime.mockClear();
+    state.installSearchIndexMaintenance.mockClear();
     state.executeApp.mockClear();
     state.executeProject.mockClear();
     state.processExit.mockClear();
@@ -265,6 +279,13 @@ describe('Core utility entry unit and integration coverage', () => {
       }),
     );
     expect(state.posted[0]).toMatchObject({ type: 'core.ready', protocolVersion: 1 });
+    expect(state.installSearchIndexMaintenance).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        resume: expect.any(Function),
+        committed: expect.any(Function),
+        pause: expect.any(Function),
+      }),
+    );
 
     state.invalidControl = true;
     state.parentListener?.({ data: { invalid: true }, ports: [] });

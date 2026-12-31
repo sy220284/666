@@ -7,7 +7,7 @@ export interface DraftSaveContext {
   readonly baseRevision: number;
   readonly editor: Editor;
   readonly editorGeneration: number;
-  readonly documentFingerprint: string;
+  readonly requestDocument: Editor['state']['doc'];
   readonly blockIdentityMap: ReadonlyMap<string, string | null>;
   readonly requestSnapshot: readonly DraftSnapshotEditorBlock[];
   readonly requestedAt: number;
@@ -20,7 +20,7 @@ interface DraftSaveContextInput {
   readonly baseRevision: number;
   readonly editor: Editor;
   readonly editorGeneration: number;
-  readonly documentFingerprint: string;
+  readonly requestDocument: Editor['state']['doc'];
   readonly requestSnapshot: readonly DraftSnapshotEditorBlock[];
   readonly requestedAt?: number;
 }

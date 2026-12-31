@@ -163,6 +163,31 @@ export function prepareProjectClone(database: DatabaseSync, timestamp: string): 
     deleteAll(database, available, table);
   }
   deleteAll(database, available, 'search_index_queue');
+  if (available.has('search_index_queue')) {
+    // A clone has no derived rows at all. Seed the complete queue rather than
+    // allowing a later incremental edit to make a partial index appear ready.
+    const schema = available.has('schema_migrations')
+      ? database.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()
+      : undefined;
+    const sources = [
+      ['draft', 'drafts'],
+      ['version', 'versions'],
+      ['entity', 'entities'],
+      ['research', 'research_notes'],
+    ] as const;
+    for (const [source, table] of sources) {
+      if (!available.has(table) || (source === 'research' && Number(schema?.version ?? 0) < 45))
+        continue;
+      database.prepare(
+        `INSERT INTO search_index_queue(
+            id, target_type, target_id, operation, status, attempt_count,
+            last_error_code, created_at, updated_at
+          )
+          SELECT ? || id, ?, id, 'upsert', 'pending', 0, NULL, ?, ?
+            FROM ${quoteIdentifier(table)}`,
+      ).run(`clone-${source}-`, source, timestamp, timestamp);
+    }
+  }
   if (available.has('search_index_state')) {
     database
       .prepare(

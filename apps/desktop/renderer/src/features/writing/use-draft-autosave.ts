@@ -8,10 +8,9 @@ import {
 
 import type { Chapter, DraftDocument } from '@worldforge/contracts';
 import {
-  assertEditorNodeMetadata,
   buildDraftPatchOperations,
   synchronizePersistedBlockMetadata,
-  tiptapJsonToDraftSnapshot,
+  draftDocumentToSnapshot,
   type DraftAutosaveCoordinator,
   type Editor,
 } from '@worldforge/editor-core';
@@ -66,10 +65,8 @@ export function useDraftAutosave(input: UseDraftAutosaveInput) {
     if (input.composing.current || instance.view.composing) return false;
     let saveContext: DraftSaveContext | null = null;
     try {
-      const json = instance.getJSON();
-      const signature = JSON.stringify(json);
-      assertEditorNodeMetadata(json);
-      const nextBlocks = tiptapJsonToDraftSnapshot(json, input.temporaryClientBlockId);
+      const requestDocument = instance.state.doc;
+      const nextBlocks = draftDocumentToSnapshot(requestDocument, input.temporaryClientBlockId);
       saveContext = createDraftSaveContext({
         projectId: input.projectId,
         chapterId: currentChapter.id,
@@ -77,7 +74,7 @@ export function useDraftAutosave(input: UseDraftAutosaveInput) {
         baseRevision: currentDraft.revision,
         editor: instance,
         editorGeneration: input.editorGeneration.current,
-        documentFingerprint: signature,
+        requestDocument,
         requestSnapshot: nextBlocks,
       });
       const operations = buildDraftPatchOperations(persistedEditorBlocks(currentDraft), nextBlocks);
@@ -99,6 +96,9 @@ export function useDraftAutosave(input: UseDraftAutosaveInput) {
         );
         return false;
       }
+      // Compare the immutable request document before synchronizing server metadata.
+      // Metadata-only hash/id changes are not new author input.
+      const editorChanged = !instance.state.doc.eq(saveContext.requestDocument);
       input.activeDraft.current = result.data;
       input.setDraft(result.data);
       input.synchronizing.current = true;
@@ -112,7 +112,7 @@ export function useDraftAutosave(input: UseDraftAutosaveInput) {
       const persistedRevision = result.data.revision;
       return reportPersistedDraft({
         revision: persistedRevision,
-        editorChanged: JSON.stringify(instance.getJSON()) !== saveContext.documentFingerprint,
+        editorChanged,
         saveContinuation: input.saveContinuation,
         canCommit: () =>
           saveContext !== null &&

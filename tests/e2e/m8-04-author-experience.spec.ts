@@ -123,9 +123,22 @@ test('写作辅助精准跳转场景节拍并恢复来源位置与焦点', async
     // At a medium-width window the context panel may sit below the manuscript.
     // Record the actual position from which the author can activate the scene link.
     await sourceButton.scrollIntoViewIfNeeded();
-    const sourceScrollTop = await page
-      .locator('.react-main')
-      .evaluate((element) => element.scrollTop);
+    const measureSource = () =>
+      sourceButton.evaluate((element) => {
+        const container = element.closest<HTMLElement>('.react-main');
+        if (!container) throw new Error('SOURCE_SCROLL_CONTAINER_MISSING');
+        const scrollTop = Math.round(container.scrollTop);
+        const viewportTop = Math.round(
+          element.getBoundingClientRect().top - container.getBoundingClientRect().top,
+        );
+        return {
+          scrollTop,
+          viewportTop,
+          documentTop: viewportTop + scrollTop,
+          maxScrollTop: Math.max(0, Math.round(container.scrollHeight - container.clientHeight)),
+        };
+      });
+    const original = await measureSource();
     await sourceButton.click();
 
     await expect(page.locator(`[data-scene-beat-navigation="${beatId}"]`)).toContainText(
@@ -134,9 +147,29 @@ test('写作辅助精准跳转场景节拍并恢复来源位置与焦点', async
     await page.locator('[data-navigation-return] button').click();
     await expect(page.locator('[data-writing-workbench]')).toBeVisible();
     await expect(sourceButton).toBeFocused();
+    // An automatically repaired search index can remove its status banner
+    // between routes. A changed layout must preserve the exact relative target
+    // position; when layout is unchanged the old exact scrollTop still applies.
     await expect
-      .poll(() => page.locator('.react-main').evaluate((element) => element.scrollTop))
-      .toBe(sourceScrollTop);
+      .poll(async () => {
+        const returned = await measureSource();
+        const requested = original.scrollTop + returned.documentTop - original.documentTop;
+        const expected = Math.max(0, Math.min(returned.maxScrollTop, requested));
+        return {
+          scrollDelta: returned.scrollTop - expected,
+          viewportDelta: returned.viewportTop - (original.viewportTop + requested - expected),
+        };
+      })
+      .toEqual({ scrollDelta: 0, viewportDelta: 0 });
+    const returned = await measureSource();
+    await test.info().attach('author-return-geometry', {
+      body: JSON.stringify({
+        original,
+        returned,
+        layoutDelta: returned.documentTop - original.documentTop,
+      }),
+      contentType: 'application/json',
+    });
   } finally {
     await closeGracefully(application);
   }

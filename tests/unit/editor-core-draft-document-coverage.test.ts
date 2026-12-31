@@ -13,13 +13,13 @@ import {
   redoWorldforgeEditor,
   selectedWorldforgeBlockLocked,
   splitWorldforgeBlock,
-  synchronizePersistedBlockMetadata,
   tiptapJsonToDraftSnapshot,
   toggleWorldforgeBlockLock,
   toggleWorldforgeEditorBlockLock,
   undoWorldforgeEditor,
   type PersistedEditorBlock,
 } from '../../packages/editor-core/src/draft-document.js';
+import { synchronizePersistedBlockMetadata } from '../../packages/editor-core/src/persisted-metadata-sync.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 
 const persisted = (
@@ -300,8 +300,9 @@ describe('Editor Core draft command and metadata coverage', () => {
     expect(joinWorldforgeBlockBackward(nonEmptySelection)).toBe(false);
   });
 
-  it('synchronizes persisted metadata and rejects count/type mismatches', () => {
-    let state = stateFor();
+  it('synchronizes persisted metadata only for the exact request and preserves later type', () => {
+    let state = stateFor({ id: null });
+    const request = tiptapJsonToDraftSnapshot(state.doc.toJSON());
     const editor = {
       get state() {
         return state;
@@ -315,23 +316,36 @@ describe('Editor Core draft command and metadata coverage', () => {
     const synchronizedEditor =
       contractInput<Parameters<typeof synchronizePersistedBlockMetadata>[0]>(editor);
     expect(
-      synchronizePersistedBlockMetadata(synchronizedEditor, [
-        persisted('server-id', { source: 'imported', locked: true, contentHash: 'server-hash' }),
-      ]),
+      synchronizePersistedBlockMetadata(
+        synchronizedEditor,
+        [
+          persisted('server-id', {
+            clientBlockId: 'client-1',
+            source: 'imported',
+            locked: true,
+            contentHash: 'server-hash',
+          }),
+        ],
+        request,
+      ),
     ).toBe(true);
     expect(state.doc.firstChild?.attrs).toMatchObject({
       logicalBlockId: 'server-id',
-      clientBlockId: 'server-id',
+      clientBlockId: 'client-1',
       source: 'imported',
       locked: true,
       contentHash: 'server-hash',
     });
-    expect(synchronizePersistedBlockMetadata(synchronizedEditor, [])).toBe(false);
+    expect(synchronizePersistedBlockMetadata(synchronizedEditor, [], request)).toBe(false);
     expect(
-      synchronizePersistedBlockMetadata(synchronizedEditor, [
-        persisted('server-id', { blockType: 'heading' }),
-      ]),
-    ).toBe(false);
+      synchronizePersistedBlockMetadata(
+        synchronizedEditor,
+        [persisted('server-id', { blockType: 'heading', source: 'ai' })],
+        [],
+      ),
+    ).toBe(true);
+    expect(state.doc.firstChild?.type.name).toBe('paragraph');
+    expect(state.doc.firstChild?.attrs.source).toBe('imported');
   });
 
   it('wraps history commands without requiring a history item', () => {

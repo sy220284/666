@@ -43,7 +43,11 @@ import {
   type SearchIndexTarget,
 } from './search-index-model.js';
 import { authoritativeItem, authoritativeLike, ftsHits } from './search-index-query.js';
-import { indexTarget } from './search-index-writer.js';
+import {
+  indexDraftIncremental,
+  indexTarget,
+  readIndexedDraftBatch,
+} from './search-index-writer.js';
 import { sqliteResult } from '../database/sqlite-result.js';
 
 export class SearchIndexService {
@@ -82,18 +86,39 @@ export class SearchIndexService {
       let succeeded = 0;
       let failed = 0;
       let lastErrorCode: string | null = null;
-      for (const row of rows) {
+      const batchSize = 8;
+      let indexedDrafts: ReturnType<typeof readIndexedDraftBatch> | null = null;
+      for (const [index, row] of rows.entries()) {
+        if (index % batchSize === 0) {
+          const draftIds = rows
+            .slice(index, index + batchSize)
+            .filter((queued) => queued.targetType === 'draft')
+            .map((queued) => queued.targetId);
+          try {
+            indexedDrafts = readIndexedDraftBatch(connection, draftIds);
+          } catch {
+            // A malformed derived row cannot be reconciled safely. Each target
+            // falls back to its existing authoritative replacement path.
+            indexedDrafts = null;
+          }
+        }
         const target: SearchIndexTarget = {
           targetType: row.targetType,
           targetId: row.targetId,
           operation: row.operation,
         };
+        connection.exec('SAVEPOINT search_index_target');
         try {
           this.#faultInjector?.(target);
-          indexTarget(connection, input.projectId, target);
+          const indexed = indexedDrafts?.get(target.targetId);
+          if (target.targetType === 'draft' && indexed)
+            indexDraftIncremental(connection, input.projectId, target, indexed);
+          else indexTarget(connection, input.projectId, target);
           connection.prepare('DELETE FROM search_index_queue WHERE id = ?').run(row.id);
+          connection.exec('RELEASE search_index_target');
           succeeded += 1;
         } catch (error) {
+          connection.exec('ROLLBACK TO search_index_target; RELEASE search_index_target');
           lastErrorCode = failureCode(error);
           connection
             .prepare(
@@ -197,31 +222,32 @@ export class SearchIndexService {
       let failedCount = 0;
       let lastErrorCode: string | null = null;
       for (const target of targets) {
+        connection.exec('SAVEPOINT search_index_target');
         try {
           this.#faultInjector?.(target);
           indexTarget(connection, projectId, target, 'rebuild');
+          connection.exec('RELEASE search_index_target');
           counts[target.targetType] += 1;
         } catch (error) {
+          connection.exec('ROLLBACK TO search_index_target; RELEASE search_index_target');
           failedCount += 1;
           lastErrorCode = failureCode(error);
-          if (target.targetType !== 'research') {
-            connection
-              .prepare(
-                `INSERT INTO search_index_queue(
+          connection
+            .prepare(
+              `INSERT INTO search_index_queue(
                    id, target_type, target_id, operation, status, attempt_count,
                    last_error_code, created_at, updated_at
                  ) VALUES(?, ?, ?, ?, 'failed', 1, ?, ?, ?)`,
-              )
-              .run(
-                `rebuild-${target.targetType}-${target.targetId}`,
-                target.targetType,
-                target.targetId,
-                target.operation,
-                lastErrorCode,
-                now,
-                now,
-              );
-          }
+            )
+            .run(
+              `rebuild-${target.targetType}-${target.targetId}`,
+              target.targetType,
+              target.targetId,
+              target.operation,
+              lastErrorCode,
+              now,
+              now,
+            );
         }
       }
       const status = failedCount === 0 ? 'ready' : 'stale';

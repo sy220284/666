@@ -12,8 +12,8 @@ function deleteTarget(connection: DatabaseSync, target: SearchIndexTarget): void
   connection.prepare(statements[target.targetType]).run(target.targetId);
 }
 
-function indexDraft(connection: DatabaseSync, projectId: string, draftId: string): void {
-  const rows = connection
+function draftRows(connection: DatabaseSync, projectId: string, draftId: string) {
+  return connection
     .prepare(
       `SELECT draft.id AS draftId, block.logical_block_id AS logicalBlockId,
               chapter.id AS chapterId, chapter.title, block.text AS body
@@ -25,22 +25,108 @@ function indexDraft(connection: DatabaseSync, projectId: string, draftId: string
           AND chapter.deleted_at IS NULL AND volume.deleted_at IS NULL
         ORDER BY block.order_key, block.id`,
     )
-    .all(draftId, projectId);
+    .all(draftId, projectId)
+    .map((row, index) => ({
+      draftId: text(row.draftId, 'draftId'),
+      logicalBlockId: text(row.logicalBlockId, 'logicalBlockId'),
+      chapterId: text(row.chapterId, 'chapterId'),
+      title: index === 0 ? text(row.title, 'title') : '',
+      body: text(row.body, 'body'),
+    }));
+}
+
+type DraftIndexRow = ReturnType<typeof draftRows>[number];
+type IndexedDraftRow = DraftIndexRow & {
+  readonly rowid: bigint | number;
+  readonly projectId: string;
+};
+
+function insertDraftRows(
+  connection: DatabaseSync,
+  projectId: string,
+  rows: readonly DraftIndexRow[],
+): void {
   const insert = connection.prepare(
     `INSERT INTO fts_draft_blocks(
        project_id, draft_id, logical_block_id, chapter_id, title, body
      ) VALUES(?, ?, ?, ?, ?, ?)`,
   );
-  for (const [index, row] of rows.entries()) {
-    insert.run(
-      projectId,
-      text(row.draftId, 'draftId'),
-      text(row.logicalBlockId, 'logicalBlockId'),
-      text(row.chapterId, 'chapterId'),
-      index === 0 ? text(row.title, 'title') : '',
-      text(row.body, 'body'),
-    );
+  for (const row of rows) {
+    insert.run(projectId, row.draftId, row.logicalBlockId, row.chapterId, row.title, row.body);
   }
+}
+
+function indexDraft(connection: DatabaseSync, projectId: string, draftId: string): void {
+  insertDraftRows(connection, projectId, draftRows(connection, projectId, draftId));
+}
+
+/** One scan of the unindexed FTS target ID per bounded batch. */
+export function readIndexedDraftBatch(
+  connection: DatabaseSync,
+  draftIds: readonly string[],
+): ReadonlyMap<string, readonly IndexedDraftRow[]> {
+  const grouped = new Map<string, IndexedDraftRow[]>(draftIds.map((id) => [id, []]));
+  if (draftIds.length === 0) return grouped;
+  const rows = connection
+    .prepare(
+      `SELECT rowid, project_id AS projectId, draft_id AS draftId,
+            logical_block_id AS logicalBlockId, chapter_id AS chapterId, title, body
+       FROM fts_draft_blocks WHERE draft_id IN (${draftIds.map(() => '?').join(',')})`,
+    )
+    .all(...draftIds);
+  for (const row of rows) {
+    const draftId = text(row.draftId, 'draftId');
+    const target = grouped.get(draftId);
+    if (!target) throw new Error('SEARCH_INDEX_UNEXPECTED_DRAFT');
+    if (typeof row.rowid !== 'bigint' && typeof row.rowid !== 'number')
+      throw new Error('SEARCH_INDEX_INVALID_ROWID');
+    target.push({
+      rowid: row.rowid,
+      projectId: text(row.projectId, 'projectId'),
+      draftId,
+      logicalBlockId: text(row.logicalBlockId, 'logicalBlockId'),
+      chapterId: text(row.chapterId, 'chapterId'),
+      title: text(row.title, 'title'),
+      body: text(row.body, 'body'),
+    });
+  }
+  return grouped;
+}
+
+export function indexDraftIncremental(
+  connection: DatabaseSync,
+  projectId: string,
+  target: SearchIndexTarget,
+  indexed: readonly IndexedDraftRow[],
+): void {
+  const desired =
+    target.operation === 'delete' ? [] : draftRows(connection, projectId, target.targetId);
+  const old = new Map(indexed.map((row) => [row.logicalBlockId, row]));
+  if (
+    old.size !== indexed.length ||
+    indexed.some((row) => row.projectId !== projectId || row.draftId !== target.targetId)
+  ) {
+    // Duplicate/cross-project derived rows cannot be safely reconciled by logical ID.
+    deleteTarget(connection, target);
+    insertDraftRows(connection, projectId, desired);
+    return;
+  }
+  const remove = connection.prepare('DELETE FROM fts_draft_blocks WHERE rowid = ?');
+  const toInsert: DraftIndexRow[] = [];
+  for (const row of desired) {
+    const prior = old.get(row.logicalBlockId);
+    if (!prior) {
+      toInsert.push(row);
+      continue;
+    }
+    old.delete(row.logicalBlockId);
+    if (prior.chapterId === row.chapterId && prior.title === row.title && prior.body === row.body)
+      continue;
+    remove.run(prior.rowid);
+    toInsert.push(row);
+  }
+  for (const row of old.values()) remove.run(row.rowid);
+  insertDraftRows(connection, projectId, toInsert);
 }
 
 function indexVersion(connection: DatabaseSync, projectId: string, versionId: string): void {

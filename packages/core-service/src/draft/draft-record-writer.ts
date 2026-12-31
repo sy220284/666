@@ -59,6 +59,15 @@ export function persistBlocks(
   }
 
   const existing = new Set(before.map((block) => block.logicalBlockId));
+  const stored = new Map(
+    connection
+      .prepare(
+        `SELECT logical_block_id, order_key, block_type, text, attributes_json, source,
+              locked, content_hash, revision FROM draft_blocks WHERE draft_id = ?`,
+      )
+      .all(draftId)
+      .map((row) => [row.logical_block_id, row] as const),
+  );
   const insert = connection.prepare(
     `INSERT INTO draft_blocks(
        id, draft_id, logical_block_id, order_key, block_type, text, attributes_json,
@@ -83,6 +92,21 @@ export function persistBlocks(
       block.revision,
     ] as const;
     if (existing.has(block.logicalBlockId)) {
+      const row = stored.get(block.logicalBlockId);
+      // Compare actual persisted fields, not only the canonical read view: legacy hashes,
+      // noncanonical attributes/text and nonstandard order keys still need normalization.
+      if (
+        row &&
+        String(row.order_key) === String(values[0]) &&
+        row.block_type === values[1] &&
+        row.text === values[2] &&
+        row.attributes_json === values[3] &&
+        row.source === values[4] &&
+        String(row.locked) === String(values[5]) &&
+        row.content_hash === values[6] &&
+        String(row.revision) === String(values[7])
+      )
+        continue;
       const result = update.run(...values, draftId, block.logicalBlockId);
       if (Number(result.changes) !== 1) {
         throw new DraftServiceError(

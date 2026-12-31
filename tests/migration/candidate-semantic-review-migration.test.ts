@@ -8,6 +8,10 @@ import { ConstraintPackageSchema } from '@worldforge/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { openAppRuntime } from '../../packages/core-service/src/app-runtime.js';
+import {
+  latestMigrationVersion,
+  loadMigrations,
+} from '../../packages/core-service/src/database/index.js';
 import { DraftService } from '../../packages/core-service/src/draft.js';
 import { GenerationRunService } from '../../packages/core-service/src/generation-run.js';
 import { ProjectStructureService } from '../../packages/core-service/src/project-structure.js';
@@ -18,6 +22,7 @@ describe('M13 candidate semantic review migration 0039', () => {
   it('preserves an existing owned candidate result reference and protects the new review scope', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'worldforge-candidate-review-migration-'));
     const historical = path.join(root, 'migrations-v38');
+    const currentMigrations = await loadMigrations('migrations/project', 'project');
     const parent = path.join(root, 'projects');
     const clock = { now: () => new Date('2026-07-18T03:30:00.000Z') };
     await mkdir(parent, { recursive: true });
@@ -90,7 +95,7 @@ describe('M13 candidate semantic review migration 0039', () => {
       const candidateId = result.candidate.candidateId;
       await old.shutdown();
       const opened = await next.open(randomUUID(), { workspacePath: project.workspacePath });
-      expect(opened.schemaVersion).toBe(44);
+      expect(opened.schemaVersion).toBe(latestMigrationVersion(currentMigrations));
       await next.shutdown();
       const database = new DatabaseSync(path.join(project.workspacePath, 'project.sqlite'));
       try {

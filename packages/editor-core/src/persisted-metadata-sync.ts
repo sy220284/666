@@ -117,16 +117,16 @@ export function synchronizePersistedBlockMetadata(
     const savedSnapshotStillCurrent = savedBlock
       ? nodeMatchesSnapshot(node, savedBlock)
       : nodeMatchesPersisted(node, block);
-    transaction.setNodeMarkup(
-      offset,
-      undefined,
-      metadataForCurrentNode(node, block, savedSnapshotStillCurrent),
-    );
+    const metadata = metadataForCurrentNode(node, block, savedSnapshotStillCurrent);
+    if (Object.entries(metadata).some(([key, value]) => node.attrs[key] !== value)) {
+      transaction.setNodeMarkup(offset, undefined, metadata);
+    }
     usedPersistedIds.add(block.logicalBlockId);
     synchronized += 1;
   });
 
   if (synchronized === 0) return false;
+  if (!transaction.docChanged) return true;
   transaction.setMeta('addToHistory', false);
   transaction.setMeta(LOCK_COMMAND_META, true);
   editor.view.dispatch(transaction);

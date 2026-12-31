@@ -29,7 +29,6 @@ import {
   activeDraft,
   ensureStoredHashes,
   readDocument,
-  readWorkingBlocks,
 } from './draft-record-reader.js';
 import { replayDocument } from './draft-patch-replay.js';
 import { persistBlocks } from './draft-record-writer.js';
@@ -72,7 +71,7 @@ export class DraftPatchService {
         return replayDocument(valid.projectId, valid.chapterId, draft, replay, valid);
       }
 
-      ensureStoredHashes(connection, draft.id);
+      const before = ensureStoredHashes(connection, draft.id);
       if (draft.revision !== valid.baseRevision) {
         throw new DraftServiceError(
           'DRAFT_REVISION_CONFLICT',
@@ -86,7 +85,6 @@ export class DraftPatchService {
         );
       }
 
-      const before = readWorkingBlocks(connection, draft.id);
       const after = before.map((block) => ({ ...block }));
       const committedRevision = draft.revision + 1;
       const directLockConflicts: DraftLockConflict[] = [];

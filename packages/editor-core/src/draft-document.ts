@@ -173,65 +173,55 @@ function logicalBlockId(node: ProseMirrorNode): string | null {
   return optionalString(node.attrs.logicalBlockId);
 }
 
-function persistedOrder(document: ProseMirrorNode): readonly string[] {
-  const result: string[] = [];
-  document.forEach((node) => {
-    const id = logicalBlockId(node);
-    if (id) result.push(id);
-  });
-  return result;
-}
-
 function lockedBlocksPreserved(
   previous: ProseMirrorNode,
   next: ProseMirrorNode,
   allowLockToggle: boolean,
 ): boolean {
-  const nextById = new Map<string, ProseMirrorNode>();
-  next.forEach((node) => {
+  const nextById = new Map<string, { node: ProseMirrorNode; index: number }>();
+  for (let index = 0; index < next.childCount; index += 1) {
+    const node = next.child(index);
     const id = logicalBlockId(node);
-    if (id) nextById.set(id, node);
-  });
-  const previousOrder = persistedOrder(previous);
-  const nextOrder = persistedOrder(next);
-  const nextIndex = new Map(nextOrder.map((id, index) => [id, index]));
+    if (!id) continue;
+    if (nextById.has(id)) return false;
+    nextById.set(id, { node, index });
+  }
 
-  let valid = true;
-  previous.forEach((node) => {
-    if (!valid || node.attrs.locked !== true) return;
+  // A locked block may not cross ANY retained persisted block. The maximum
+  // next-position in its original prefix and minimum in its original suffix
+  // prove the two strict ordering constraints in linear time.
+  let prefixMax = -1;
+  const previousIds = new Set<string>();
+  for (let index = 0; index < previous.childCount; index += 1) {
+    const node = previous.child(index);
+    const id = logicalBlockId(node);
+    if (id && previousIds.has(id)) return false;
+    if (id) previousIds.add(id);
+    const candidate = id ? nextById.get(id) : undefined;
+    if (node.attrs.locked === true) {
+      if (!candidate || candidate.index <= prefixMax) return false;
+      const nextNode = candidate.node;
+      const sameSemanticContent =
+        node.type.name === nextNode.type.name &&
+        node.textContent === nextNode.textContent &&
+        node.attrs.source === nextNode.attrs.source &&
+        (node.type.name !== 'heading' || node.attrs.headingLevel === nextNode.attrs.headingLevel);
+      if (!sameSemanticContent || (!allowLockToggle && nextNode.attrs.locked !== true))
+        return false;
+    }
+    if (candidate) prefixMax = Math.max(prefixMax, candidate.index);
+  }
+
+  let suffixMin = next.childCount;
+  for (let index = previous.childCount - 1; index >= 0; index -= 1) {
+    const node = previous.child(index);
     const id = logicalBlockId(node);
     const candidate = id ? nextById.get(id) : undefined;
-    if (!id || !candidate) {
-      valid = false;
-      return;
-    }
-    const sameSemanticContent =
-      node.type.name === candidate.type.name &&
-      node.textContent === candidate.textContent &&
-      node.attrs.source === candidate.attrs.source &&
-      (node.type.name !== 'heading' || node.attrs.headingLevel === candidate.attrs.headingLevel);
-    if (!sameSemanticContent || (!allowLockToggle && candidate.attrs.locked !== true)) {
-      valid = false;
-      return;
-    }
-    const oldIndex = previousOrder.indexOf(id);
-    const newIndex = nextIndex.get(id);
-    if (newIndex === undefined) {
-      valid = false;
-      return;
-    }
-    for (const otherId of previousOrder) {
-      const otherNewIndex = nextIndex.get(otherId);
-      if (otherId === id || otherNewIndex === undefined) continue;
-      if (
-        Math.sign(oldIndex - previousOrder.indexOf(otherId)) !== Math.sign(newIndex - otherNewIndex)
-      ) {
-        valid = false;
-        return;
-      }
-    }
-  });
-  return valid;
+    if (!candidate) continue;
+    if (node.attrs.locked === true && candidate.index >= suffixMin) return false;
+    suffixMin = Math.min(suffixMin, candidate.index);
+  }
+  return true;
 }
 
 function createWorldforgeLockGuardPlugin(): Plugin {
@@ -479,6 +469,35 @@ export function documentToTiptapJson(blocks: readonly PersistedEditorBlock[]): J
   };
 }
 
+function snapshotBlock(
+  type: string | undefined,
+  attrs: Record<string, unknown>,
+  getText: () => string,
+  clientBlockIdFactory: () => string,
+): DraftSnapshotEditorBlock {
+  if (!supportedBlockTypes.has(type as WorldforgeBlockType)) {
+    throw new RangeError(`Unsupported editor block: ${type ?? 'unknown'}`);
+  }
+  const blockType = type as WorldforgeBlockType;
+  const logicalId = optionalString(attrs.logicalBlockId);
+  const clientBlockId = optionalString(attrs.clientBlockId) ?? logicalId ?? clientBlockIdFactory();
+  const headingLevel = Number(attrs.headingLevel);
+  return {
+    clientBlockId,
+    logicalBlockId: logicalId,
+    blockType,
+    text: blockType === 'separator' ? '' : getText(),
+    attributes:
+      blockType === 'heading' &&
+      Number.isInteger(headingLevel) &&
+      headingLevel >= 1 &&
+      headingLevel <= 6
+        ? { headingLevel }
+        : {},
+    locked: attrs.locked === true,
+  };
+}
+
 export function tiptapJsonToDraftSnapshot(
   document: JSONContent,
   clientBlockIdFactory: () => string = temporaryClientBlockId,
@@ -486,32 +505,43 @@ export function tiptapJsonToDraftSnapshot(
   if (document.type !== 'chapterDocument' || !document.content || document.content.length === 0) {
     throw new RangeError('The editor document must contain at least one supported block.');
   }
-  return document.content.map((node) => {
-    if (!supportedBlockTypes.has(node.type as WorldforgeBlockType)) {
-      throw new RangeError(`Unsupported editor block: ${node.type ?? 'unknown'}`);
+  return document.content.map((node) =>
+    snapshotBlock(node.type, node.attrs ?? {}, () => textContent(node), clientBlockIdFactory),
+  );
+}
+
+const blockSnapshots = new WeakMap<ProseMirrorNode, DraftSnapshotEditorBlock>();
+
+/** Build a request-owned snapshot without reserializing immutable, unchanged nodes. */
+export function draftDocumentToSnapshot(
+  document: ProseMirrorNode,
+  clientBlockIdFactory: () => string = temporaryClientBlockId,
+): DraftSnapshotEditorBlock[] {
+  if (document.type.name !== 'chapterDocument' || document.childCount === 0) {
+    throw new RangeError('The editor document must contain at least one supported block.');
+  }
+  const blocks: DraftSnapshotEditorBlock[] = [];
+  document.forEach((node) => {
+    const cached = blockSnapshots.get(node);
+    if (cached) {
+      blocks.push(cached);
+      return;
     }
-    const blockType = node.type as WorldforgeBlockType;
-    const attrs = node.attrs ?? {};
-    const logicalId = optionalString(attrs.logicalBlockId);
-    const clientBlockId =
-      optionalString(attrs.clientBlockId) ?? logicalId ?? clientBlockIdFactory();
-    const text = blockType === 'separator' ? '' : textContent(node);
-    const headingLevel = Number(attrs.headingLevel);
-    return {
-      clientBlockId,
-      logicalBlockId: logicalId,
-      blockType,
-      text,
-      attributes:
-        blockType === 'heading' &&
-        Number.isInteger(headingLevel) &&
-        headingLevel >= 1 &&
-        headingLevel <= 6
-          ? { headingLevel }
-          : {},
-      locked: attrs.locked === true,
-    };
+    assertBlockMetadata(node.type.name, node.attrs);
+    const block = snapshotBlock(
+      node.type.name,
+      node.attrs,
+      () => node.textContent,
+      clientBlockIdFactory,
+    );
+    const immutable = Object.freeze({ ...block, attributes: Object.freeze(block.attributes) });
+    // Missing ids need the caller's factory, so they cannot be memoized.
+    if (optionalString(node.attrs.clientBlockId) || optionalString(node.attrs.logicalBlockId)) {
+      blockSnapshots.set(node, immutable);
+    }
+    blocks.push(immutable);
   });
+  return blocks;
 }
 
 export function plainTextToTiptapContent(
@@ -530,38 +560,6 @@ export function plainTextToTiptapContent(
   );
 }
 
-export function synchronizePersistedBlockMetadata(
-  editor: Editor,
-  blocks: readonly PersistedEditorBlock[],
-): boolean {
-  if (editor.state.doc.childCount !== blocks.length) return false;
-  const transaction = editor.state.tr;
-  let matches = true;
-  editor.state.doc.forEach((node, offset, index) => {
-    const block = blocks[index];
-    if (!block || node.type.name !== block.blockType) {
-      matches = false;
-      return;
-    }
-    transaction.setNodeMarkup(offset, undefined, {
-      ...node.attrs,
-      logicalBlockId: block.logicalBlockId,
-      clientBlockId: block.logicalBlockId,
-      source: block.source,
-      locked: block.locked,
-      contentHash: block.contentHash,
-      ...(block.blockType === 'heading'
-        ? { headingLevel: block.attributes.headingLevel ?? 2 }
-        : {}),
-    });
-  });
-  if (!matches) return false;
-  transaction.setMeta('addToHistory', false);
-  transaction.setMeta(LOCK_COMMAND_META, true);
-  editor.view.dispatch(transaction);
-  return true;
-}
-
 export function undoWorldforgeEditor(editor: Editor): boolean {
   return undoWorldforgeCommand(editor.state, editor.view.dispatch);
 }
@@ -569,18 +567,22 @@ export function redoWorldforgeEditor(editor: Editor): boolean {
   return redoWorldforgeCommand(editor.state, editor.view.dispatch);
 }
 
+function assertBlockMetadata(type: string | undefined, attrs: Record<string, unknown>): void {
+  if (!supportedBlockTypes.has(type as WorldforgeBlockType)) {
+    throw new RangeError(`Unsupported editor block: ${type ?? 'unknown'}`);
+  }
+  const source = attrs.source;
+  if (source !== undefined && !supportedSources.has(source as WorldforgeBlockSource)) {
+    throw new RangeError(`Unsupported editor source: ${String(source)}`);
+  }
+  const locked = attrs.locked;
+  if (locked !== undefined && typeof locked !== 'boolean') {
+    throw new RangeError('Editor locked metadata must be boolean.');
+  }
+}
+
 export function assertEditorNodeMetadata(document: JSONContent): void {
   for (const node of document.content ?? []) {
-    if (!supportedBlockTypes.has(node.type as WorldforgeBlockType)) {
-      throw new RangeError(`Unsupported editor block: ${node.type ?? 'unknown'}`);
-    }
-    const source = node.attrs?.source;
-    if (source !== undefined && !supportedSources.has(source as WorldforgeBlockSource)) {
-      throw new RangeError(`Unsupported editor source: ${String(source)}`);
-    }
-    const locked = node.attrs?.locked;
-    if (locked !== undefined && typeof locked !== 'boolean') {
-      throw new RangeError('Editor locked metadata must be boolean.');
-    }
+    assertBlockMetadata(node.type, node.attrs ?? {});
   }
 }

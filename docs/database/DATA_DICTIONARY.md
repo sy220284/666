@@ -62,24 +62,24 @@ Candidate完整度：`complete | partial`
 
 ## 4. 设定与连续性
 
-| 名称                | 定义                                                                  |
-| ------------------- | --------------------------------------------------------------------- |
-| Entity              | 人物、地点、势力、道具、能力、规则、事件或自定义对象                  |
-| CanonFact           | 作者确认的稳定事实，AI不能直接修改                                    |
-| EntityState         | Entity在章节区间内生效的动态状态记录；当前值与历史值分离              |
-| EvidenceAnchor      | 指向Chapter、SceneBeat、Version、Entity或logicalBlock的项目内证据锚点 |
-| TimelineEvent       | 有起止、精度、人物角色、地点、章节、归档状态和前置依赖的事件          |
-| TimelineEntityRole  | TimelineEvent中的`participant`、`witness`或`subject`关系              |
-| KnowledgeState      | 人物在章节区间内对信息的知道、相信、怀疑、误解或未知状态              |
-| CharacterRelationship | 两个人物之间带章节区间、分类、自由标签、来源定稿与证据的权威关系历史 |
-| Foreshadowing       | 有埋设、强化、揭示和取消生命周期的伏笔                                |
-| CharacterArc        | 人物长期成长、黑化、觉醒、堕落、救赎或自定义弧光                      |
-| ArcMilestone        | 弧光中的可确认里程碑节点                                              |
-| EndingSnapshot      | 定稿后供下一章读取的最小连续性入口                                    |
-| StateProposal       | AI或规则提出并等待作者裁决的统一人物与世界变化候选                    |
-| ValidationException | 作者确认并可跨扫描复用的受控校验例外                                  |
-| DerivedInvalidation | 旧章语义变化对后续快照、校验和缓存造成的失效记录                      |
-| stale               | 派生数据因上游修改而过期，不能继续当作有效输入                        |
+| 名称                  | 定义                                                                  |
+| --------------------- | --------------------------------------------------------------------- |
+| Entity                | 人物、地点、势力、道具、能力、规则、事件或自定义对象                  |
+| CanonFact             | 作者确认的稳定事实，AI不能直接修改                                    |
+| EntityState           | Entity在章节区间内生效的动态状态记录；当前值与历史值分离              |
+| EvidenceAnchor        | 指向Chapter、SceneBeat、Version、Entity或logicalBlock的项目内证据锚点 |
+| TimelineEvent         | 有起止、精度、人物角色、地点、章节、归档状态和前置依赖的事件          |
+| TimelineEntityRole    | TimelineEvent中的`participant`、`witness`或`subject`关系              |
+| KnowledgeState        | 人物在章节区间内对信息的知道、相信、怀疑、误解或未知状态              |
+| CharacterRelationship | 两个人物之间带章节区间、分类、自由标签、来源定稿与证据的权威关系历史  |
+| Foreshadowing         | 有埋设、强化、揭示和取消生命周期的伏笔                                |
+| CharacterArc          | 人物长期成长、黑化、觉醒、堕落、救赎或自定义弧光                      |
+| ArcMilestone          | 弧光中的可确认里程碑节点                                              |
+| EndingSnapshot        | 定稿后供下一章读取的最小连续性入口                                    |
+| StateProposal         | AI或规则提出并等待作者裁决的统一人物与世界变化候选                    |
+| ValidationException   | 作者确认并可跨扫描复用的受控校验例外                                  |
+| DerivedInvalidation   | 旧章语义变化对后续快照、校验和缓存造成的失效记录                      |
+| stale                 | 派生数据因上游修改而过期，不能继续当作有效输入                        |
 
 Entity类型：
 
@@ -238,7 +238,7 @@ author | state_proposal
 | PromptDefinition    | 有稳定promptId和整数version的Prompt定义                                                |
 | ModelSupportProfile | Provider、模型、任务、Prompt版本组合的支持档案                                         |
 | partial Candidate   | 中断或取消后保存的不完整候选，不能直接定稿                                             |
-| StoryDigest         | 可重建的章节、卷或全书摘要；保留来源Version、新鲜度和语义修订，不是权威事实           |
+| StoryDigest         | 可重建的章节、卷或全书摘要；保留来源Version、新鲜度和语义修订，不是权威事实            |
 | StyleProfile        | 保存在类型化项目设置中的文风指令、正文样本、场景映射和统计目标                         |
 | AiTaskRoute         | 按任务登记首选连接、回退顺序和最低模型支持级别的类型化项目设置                         |
 
@@ -333,3 +333,13 @@ open | ignored_chapter | silenced_project | downgraded | false_positive | resolv
 ## 9. P1与V1.5数据
 
 研究笔记、附件、项目日记、L0—L5自动记忆和语义向量索引不属于V1.0 P0初始Schema。启动对应P1/V1.5任务时再增加术语、表和Migration。
+
+## 研究素材索引重试（Schema 45）
+
+| 名称        | 定义                                                                    |
+| ----------- | ----------------------------------------------------------------------- |
+| IndexTarget | 派生检索任务的权威对象；类型为 `draft/version/entity/research`          |
+| IndexQueue  | 每个对象仅一条持久索引任务；`pending/failed` 状态及尝试次数可跨重启保留 |
+| IndexStatus | `ready/stale/rebuilding`；所有未完成任务清空后才可标记 `ready`          |
+
+研究素材的权威内容属于 `research_notes`；全文索引与持久任务不改变作者记录。待重建或失败时查询权威素材，避免素材被部分索引隐藏。详细字段及迁移规则见 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md#研究素材索引重试0045)。

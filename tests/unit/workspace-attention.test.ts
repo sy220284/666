@@ -17,7 +17,7 @@ describe('workspace attention summary', () => {
           { status: 'open', severity: 'low' },
           { status: 'resolved', severity: 'high' },
         ],
-        searchState: { status: 'stale', failedCount: 2 },
+        searchState: { status: 'stale', pendingCount: 3, failedCount: 2 },
         backupFailures: [{ failureId: 'failure-1' }],
       }),
     ).toEqual({
@@ -27,6 +27,7 @@ describe('workspace attention summary', () => {
       openValidationCount: 2,
       highValidationCount: 1,
       searchStatus: 'stale',
+      searchPendingCount: 3,
       searchFailedCount: 2,
       backupFailureCount: 1,
       unavailableSources: [],

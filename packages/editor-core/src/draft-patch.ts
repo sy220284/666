@@ -151,35 +151,48 @@ export function buildDraftPatchOperations(
         logicalBlockId !== null && retainedIds.has(logicalBlockId),
     );
   const moves: DraftEditorPatchOperation[] = [];
-  for (const [targetIndex, logicalBlockId] of desiredRetainedOrder.entries()) {
-    const sourceIndex = retainedOrder.indexOf(logicalBlockId);
-    if (sourceIndex < 0) {
-      throw new RangeError(`Retained DraftBlock disappeared: ${logicalBlockId}`);
+  // Normal typing and local insertion/deletion do not reorder retained blocks.
+  if (retainedOrder.some((id, index) => id !== desiredRetainedOrder[index])) {
+    // After placing each desired retained block, its prefix is final. Track only the
+    // remaining suffix, removing each requested id in O(1) without indexOf/splice.
+    const remaining = new Map<string, { previous: string | null; next: string | null }>(
+      retainedOrder.map((id, index) => [
+        id,
+        {
+          previous: retainedOrder[index - 1] ?? null,
+          next: retainedOrder[index + 1] ?? null,
+        },
+      ]),
+    );
+    let head: string | null = retainedOrder[0] ?? null;
+    for (const [targetIndex, logicalBlockId] of desiredRetainedOrder.entries()) {
+      const entry = remaining.get(logicalBlockId);
+      if (!entry) throw new RangeError(`Retained DraftBlock disappeared: ${logicalBlockId}`);
+      if (head !== logicalBlockId) {
+        const previous = persistedById.get(logicalBlockId);
+        if (!previous) throw new RangeError(`Unknown persisted DraftBlock: ${logicalBlockId}`);
+        moves.push({
+          type: 'move',
+          logicalBlockId,
+          expectedHash: requiredHash(previous),
+          afterLogicalBlockId: targetIndex === 0 ? null : desiredRetainedOrder[targetIndex - 1]!,
+        });
+      }
+      if (entry.previous === null) head = entry.next;
+      else remaining.get(entry.previous)!.next = entry.next;
+      if (entry.next !== null) remaining.get(entry.next)!.previous = entry.previous;
+      remaining.delete(logicalBlockId);
     }
-    if (sourceIndex === targetIndex) continue;
-    retainedOrder.splice(sourceIndex, 1);
-    retainedOrder.splice(targetIndex, 0, logicalBlockId);
-    const previous = persistedById.get(logicalBlockId);
-    if (!previous) throw new RangeError(`Unknown persisted DraftBlock: ${logicalBlockId}`);
-    moves.push({
-      type: 'move',
-      logicalBlockId,
-      expectedHash: requiredHash(previous),
-      afterLogicalBlockId: targetIndex === 0 ? null : desiredRetainedOrder[targetIndex - 1]!,
-    });
   }
 
+  // Compute anchors while scanning forward, then emit inserts in reverse order
+  // so consecutive new blocks sharing one persisted anchor retain their layout.
   const inserts: DraftEditorPatchOperation[] = [];
-  for (let index = current.length - 1; index >= 0; index -= 1) {
-    const block = current[index]!;
-    if (block.logicalBlockId && retainedIds.has(block.logicalBlockId)) continue;
-    let afterLogicalBlockId: string | null = null;
-    for (let anchorIndex = index - 1; anchorIndex >= 0; anchorIndex -= 1) {
-      const candidate = current[anchorIndex]?.logicalBlockId;
-      if (candidate && retainedIds.has(candidate)) {
-        afterLogicalBlockId = candidate;
-        break;
-      }
+  let afterLogicalBlockId: string | null = null;
+  for (const block of current) {
+    if (block.logicalBlockId && retainedIds.has(block.logicalBlockId)) {
+      afterLogicalBlockId = block.logicalBlockId;
+      continue;
     }
     inserts.push({
       type: 'insert',
@@ -223,5 +236,5 @@ export function buildDraftPatchOperations(
       locked: true,
     }));
 
-  return [...unlocks, ...deletions, ...moves, ...inserts, ...updates, ...locks];
+  return [...unlocks, ...deletions, ...moves, ...inserts.reverse(), ...updates, ...locks];
 }

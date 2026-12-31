@@ -32,7 +32,9 @@ export function createUtilityProjectServiceContainer(
   options: UtilityProjectServiceContainerOptions,
 ): UtilityProjectServices {
   const { projectWorkspace, recovery, candidates, checkpointRequestId } = options;
-  const searchTools = new SearchToolsService(projectWorkspace, recovery, checkpointRequestId);
+  const searchTools = new SearchToolsService(projectWorkspace, recovery, checkpointRequestId, {
+    backgroundIndexMaintenance: true,
+  });
   const longformAi = new LongformAiService(projectWorkspace);
 
   return {

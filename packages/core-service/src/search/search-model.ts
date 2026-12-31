@@ -67,6 +67,7 @@ export interface DraftBlockRow {
 }
 
 export interface SearchToolsServiceOptions {
+  readonly backgroundIndexMaintenance?: boolean;
   readonly clock?: { now(): Date };
   readonly idFactory?: () => string;
 }

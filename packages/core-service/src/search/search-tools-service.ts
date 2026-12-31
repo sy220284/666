@@ -12,6 +12,7 @@ import type { DatabaseClock } from '../database/index.js';
 import type { ProjectWorkspaceService } from '../project-workspace.js';
 import type { RecoveryService } from '../recovery.js';
 import { HardenedSearchIndexService } from '../search-index-hardening.js';
+import { SearchIndexBackground } from '../search-index/search-index-background.js';
 import { ReplaceApplyOperations } from './replace-apply.js';
 import { ReplacePreviewOperations } from './replace-preview.js';
 import { SearchDictionaryOperations } from './search-dictionary-operations.js';
@@ -35,6 +36,8 @@ export class SearchToolsService {
     const clock = options.clock ?? systemClock;
     const idFactory = options.idFactory ?? randomUUID;
     const search = new HardenedSearchIndexService(workspace, options.clock ? { clock } : {});
+    if (options.backgroundIndexMaintenance)
+      workspace.installSearchIndexMaintenance(new SearchIndexBackground(search));
     this.#index = new SearchIndexOperations(search);
     this.#dictionary = new SearchDictionaryOperations(search);
     this.#preview = new ReplacePreviewOperations({ workspace, clock, idFactory });

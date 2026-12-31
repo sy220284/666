@@ -11,6 +11,7 @@ import { openAppRuntime } from '../../packages/core-service/src/app-runtime.js';
 import { ProjectWorkspaceService } from '../../packages/core-service/src/project-workspace.js';
 import { RecoveryService } from '../../packages/core-service/src/recovery.js';
 import { ResearchService } from '../../packages/core-service/src/research-service.js';
+import { SearchIndexService } from '../../packages/core-service/src/search-index.js';
 
 const temporaryDirectories: string[] = [];
 
@@ -181,9 +182,37 @@ describe('M12-02 managed artifact recovery', () => {
             )
             .get(),
         ).toMatchObject({ status: 'stale', lastIndexedAt: null });
+        expect(
+          restoredDatabase
+            .prepare('SELECT target_id AS targetId FROM search_index_queue WHERE target_type = ?')
+            .all('research'),
+        ).toEqual([{ targetId: value.note.id }]);
       } finally {
         restoredDatabase.close();
       }
+
+      await value.workspace.close(randomUUID(), value.project.projectId);
+      await value.workspace.open(randomUUID(), { workspacePath: restored.workspacePath });
+      const index = new SearchIndexService(value.workspace);
+      for (let batch = 0; batch < 10; batch++) {
+        const result = await index.processPending(randomUUID(), {
+          projectId: restored.projectId,
+          limit: 8,
+        });
+        if (result.remaining === 0) break;
+      }
+      expect(index.getState(restored.projectId)).toMatchObject({
+        status: 'ready',
+        pendingCount: 0,
+        failedCount: 0,
+      });
+      expect(
+        value.workspace.readProject(restored.projectId, (connection) =>
+          connection
+            .prepare('SELECT project_id AS projectId, note_id AS noteId FROM fts_research_notes')
+            .all(),
+        ),
+      ).toEqual([{ projectId: restored.projectId, noteId: value.note.id }]);
     } finally {
       await value.workspace.shutdown();
       await value.runtime.close();

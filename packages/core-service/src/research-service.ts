@@ -843,8 +843,16 @@ export class ResearchService {
   #catalog(database: ProjectDatabase, raw: ResearchListInput): ResearchCatalog {
     const input = ResearchListInputSchema.parse(raw);
     const query = input.query ? normalizeQuery(input.query) : '';
+    // Research normally updates its index synchronously, but a failed global
+    // rebuild or a restored clone has a durable research retry target. Search
+    // the authority while those rows are pending so notes never disappear.
+    const useFts =
+      query.length >= 3 &&
+      !database
+        .prepare("SELECT 1 FROM search_index_queue WHERE target_type = 'research' LIMIT 1")
+        .get();
     const noteSql = query
-      ? query.length >= 3
+      ? useFts
         ? `SELECT n.id, n.project_id AS projectId, n.title, n.body,
                   n.source_type AS sourceType, n.source_label AS sourceLabel,
                   n.source_uri AS sourceUri, n.tags_json AS tagsJson, n.status,
@@ -880,7 +888,7 @@ export class ResearchService {
             ${input.includeArchived ? '' : "AND status = 'active'"}
           ORDER BY status = 'archived', updated_at DESC, id`;
     const noteParameters = query
-      ? query.length >= 3
+      ? useFts
         ? [input.projectId, ftsPhrase(query)]
         : [input.projectId, query, query, query, query, query, query]
       : [input.projectId];

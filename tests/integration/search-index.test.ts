@@ -1,16 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openAppRuntime, type AppRuntime } from '../../packages/core-service/src/app-runtime.js';
 import { DraftService } from '../../packages/core-service/src/draft.js';
+import { RecoveryService } from '../../packages/core-service/src/recovery.js';
+import { CandidateService } from '../../packages/core-service/src/candidate.js';
+import { createUtilityProjectServiceContainer } from '../../packages/core-service/src/utility-project-service-container.js';
 import { EntityCanonService } from '../../packages/core-service/src/entity-canon.js';
 import { ProjectStructureService } from '../../packages/core-service/src/project-structure.js';
 import { ProjectWorkspaceService } from '../../packages/core-service/src/project-workspace.js';
+import { ResearchService } from '../../packages/core-service/src/research-service.js';
 import { SearchIndexService } from '../../packages/core-service/src/search-index.js';
+import { SearchToolsService } from '../../packages/core-service/src/search/search-tools-service.js';
+import { SearchIndexBackground } from '../../packages/core-service/src/search-index/search-index-background.js';
 import { VersionService } from '../../packages/core-service/src/version.js';
 
 const temporaryDirectories: string[] = [];
@@ -80,6 +87,390 @@ afterEach(async () => {
 });
 
 describe('M4-01 FTS5 public index and project dictionary', () => {
+  it('drains the real utility search queue after writes and reopening without manual rebuild', async () => {
+    const harness = await createHarness();
+    try {
+      const services = createUtilityProjectServiceContainer({
+        projectWorkspace: harness.workspace,
+        recovery: new RecoveryService(harness.workspace, {
+          backupRootDirectory: path.join(harness.parent, 'backup'),
+          clock,
+        }),
+        candidates: new CandidateService(harness.workspace, { clock }),
+        checkpointRequestId: () => randomUUID(),
+      });
+      const project = await services.projectWorkspace.create(
+        randomUUID(),
+        { name: '自动索引', channel: '长篇' },
+        harness.parent,
+      );
+      const awaitReady = async () => {
+        for (let tick = 0; tick < 100; tick++) {
+          if (services.searchTools.getIndexState(project.projectId).status === 'ready') return;
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+        expect(services.searchTools.getIndexState(project.projectId).status).toBe('ready');
+      };
+      await awaitReady();
+      const chapter = services.projectStructure.list(project.projectId).volumes[0]!.chapters[0]!;
+      const opened = await services.drafts.open(randomUUID(), {
+        projectId: project.projectId,
+        chapterId: chapter.id,
+      });
+      await services.drafts.applyPatch(randomUUID(), {
+        projectId: project.projectId,
+        chapterId: chapter.id,
+        draftId: opened.draftId,
+        baseRevision: opened.revision,
+        operations: [
+          {
+            type: 'update',
+            logicalBlockId: opened.blocks[0]!.logicalBlockId,
+            expectedHash: opened.blocks[0]!.contentHash!,
+            content: '作者真实自动检索标记',
+          },
+        ],
+      });
+      // Close promptly even if a maintenance callback is pending.
+      await services.projectWorkspace.close(randomUUID(), project.projectId);
+      await services.projectWorkspace.open(randomUUID(), { workspacePath: project.workspacePath });
+      await awaitReady();
+      const result = services.searchTools.search({
+        projectId: project.projectId,
+        query: '自动检索标记',
+      });
+      expect(result.strategy).toBe('fts');
+      expect(result.items.map((item) => item.targetId)).toEqual([opened.draftId]);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
+  it('does not attempt background writes when a future-schema project has queued work', async () => {
+    const harness = await createHarness();
+    try {
+      const project = await harness.workspace.create(
+        randomUUID(),
+        { name: '只读索引', channel: '长篇' },
+        harness.parent,
+      );
+      expect(harness.search.getState(project.projectId).pendingCount).toBeGreaterThan(0);
+      await harness.workspace.close(randomUUID(), project.projectId);
+      const databasePath = path.join(project.workspacePath, 'project.sqlite');
+      const raw = new DatabaseSync(databasePath);
+      try {
+        raw
+          .prepare(
+            `INSERT INTO schema_migrations(version, name, checksum, applied_at, app_version)
+           VALUES(99, 'future', 'future-checksum', ?, '9.0.0')`,
+          )
+          .run(clock.now().toISOString());
+      } finally {
+        raw.close();
+      }
+      const before = await readFile(databasePath);
+      harness.workspace.installSearchIndexMaintenance(new SearchIndexBackground(harness.search));
+      const write = vi.spyOn(harness.workspace, 'writeProject');
+      const consume = vi.spyOn(harness.search, 'processPending');
+      await expect(
+        harness.workspace.open(randomUUID(), { workspacePath: project.workspacePath }),
+      ).resolves.toMatchObject({ databaseMode: 'read-only', compatibility: 'future-schema' });
+      for (let tick = 0; tick < 20; tick++)
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(harness.search.getState(project.projectId)).toMatchObject({ status: 'stale' });
+      await harness.workspace.shutdown();
+      expect(consume).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+      expect(await readFile(databasePath)).toEqual(before);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
+  it('waits for an in-flight maintenance batch during shutdown without starting another', async () => {
+    const harness = await createHarness();
+    try {
+      const project = await harness.workspace.create(
+        randomUUID(),
+        { name: '关闭期间索引', channel: '长篇' },
+        harness.parent,
+      );
+      for (let index = 0; index < 10; index++) {
+        await harness.canon.create(randomUUID(), {
+          projectId: project.projectId,
+          authority: 'author',
+          entityType: 'item',
+          name: `待处理实体${index}`,
+          aliases: [],
+          summary: '关闭期间待处理',
+        });
+      }
+      let shutdown: Promise<void> | undefined;
+      let attempts = 0;
+      const search = new SearchIndexService(harness.workspace, {
+        clock,
+        faultInjector: () => {
+          attempts++;
+          shutdown ??= harness.workspace.shutdown();
+        },
+      });
+      harness.workspace.installSearchIndexMaintenance(new SearchIndexBackground(search));
+      for (let tick = 0; tick < 100 && !shutdown; tick++)
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(shutdown).toBeDefined();
+      await shutdown;
+      expect(attempts).toBe(8);
+      expect(harness.workspace.activeProject).toBeNull();
+      for (let tick = 0; tick < 20; tick++)
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(attempts).toBe(8);
+      await harness.workspace.open(randomUUID(), { workspacePath: project.workspacePath });
+      for (
+        let tick = 0;
+        tick < 100 && search.getState(project.projectId).status !== 'ready';
+        tick++
+      )
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(search.getState(project.projectId)).toMatchObject({ status: 'ready', failedCount: 0 });
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
+  it('preserves a title-only null-anchor result for an otherwise empty chapter', async () => {
+    const harness = await createHarness();
+    try {
+      const project = await harness.workspace.create(
+        randomUUID(),
+        { name: '空章标题', channel: '长篇' },
+        harness.parent,
+      );
+      const chapter = harness.structure.list(project.projectId).volumes[0]!.chapters[0]!;
+      const opened = await harness.drafts.open(randomUUID(), {
+        projectId: project.projectId,
+        chapterId: chapter.id,
+      });
+      expect(opened.blocks.map((block) => block.text)).toEqual(['']);
+      await consumeAll(harness.search, project.projectId);
+      await harness.workspace.writeProject(randomUUID(), project.projectId, (connection) => {
+        connection
+          .prepare('UPDATE chapters SET title = ? WHERE id = ?')
+          .run('空白章节标题检索', chapter.id);
+      });
+      const query = {
+        projectId: project.projectId,
+        query: '空白章节标题检索',
+        sourceTypes: ['draft' as const],
+      };
+      // SearchToolsService owns the actual utility search implementation including
+      // authoritative title fallback. Keep manual indexing for deterministic parity.
+      const search = new SearchToolsService(
+        harness.workspace,
+        new RecoveryService(harness.workspace, {
+          backupRootDirectory: path.join(harness.parent, 'backup'),
+          clock,
+        }),
+        () => randomUUID(),
+        { clock },
+      );
+      const stale = search.search(query);
+      expect(stale.strategy).toBe('authoritative-like');
+      expect(stale.items).toHaveLength(1);
+      expect(stale.items[0]).toMatchObject({
+        targetId: opened.draftId,
+        anchorId: null,
+        title: query.query,
+      });
+      await consumeAll(harness.search, project.projectId);
+      const incremental = search.search(query);
+      expect(incremental.strategy).toBe('fts');
+      expect(incremental.items).toHaveLength(1);
+      expect(incremental.items[0]).toMatchObject({
+        targetId: opened.draftId,
+        anchorId: null,
+        title: query.query,
+      });
+      await search.rebuildIndex(randomUUID(), project.projectId);
+      expect(search.search(query)).toEqual(incremental);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
+  it('stops failed background retries until a later mutation or reopen', async () => {
+    const harness = await createHarness();
+    try {
+      let shouldFail = true;
+      let attempts = 0;
+      const search = new SearchIndexService(harness.workspace, {
+        clock,
+        faultInjector: () => {
+          attempts += 1;
+          if (shouldFail) throw new Error('temporary index error');
+        },
+      });
+      harness.workspace.installSearchIndexMaintenance(new SearchIndexBackground(search));
+      const project = await harness.workspace.create(
+        randomUUID(),
+        { name: '有界重试', channel: '长篇' },
+        harness.parent,
+      );
+      for (let tick = 0; tick < 100; tick++)
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      const observed = attempts;
+      expect(observed).toBeGreaterThan(0);
+      expect(search.getState(project.projectId).failedCount).toBeGreaterThan(0);
+      for (let tick = 0; tick < 100; tick++)
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(attempts).toBe(observed);
+      await harness.workspace.close(randomUUID(), project.projectId);
+      shouldFail = false;
+      await harness.workspace.open(randomUUID(), { workspacePath: project.workspacePath });
+      for (
+        let tick = 0;
+        tick < 100 && search.getState(project.projectId).status !== 'ready';
+        tick++
+      )
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(search.getState(project.projectId)).toMatchObject({ status: 'ready', failedCount: 0 });
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
+  it('keeps unchanged FTS rows during a queued draft edit and matches a full rebuild', async () => {
+    const harness = await createHarness();
+    try {
+      const project = await harness.workspace.create(
+        randomUUID(),
+        { name: '增量索引', channel: '长篇' },
+        harness.parent,
+      );
+      const chapter = harness.structure.list(project.projectId).volumes[0]!.chapters[0]!;
+      const draft = await harness.drafts.open(randomUUID(), {
+        projectId: project.projectId,
+        chapterId: chapter.id,
+      });
+      const seeded = await harness.drafts.applyPatch(randomUUID(), {
+        projectId: project.projectId,
+        chapterId: chapter.id,
+        draftId: draft.draftId,
+        baseRevision: draft.revision,
+        operations: Array.from({ length: 20 }, (_, index) => ({
+          type: 'insert' as const,
+          clientBlockId: `fts-${index}`,
+          afterLogicalBlockId: draft.blocks[0]!.logicalBlockId,
+          block: {
+            blockType: 'paragraph' as const,
+            content: `相同检索标记 ${index}`,
+            attributes: {},
+          },
+        })),
+      });
+      await consumeAll(harness.search, project.projectId);
+      const target = seeded.blocks[10]!;
+      const rows = () =>
+        harness.workspace.readProject(project.projectId, (connection) =>
+          connection
+            .prepare(
+              'SELECT rowid, logical_block_id, body FROM fts_draft_blocks WHERE draft_id = ? AND logical_block_id <> ? ORDER BY logical_block_id',
+            )
+            .all(draft.draftId, target.logicalBlockId),
+        );
+      await harness.workspace.writeProject(randomUUID(), project.projectId, (connection) => {
+        connection
+          .prepare(
+            'UPDATE fts_draft_blocks SET rowid = rowid + 1000 WHERE draft_id = ? AND logical_block_id = ?',
+          )
+          .run(draft.draftId, seeded.blocks[1]!.logicalBlockId);
+      });
+      const oldRows = rows();
+      await harness.drafts.applyPatch(randomUUID(), {
+        projectId: project.projectId,
+        chapterId: chapter.id,
+        draftId: draft.draftId,
+        baseRevision: seeded.revision,
+        operations: [
+          {
+            type: 'update',
+            logicalBlockId: target.logicalBlockId,
+            expectedHash: target.contentHash!,
+            content: '更改后的检索标记',
+          },
+        ],
+      });
+      await consumeAll(harness.search, project.projectId);
+      expect(rows()).toEqual(oldRows);
+      const query = { projectId: project.projectId, query: '检索标记', limit: 100 };
+      const incremental = harness.search.search(query);
+      await harness.search.rebuild(randomUUID(), project.projectId);
+      expect(harness.search.search(query)).toEqual(incremental);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
+  it('retains failed research rebuilds as durable retry targets', async () => {
+    const harness = await createHarness();
+    try {
+      const project = await harness.workspace.create(
+        randomUUID(),
+        { name: '研究索引故障恢复', channel: '长篇' },
+        harness.parent,
+      );
+      const research = new ResearchService(harness.workspace, { clock });
+      const note = (
+        await research.createNote(randomUUID(), {
+          projectId: project.projectId,
+          title: '研究目标',
+          body: '独立研究索引恢复标记',
+          sourceUri: null,
+          tags: [],
+        })
+      ).notes[0]!;
+      const failing = new SearchIndexService(harness.workspace, {
+        clock,
+        faultInjector: (target) => {
+          if (target.targetType === 'research') throw new Error('research indexing unavailable');
+        },
+      });
+      expect(await failing.rebuild(randomUUID(), project.projectId)).toMatchObject({
+        status: 'stale',
+        failedCount: 1,
+      });
+      expect(failing.getState(project.projectId)).toMatchObject({
+        status: 'stale',
+        failedCount: 1,
+      });
+      expect(
+        research
+          .list({ projectId: project.projectId, query: '索引恢复标记' })
+          .notes.map((item) => item.id),
+      ).toEqual([note.id]);
+      await harness.workspace.close(randomUUID(), project.projectId);
+      await harness.workspace.open(randomUUID(), { workspacePath: project.workspacePath });
+      expect(harness.search.getState(project.projectId)).toMatchObject({
+        status: 'stale',
+        failedCount: 1,
+      });
+      await consumeAll(harness.search, project.projectId);
+      expect(harness.search.getState(project.projectId)).toMatchObject({
+        status: 'ready',
+        failedCount: 0,
+      });
+      const result = harness.search.search({
+        projectId: project.projectId,
+        query: '索引恢复标记',
+        sourceTypes: ['research'],
+        limit: 10,
+      });
+      expect(result.strategy).toBe('fts');
+      expect(result.items.map((item) => item.targetId)).toEqual([note.id]);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
   it('indexes authority sources and falls back while stale', async () => {
     const harness = await createHarness();
     try {

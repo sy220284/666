@@ -164,6 +164,7 @@ test('imports and edits long chapters with exact statistics, undo and durable re
         .toBe(fixture.blocks.at(-1));
       const samples: { paintMs: number; wallMs: number }[] = [];
       for (let index = 0; index < 8; index += 1) samples.push(await measuredInput(page, '新'));
+      const firstSaveStarted = performance.now();
       const finalBlocks = [...fixture.blocks];
       finalBlocks[finalBlocks.length - 1] += '新'.repeat(samples.length);
       await expect(blocks.last()).toHaveText(finalBlocks.at(-1)!);
@@ -173,6 +174,8 @@ test('imports and edits long chapters with exact statistics, undo and durable re
       await expect(page.locator('[data-draft-state]')).toHaveText('自动保存完成', {
         timeout: 60_000,
       });
+
+      const firstSaveWaitMs = performance.now() - firstSaveStarted;
 
       // A real clipboard paste followed by the user's undo shortcut preserves the saved text.
       await application.evaluate(({ clipboard }) => clipboard.writeText('续写'));
@@ -220,6 +223,7 @@ test('imports and edits long chapters with exact statistics, undo and durable re
           samples.map((sample) => sample.wallMs),
           0.95,
         ),
+        firstSaveWaitMs,
         saveWaitMs,
       });
     }

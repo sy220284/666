@@ -52,6 +52,12 @@ function requestFingerprint(scope: string, input: unknown): string {
 export type { ProjectWorkspaceErrorCode };
 export { ProjectWorkspaceError };
 
+export interface ProjectSearchIndexMaintenance {
+  resume(project: ProjectWorkspaceSummary | null): void;
+  committed(requestId: string, projectId: string): void;
+  pause(): Promise<void>;
+}
+
 export interface ProjectTaskDrain {
   withProjectDrain<T>(projectId: string, operation: () => Promise<T>): Promise<T>;
 }
@@ -87,6 +93,7 @@ export class ProjectWorkspaceService {
   readonly #operations = new BoundedIdempotentPromiseCache();
   #lifecycleTail: Promise<void> = Promise.resolve();
   #active: ActiveProjectContext | null = null;
+  #searchIndexMaintenance: ProjectSearchIndexMaintenance | null = null;
 
   constructor(options: ProjectWorkspaceServiceOptions) {
     this.#migrationsDirectory = options.projectMigrationsDirectory;
@@ -103,6 +110,12 @@ export class ProjectWorkspaceService {
 
   get activeProject(): ProjectWorkspaceSummary | null {
     return this.#active?.summary ?? null;
+  }
+
+  installSearchIndexMaintenance(maintenance: ProjectSearchIndexMaintenance): void {
+    if (this.#searchIndexMaintenance) throw new Error('SEARCH_INDEX_MAINTENANCE_ALREADY_INSTALLED');
+    this.#searchIndexMaintenance = maintenance;
+    maintenance.resume(this.activeProject);
   }
 
   create(
@@ -198,7 +211,10 @@ export class ProjectWorkspaceService {
         ? undefined
         : requestFingerprint('project.write', { projectId, commandIdentity });
     try {
-      return (await context.database.write(requestId, operation, fingerprint)).value;
+      const result = await context.database.write(requestId, operation, fingerprint);
+      if (!result.replayed && this.#active === context)
+        this.#searchIndexMaintenance?.committed(requestId, projectId);
+      return result.value;
     } catch (error) {
       if (error instanceof DatabaseFoundationError && error.code === 'REQUEST_ID_CONFLICT') {
         throw new ProjectWorkspaceError(
@@ -218,6 +234,7 @@ export class ProjectWorkspaceService {
 
   async shutdown(): Promise<void> {
     await this.#lifecycleTail;
+    await this.#searchIndexMaintenance?.pause();
     const context = this.#active;
     if (!context) return;
     try {
@@ -335,7 +352,14 @@ export class ProjectWorkspaceService {
       }
       throw error;
     }
-    const result = this.#lifecycleTail.then(operation);
+    const result = this.#lifecycleTail.then(async () => {
+      await this.#searchIndexMaintenance?.pause();
+      try {
+        return await operation();
+      } finally {
+        this.#searchIndexMaintenance?.resume(this.activeProject);
+      }
+    });
     this.#lifecycleTail = result.then(
       () => undefined,
       () => undefined,

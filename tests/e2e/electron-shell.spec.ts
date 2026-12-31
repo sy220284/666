@@ -698,17 +698,27 @@ test('edits, sanitizes, saves, and rebuilds a four-block Draft through the deskt
     await expect(blocks.first()).toHaveAttribute('data-block-type', 'paragraph');
     await expect(blocks.first()).toHaveAttribute('data-logical-block-id', originalLogicalId!);
 
-    await editor.evaluate((element) => {
-      (element as HTMLElement).focus();
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      range.collapse(false);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      document.dispatchEvent(new Event('selectionchange'));
-    });
-    await page.waitForTimeout(50);
+    // A real end-of-document key gesture avoids racing Tiptap's scheduled toolbar focus
+    // against a synthetic selectionchange on the contenteditable root.
+    await editor.click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+    await expect
+      .poll(() =>
+        editor.evaluate((element) => {
+          const selection = element.ownerDocument.getSelection();
+          if (
+            !selection?.isCollapsed ||
+            !selection.focusNode ||
+            !element.contains(selection.focusNode)
+          )
+            return null;
+          const prefix = document.createRange();
+          prefix.setStart(element, 0);
+          prefix.setEnd(selection.focusNode, selection.focusOffset);
+          return prefix.toString();
+        }),
+      )
+      .toBe('雨落在旧站台。终风又起。');
     await page.keyboard.press('Enter');
     await expect(blocks).toHaveCount(2);
     await expect(blocks.first()).toHaveText('雨落在旧站台。终风又起。');

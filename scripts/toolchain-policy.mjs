@@ -99,6 +99,19 @@ for (const expected of [
   'schedule:',
   `cron: '${authority.maintenanceScheduleUtc}'`,
   'workflow_dispatch:',
+  'workflow_run:',
+  'workflows: [Main Verification]',
+  'types: [completed]',
+  "github.event.workflow_run.conclusion == 'success'",
+  "github.event.workflow_run.event == 'workflow_dispatch'",
+  "github.event.workflow_run.path == '.github/workflows/main-verification.yml'",
+  "github.event.workflow_run.head_branch == 'main'",
+  'github.event.workflow_run.head_sha == github.sha',
+  'github.event.workflow_run.head_repository.full_name == github.repository',
+  "github.event.workflow_run.actor.login == 'github-actions[bot]'",
+  'actions: read',
+  'node scripts/toolchain-refresh-plan.mjs',
+  "if: needs.policy.outputs.refresh == 'true'",
   'contents: read',
   `uses: ./${authority.exportWorkflow}`,
   `uses: ./${authority.workspaceBootstrapWorkflow}`,
@@ -177,7 +190,7 @@ for (const expected of [
 ]) {
   if (!lockSource.includes(expected)) fail(`Lock refresh source missing: ${expected}`);
 }
-if (/\b(?:contents|statuses|pull-requests):\s*write/u.test(maintenanceWorkflow))
+if (/\b(?:actions|contents|statuses|pull-requests):\s*write/u.test(maintenanceWorkflow))
   fail('Lock refresh must never receive repository write permissions');
 const expectedBootstrapName = authority.workspaceBootstrapArtifactName.replace(
   '{sourceSha}',

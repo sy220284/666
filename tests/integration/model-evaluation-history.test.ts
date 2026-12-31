@@ -3,6 +3,12 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { type ModelEvaluationReport } from '@worldforge/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  latestMigrationVersion,
+  loadMigrations,
+} from '../../packages/core-service/src/database/index.js';
+import { DraftService } from '../../packages/core-service/src/draft.js';
+import { ProjectStructureService } from '../../packages/core-service/src/project-structure.js';
 import { ModelEvaluationHistory } from '../../packages/core-service/src/model-evaluation-history.js';
 import { ModelEvaluationService } from '../../packages/core-service/src/model-evaluation-service.js';
 import { GenerationRunService } from '../../packages/core-service/src/generation-run.js';
@@ -132,9 +138,10 @@ describe('模型试写历史的本地持久化与恢复', () => {
     }
   });
 
-  it('43升级44不重建虚构历史，已有作品和正文保持原样', async () => {
+  it('43经0044升级到当前版本不重建虚构历史，已有作品和正文保持原样', async () => {
     const harness = await createCandidateApplyHarness();
     const oldMigrations = path.join(harness.parent, 'migrations43');
+    const currentMigrations = await loadMigrations('migrations/project', 'project');
     await materializeProjectMigrationsThrough(43, oldMigrations);
     const old = new ProjectWorkspaceService({
       projectMigrationsDirectory: oldMigrations,
@@ -149,14 +156,57 @@ describe('模型试写历史的本地持久化与恢复', () => {
         harness.parent,
       );
       expect(new ModelEvaluationHistory(old).list(original.projectId)).toEqual([]);
+      const chapter = new ProjectStructureService(old).list(original.projectId).volumes[0]!
+        .chapters[0]!;
+      const drafts = new DraftService(old);
+      const originalDraft = await drafts.open(randomUUID(), {
+        projectId: original.projectId,
+        chapterId: chapter.id,
+      });
+      const saved = await drafts.applyPatch(randomUUID(), {
+        projectId: original.projectId,
+        chapterId: chapter.id,
+        draftId: originalDraft.draftId,
+        baseRevision: originalDraft.revision,
+        operations: [
+          {
+            type: 'update',
+            logicalBlockId: originalDraft.blocks[0]!.logicalBlockId,
+            expectedHash: originalDraft.blocks[0]!.contentHash,
+            content: '迁移前作者已经写下的正文。',
+          },
+        ],
+      });
       await old.shutdown();
       const upgraded = await harness.workspace.open(randomUUID(), {
         workspacePath: original.workspacePath,
       });
-      expect(upgraded.schemaVersion).toBe(44);
+      expect(upgraded.schemaVersion).toBe(latestMigrationVersion(currentMigrations));
       expect(upgraded.name).toBe('历史作品');
       expect(new ModelEvaluationHistory(harness.workspace).list(original.projectId)).toEqual([]);
       expect(harness.structure.list(original.projectId).volumes[0]?.chapters).toHaveLength(1);
+      expect(harness.structure.list(original.projectId).volumes[0]?.chapters[0]?.id).toBe(
+        chapter.id,
+      );
+      const migratedDraft = await new DraftService(harness.workspace).open(randomUUID(), {
+        projectId: original.projectId,
+        chapterId: chapter.id,
+      });
+      expect(migratedDraft).toMatchObject({
+        draftId: saved.draftId,
+        revision: saved.revision,
+        blocks: saved.blocks,
+      });
+      expect(
+        harness.workspace.readProject(original.projectId, (db) =>
+          db.prepare('SELECT * FROM model_evaluation_runs').all(),
+        ),
+      ).toEqual([]);
+      expect(
+        harness.workspace.readProject(original.projectId, (db) =>
+          db.prepare('PRAGMA foreign_key_check').all(),
+        ),
+      ).toEqual([]);
     } finally {
       await old.shutdown();
       await closeCandidateApplyHarness(harness);

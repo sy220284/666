@@ -1,10 +1,10 @@
 # WorldForge V1.0 数据库Schema规格
 
-> 状态：Frozen Baseline with Schema 34 Long-form AI Addendum
+> 状态：Frozen Baseline with append-only migration addenda
 > 原则：`app.sqlite`只保存应用级信息；每项目`project.sqlite`是唯一权威数据源。
-> 当前Project Schema：34（`0034_longform_ai_foundation.sql`）
+> 当前Project Schema：45（`0045_search_index_research_retry.sql`）
 > 当前App Schema：3（`0003_provider_options_allowlist.sql`）
-> 更新日期：2026-08-13
+> 更新日期：2026-12-31
 
 ## 1. 全局约束
 
@@ -97,7 +97,7 @@ Project Schema本身仍由顺序Migration定义；“恢复为新项目”额外
 
 `id TEXT PK, name TEXT, channel TEXT, active_style_profile_id TEXT NULL, schema_version INTEGER, created_at TEXT, updated_at TEXT`
 
-`schema_version`必须与已应用的最新Project Migration一致；Schema 34项目值为`34`。
+`schema_version`必须与已应用的最新Project Migration一致；当前 Schema 45项目值为`45`。
 
 #### `command_receipts`（Schema 30）
 
@@ -637,3 +637,9 @@ story_digests(
 ### 模型试写回执（0044）
 
 `model_evaluation_runs` 按 `evaluation_id` 唯一保存项目级合成试写报告，字段为 `project_id`、`identity_hash`、`report_json`、`started_at` 与 `updated_at`。回执 JSON 使用 `ModelEvaluationReportSchema` 校验；身份值只存校验摘要，不存连接配置或凭据。完成回执与能力档案原子提交。历史项目升级不生成既不存在的试写记录，恢复副本按项目重新归属。
+
+### 研究素材索引重试（0045）
+
+`0045_search_index_research_retry.sql` 扩展现有 `search_index_queue.target_type` 枚举为 `draft/version/entity/research`，沿用唯一目标约束、`pending/failed` 状态、操作类型、重试次数和错误码。复制既有队列记录，并按原式恢复 0020 的 16 条触发器；不改历史迁移的内容或校验值。
+
+研究素材权威业务记录保存在 `research_notes`，派生数据为 `fts_research_notes`。迁移补入研究素材重建任务；未曾建立完整索引的旧库补入其他权威对象任务。恢复副本先清空派生索引，再按正文、版本、实体与研究素材重新生成持久任务；只读库不自动消费。任何任务失败均保留可重试记录，等待所有任务完成后索引才可进入 `ready`；素材索引未完成时按权威素材数据回退查询。

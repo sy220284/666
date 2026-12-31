@@ -154,6 +154,7 @@ interface TaskRecord {
   readonly projectId?: string;
   readonly runId?: string;
   readonly startedAtMs: number;
+  finishedAtMs?: number;
   readonly abortController: AbortController;
   status: TaskSnapshot['status'];
   stage: string;
@@ -353,6 +354,7 @@ export class TaskProtocol {
     }
 
     this.#clearPendingDelta(task);
+    task.finishedAtMs = this.#now();
     task.status = 'cancelled';
     task.stage = 'cancelled';
     task.abortController.abort('task.cancel');
@@ -458,6 +460,7 @@ export class TaskProtocol {
     if (!this.#isActive(task)) return false;
     this.#flushPendingDelta(task);
     const parsedResultIds = resultIds.map((resultId) => TaskIdSchema.parse(resultId));
+    task.finishedAtMs = this.#now();
     task.status = 'succeeded';
     task.stage = 'completed';
     task.resultIds = parsedResultIds;
@@ -476,6 +479,7 @@ export class TaskProtocol {
     const parsedResultRefs = resultRefs.map((resultRef) =>
       GenerationResultRefSchema.parse(resultRef),
     );
+    task.finishedAtMs = this.#now();
     task.status = 'succeeded';
     task.stage = 'completed';
     task.resultRefs = parsedResultRefs;
@@ -494,6 +498,7 @@ export class TaskProtocol {
     if (!this.#isActive(task)) return false;
     ErrorCodeSchema.parse(errorCode);
     this.#flushPendingDelta(task);
+    task.finishedAtMs = this.#now();
     task.status = 'failed';
     task.stage = 'failed';
     task.errorCode = errorCode;
@@ -567,7 +572,7 @@ export class TaskProtocol {
       stage: task.stage,
       lastSequence: task.sequence,
       startedAt: new Date(task.startedAtMs).toISOString(),
-      elapsedMs: Math.max(0, Math.floor(this.#now() - task.startedAtMs)),
+      elapsedMs: Math.max(0, Math.floor((task.finishedAtMs ?? this.#now()) - task.startedAtMs)),
       ...(task.receivedChars > 0 ? { receivedChars: task.receivedChars } : {}),
       ...(task.receivedChars > 0
         ? { previewText: task.previewText, previewTruncated: task.previewTruncated }

@@ -2,7 +2,8 @@
 
 /* 秋山书房：所有页面共同使用的色彩、字阶、材质与交互尺度。 */
 @layer base {
-  :root {
+  :root,
+  .study-sample[data-paper='light'] {
     color-scheme: light;
     --color-bg-canvas: #efe5d5;
     --color-bg-paper: #fffaf0;
@@ -31,6 +32,8 @@
     --color-nav-selected-text: #fff3df;
     --color-nav-selected-muted: #f0d7c7;
     --color-nav-selected-icon: #f3d19d;
+  }
+  :root {
     --font-ui:
       'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei UI', 'PingFang SC',
       'Hiragino Sans GB', 'Segoe UI', system-ui, sans-serif;

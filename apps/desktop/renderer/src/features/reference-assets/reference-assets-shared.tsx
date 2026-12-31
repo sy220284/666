@@ -3,9 +3,7 @@ import type { ReactNode } from 'react';
 import type { ProjectWorkspaceSummary, ProviderSummary } from '@worldforge/contracts';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
-import type { BridgeResource } from '../../bridge/use-bridge-resource.js';
 import { WorkbenchIcon } from '../../components/workbench-icon.js';
-import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import {
   referenceAuthorEntries,
@@ -42,7 +40,7 @@ export function ReferenceAssetsFrame({
 }) {
   return (
     <section className="reference-assets-page" data-reference-assets-page={destination}>
-      <header className="reference-assets-heading">
+      <header className="reference-assets-heading" data-study-banner>
         <div>
           <p className="eyebrow">{project?.name ?? '创世工坊'}</p>
           <h1>{title}</h1>
@@ -82,21 +80,4 @@ export function ReferenceAssetsFrame({
   );
 }
 
-export function ReferenceResourceFeedback<T>({
-  resource,
-  label,
-}: {
-  readonly resource: BridgeResource<T>;
-  readonly label: string;
-}) {
-  if (resource.state === 'loading') return <p role="status">正在读取{label}…</p>;
-  if (resource.state === 'success') return null;
-  return (
-    <div className="safety-inline is-error" role="alert">
-      <span>{resource.error ? authorErrorSummary(resource.error) : `${label}读取已取消。`}</span>
-      <button type="button" onClick={() => void resource.refresh()}>
-        重试
-      </button>
-    </div>
-  );
-}
+export { ResourceFeedback as ReferenceResourceFeedback } from '../../components/resource-feedback.js';

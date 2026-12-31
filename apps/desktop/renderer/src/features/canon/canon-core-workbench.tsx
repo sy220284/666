@@ -7,7 +7,7 @@ import { ContinuityPanel } from './continuity-panel.js';
 import { EntityCanonPanel } from './entity-canon-panel.js';
 import { NarrativePlanningPanel } from './narrative-planning-panel.js';
 import { StateProposalPanel } from './state-proposal-panel.js';
-import { StoryKnowledgePanel } from './story-knowledge-panel.js';
+import { StoryKnowledgeWorkspace } from './story-knowledge-workspace.js';
 
 export type CanonSection = 'entities' | 'continuity' | 'narrative' | 'proposals' | 'knowledge';
 
@@ -146,7 +146,7 @@ export function CanonWorkbench({
         />
       ) : null}
       {section === 'knowledge' ? (
-        <StoryKnowledgePanel
+        <StoryKnowledgeWorkspace
           bridge={bridge}
           projectId={projectId}
           readOnly={readOnly}

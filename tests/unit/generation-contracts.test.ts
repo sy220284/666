@@ -4,6 +4,7 @@ import {
   BeatSourceMappingUnitSchema,
   GenerationIntentSchema,
   GenerationListRunsInputSchema,
+  GenerationRunListSchema,
   GenerationResultRefSchema,
   GenerationRunSchema,
   GenerationScopeSchema,
@@ -16,6 +17,16 @@ import {
 const id = (suffix: string) => `00000000-0000-4000-8000-${suffix.padStart(12, '0')}`;
 
 describe('M4-04 generation contracts', () => {
+  it('accepts older task lists and explicit undefined model-evaluation history', () => {
+    expect(GenerationRunListSchema.parse({ runs: [] })).toEqual({ runs: [] });
+    expect(
+      GenerationRunListSchema.parse({ runs: [], modelEvaluations: undefined }).modelEvaluations,
+    ).toBeUndefined();
+    expect(
+      GenerationRunListSchema.parse({ runs: [], modelEvaluations: [] }).modelEvaluations,
+    ).toEqual([]);
+  });
+
   it('keeps Candidate and StateProposal batch result references disjoint', () => {
     expect(
       GenerationResultRefSchema.parse({

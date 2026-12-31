@@ -1,5 +1,9 @@
 import { createRequire } from 'node:module';
-import type { GenerationRun, ProjectWorkspaceSummary } from '@worldforge/contracts';
+import type {
+  GenerationRun,
+  ModelEvaluationReport,
+  ProjectWorkspaceSummary,
+} from '@worldforge/contracts';
 import type { createElement as createReactElement, ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -90,6 +94,26 @@ describe('原图角色与任务页面可操作入口', () => {
     const onNavigate = vi.fn();
     const onOpenProviders = vi.fn();
     const props = {
+      bridge: strictTestDouble<RendererBridgeAdapter>('role list bridge', {
+        task: strictTestDouble<RendererBridgeAdapter['task']>('task', {
+          listActive: vi.fn(async () => ({
+            state: 'success',
+            generation: 1,
+            requestId: 'test',
+            data: { tasks: [] },
+          })),
+          subscribe: vi.fn(() => () => undefined),
+        }),
+        generation: strictTestDouble<RendererBridgeAdapter['generation']>('generation', {
+          listRuns: vi.fn(async () => ({
+            state: 'success',
+            generation: 1,
+            requestId: 'test',
+            data: { runs: [] },
+          })),
+        }),
+      }),
+      onOpenTask: vi.fn(),
       project,
       providers: [],
       tasks: [],
@@ -102,7 +126,7 @@ describe('原图角色与任务页面可操作入口', () => {
     const page = await mount(createElement(ReferenceAgentPage, props));
     expect(content(page.root)).toContain('AI Agent 团队');
     expect(content(page.root)).not.toContain('在线');
-    const labels = ['规划作品', '生成建议稿', '检查作品', '融合建议稿', '查看版本', '检查并整理'];
+    const labels = ['规划作品', '生成建议稿', '检查作品', '融合建议稿', '查看版本', '整理设定'];
     for (const label of labels) await click(button(page.root, label));
     expect(onOpenRole.mock.calls.map((call) => call[0])).toEqual([
       'assembler',
@@ -122,6 +146,70 @@ describe('原图角色与任务页面可操作入口', () => {
     expect(button(empty.root, '生成建议稿').props.disabled).toBe(true);
     await click(button(empty.root, '打开创作项目'));
     expect(onNavigate).toHaveBeenLastCalledWith('projects');
+  });
+
+  it('角色页显示真实任务与最近产物，点击交付只打开原结果', async () => {
+    const run: GenerationRun = contractInput({
+      runId: 'run-last',
+      taskId: 'task-last',
+      projectId: project.projectId,
+      chapterId: 'chapter-last',
+      runType: 'chapter',
+      status: 'succeeded',
+      stage: 'completed',
+      partialStatus: 'unavailable',
+      errorCode: null,
+      resultRefs: [{ resultType: 'candidate', resultId: 'candidate-last', candidateKind: 'prose' }],
+      createdAt: '2026-12-30T01:00:00.000Z',
+      startedAt: '2026-12-30T01:00:00.000Z',
+      finishedAt: '2026-12-30T01:00:03.000Z',
+      actualModel: 'writer',
+      promptId: 'chapter',
+    });
+    const success = <T>(data: T) => ({
+      state: 'success' as const,
+      generation: 1,
+      requestId: 'test',
+      data,
+    });
+    const unsubscribe = vi.fn();
+    const listRuns = vi.fn(async () => success({ runs: [run] }));
+    const bridge = strictTestDouble<RendererBridgeAdapter>('role workbench bridge', {
+      task: strictTestDouble<RendererBridgeAdapter['task']>('task', {
+        listActive: vi.fn(async () => success({ tasks: [] })),
+        subscribe: vi.fn(() => unsubscribe),
+      }),
+      generation: strictTestDouble<RendererBridgeAdapter['generation']>('generation', { listRuns }),
+    });
+    const onOpenTask = vi.fn();
+    const onNavigate = vi.fn();
+    const page = await mount(
+      createElement(ReferenceAgentPage, {
+        bridge,
+        project,
+        providers: [],
+        tasks: [],
+        capabilities,
+        aiReadiness: { status: 'not-configured', providerId: null, message: '' },
+        onOpenRole: vi.fn(),
+        onOpenProviders: vi.fn(),
+        onOpenTask,
+        onNavigate,
+      }),
+    );
+    expect(content(page.root)).toContain('交付：待审阅的正文与改写稿');
+    expect(content(page.root)).toContain('最近：正文建议稿 · 已完成');
+    await click(button(page.root, '查看结果'));
+    expect(onOpenTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: project.projectId,
+        chapterId: 'chapter-last',
+        runId: 'run-last',
+        resultRefs: run.resultRefs,
+      }),
+    );
+    expect(listRuns).toHaveBeenCalledOnce();
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it('失败任务显示状态、筛选和返回重试，绝不重发生成请求', async () => {
@@ -182,11 +270,130 @@ describe('原图角色与任务页面可操作入口', () => {
     });
     await click(button(page.root, '已完成'));
     expect(content(page.root)).toContain('没有这类任务');
-    await click(button(page.root, '全部'));
+    expect(content(button(page.root, '待处理'))).toContain('1');
+    const search = page.root.findAll(
+      (node) => node.type === 'input' && node.props.type === 'search',
+    )[0]!;
+    const enter = async (value: string) =>
+      act(async () => {
+        (search.props.onChange as (event: unknown) => void)({ currentTarget: { value } });
+      });
+    await enter('不存在的模型');
+    expect(content(button(page.root, '待处理'))).toContain('0');
+    expect(content(page.root)).toContain('未找到匹配任务');
+    await enter('writer');
+    expect(content(page.root)).toContain('其他状态有 1 项匹配');
+    await click(button(page.root, '查看全部匹配'));
+    expect(search.props.value).toBe('writer');
+    expect(content(page.root)).toContain('正文建议稿');
+    await click(button(page.root, '清除筛选'));
+    expect(button(page.root, '全部').props['aria-pressed']).toBe(true);
     expect(content(page.root)).toContain('正文建议稿');
     await click(button(page.root, '刷新'));
     expect(listRuns).toHaveBeenCalledTimes(2);
     await click(button(page.root, 'AI Agent 团队'));
     expect(onNavigate).toHaveBeenCalledWith('agents');
+  });
+  it('展示持久试写回执并保留前文查找的真实入口，不再显示暂无入口', async () => {
+    const run = contractInput<GenerationRun>({
+      runId: 'recall-a',
+      taskId: 'task-recall-a',
+      projectId: project.projectId,
+      chapterId: 'chapter-a',
+      runType: 'chapter',
+      promptId: 'worldforge.memory-recall',
+      status: 'succeeded',
+      stage: 'completed',
+      partialStatus: 'unavailable',
+      errorCode: null,
+      resultRefs: [{ resultType: 'candidate', resultId: 'not-navigation', candidateKind: 'prose' }],
+      startedAt: '2026-12-30T01:00:00.000Z',
+      createdAt: '2026-12-30T01:00:00.000Z',
+      finishedAt: '2026-12-30T01:00:03.000Z',
+      actualModel: 'writer',
+    });
+    const evaluation: ModelEvaluationReport = {
+      evaluationId: 'trial-a',
+      projectId: project.projectId,
+      providerId: 'writer',
+      model: 'writer',
+      providerUpdatedAt: '2026-12-30T00:00:00.000Z',
+      fixtureSetVersion: 'chapter-adaptation-v1',
+      promptId: 'worldforge.chapter',
+      promptVersion: 2,
+      state: 'completed',
+      startedAt: run.startedAt!,
+      finishedAt: run.finishedAt!,
+      total: 6,
+      samples: [
+        {
+          id: 'original-sample',
+          label: '真实试写',
+          schemaValid: true,
+          contentValid: true,
+          characters: 180,
+          excerpt: '保留下来的试写片段',
+          issues: [],
+        },
+      ],
+    };
+    const success = <T>(data: T) => ({
+      state: 'success' as const,
+      generation: 1,
+      requestId: 'test',
+      data,
+    });
+    const readReceipt = vi.fn(async () =>
+      success(contractInput({ view: 'memory_recall_result', result: null })),
+    );
+    const getRun = vi.fn(async () => success(run));
+    const bridge = strictTestDouble<RendererBridgeAdapter>('persisted task bridge', {
+      task: strictTestDouble<RendererBridgeAdapter['task']>('tasks', {
+        listActive: async () => success({ tasks: [] }),
+        subscribe: () => () => undefined,
+      }),
+      generation: strictTestDouble<RendererBridgeAdapter['generation']>('generation', {
+        listRuns: async () =>
+          success({
+            runs: [run],
+            modelEvaluations: [
+              evaluation,
+              { ...evaluation, projectId: 'other-project', evaluationId: 'other-trial' },
+            ],
+          }),
+        getRun,
+      }),
+      storyKnowledge: strictTestDouble<RendererBridgeAdapter['storyKnowledge']>('knowledge', {
+        project: readReceipt,
+      }),
+    });
+    const onOpenTask = vi.fn();
+    const page = await mount(
+      createElement(ReferenceTasksPage, {
+        bridge,
+        project,
+        tasks: [],
+        capabilities,
+        onNavigate: vi.fn(),
+        onOpenTask,
+      }),
+    );
+    expect(content(page.root)).toContain('保留下来的试写片段');
+    expect(content(page.root)).toContain('历史记录');
+    expect(content(page.root)).not.toContain('暂无查看入口');
+    expect(page.root.findAll((node) => node.props['data-task-id'] === 'other-trial')).toHaveLength(
+      0,
+    );
+    await click(button(page.root, '查看查找记录'));
+    expect(readReceipt).toHaveBeenCalledWith({
+      view: 'memory_recall_result',
+      projectId: project.projectId,
+      chapterId: 'chapter-a',
+      runId: 'recall-a',
+    });
+    expect(getRun).toHaveBeenCalledWith(project.projectId, 'recall-a');
+    expect(onOpenTask).not.toHaveBeenCalled();
+    await click(button(page.root, '待处理'));
+    expect(content(page.root)).toContain('没有这类任务');
   });
 });

@@ -257,6 +257,8 @@ describe('任务队列：实时任务与已保存记录', () => {
     expect(records.find((record) => record.taskId === 'done')?.status).toBe('succeeded');
     expect(records.find((record) => record.taskId === 'live')?.status).toBe('running');
     expect(records[0]?.taskId).toBe('live');
+    expect(records.filter((r) => referenceTaskMatchesFilter(r, 'running'))).toHaveLength(1);
+    expect(records.filter((r) => referenceTaskMatchesFilter(r, 'queued'))).toHaveLength(0);
   });
   it('失败与未完成稿可筛选，不伪造耗时、进度和自动重试', () => {
     const records = buildReferenceTaskRecords({
@@ -282,7 +284,7 @@ describe('任务队列：实时任务与已保存记录', () => {
     expect(records.filter((record) => referenceTaskMatchesFilter(record, 'attention'))).toEqual([
       failed,
     ]);
-    expect(records.filter((record) => referenceTaskMatchesFilter(record, 'active'))).toHaveLength(
+    expect(records.filter((record) => referenceTaskMatchesFilter(record, 'queued'))).toHaveLength(
       1,
     );
     expect(records.filter((record) => referenceTaskMatchesFilter(record, 'all'))).toHaveLength(2);
@@ -290,6 +292,15 @@ describe('任务队列：实时任务与已保存记录', () => {
       records.filter((record) => referenceTaskMatchesFilter(record, 'succeeded')),
     ).toHaveLength(0);
     expect(records.find((record) => record.taskId === 'waiting')?.elapsedMs).toBeNull();
+    expect(
+      records.filter((r) => referenceTaskMatchesFilter(r, 'attention', '  智能连接  ')),
+    ).toEqual([failed]);
+    expect(records.filter((r) => referenceTaskMatchesFilter(r, 'queued', '智能连接'))).toHaveLength(
+      0,
+    );
+    expect(
+      records.filter((r) => referenceTaskMatchesFilter(r, 'all', '不存在的项目')),
+    ).toHaveLength(0);
     expect(referenceTaskElapsed(null)).toBe('—');
     expect(referenceTaskElapsed(61234)).toBe('1分1秒');
     expect(referenceTaskElapsed(-1)).toBe('0秒');

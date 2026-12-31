@@ -25,6 +25,8 @@ export interface ReferenceProjectsPageProps {
   readonly onNewProject: () => void;
   readonly onOpenSelected: (recover: boolean) => void;
   readonly onContinue: () => void;
+  readonly onOpenVersions: () => void;
+  readonly onOpenCandidates: () => void;
   readonly onOpenRecent: (projectId: string) => void;
   readonly onRelocateRecent: (projectId: string) => void;
   readonly onRemoveRecent: (projectId: string) => void;
@@ -88,35 +90,14 @@ export function ReferenceProjectsPage(props: ReferenceProjectsPageProps) {
       data-reference-projects
       aria-labelledby="reference-projects-title"
     >
-      <header className="reference-projects__heading">
+      <header className="reference-projects__heading" data-study-banner>
         <div>
           <span className="reference-projects__eyebrow">WorldForge</span>
           <h1 id="reference-projects-title">
             <WorkbenchIcon name="folder" />
             创作项目
           </h1>
-        </div>
-        <div className="reference-projects__heading-actions">
-          <button
-            className="quiet-button"
-            type="button"
-            disabled={pending || sessionOpen}
-            title={sessionOpen ? '请先关闭当前作品' : undefined}
-            onClick={() => props.onOpenSelected(false)}
-          >
-            <WorkbenchIcon name="folder" />
-            打开作品
-          </button>
-          <button
-            className="primary-button"
-            type="button"
-            disabled={pending || sessionOpen}
-            title={sessionOpen ? '请先关闭当前作品' : undefined}
-            onClick={props.onNewProject}
-          >
-            <WorkbenchIcon name="plus" />
-            新建创作
-          </button>
+          <p>按分类整理作品，回到上次写作的地方。</p>
         </div>
       </header>
       <div className="reference-projects__toolbar">
@@ -144,6 +125,28 @@ export function ReferenceProjectsPage(props: ReferenceProjectsPageProps) {
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
+        <div className="reference-projects__heading-actions">
+          <button
+            className="quiet-button"
+            type="button"
+            disabled={pending || sessionOpen}
+            title={sessionOpen ? '请先关闭当前作品' : undefined}
+            onClick={() => props.onOpenSelected(false)}
+          >
+            <WorkbenchIcon name="folder" />
+            打开作品
+          </button>
+          <button
+            className="primary-button"
+            type="button"
+            disabled={pending || sessionOpen}
+            title={sessionOpen ? '请先关闭当前作品' : undefined}
+            onClick={props.onNewProject}
+          >
+            <WorkbenchIcon name="plus" />
+            新建创作
+          </button>
+        </div>
       </div>
       {props.message || categoryMessage ? (
         <p className="reference-projects__message" role="status" aria-live="polite">
@@ -153,7 +156,48 @@ export function ReferenceProjectsPage(props: ReferenceProjectsPageProps) {
       <div className="reference-projects__summary">
         <span aria-live="polite">{visible.length} 部作品</span>
         {props.activeProject ? (
-          <span>切换作品前，请先关闭《{props.activeProject.name}》。</span>
+          <nav
+            className="reference-projects__heading-actions"
+            aria-label="当前作品操作"
+            data-project-workspace
+          >
+            <span>《{props.activeProject.name}》</span>
+            <button
+              className="primary-button"
+              type="button"
+              disabled={
+                pending ||
+                (!props.projectCapabilities.projectReadable &&
+                  !props.projectCapabilities.restoreAvailable)
+              }
+              onClick={
+                props.projectCapabilities.projectReadable ? props.onContinue : props.onOpenRecovery
+              }
+            >
+              <WorkbenchIcon name="write" />
+              {!props.projectCapabilities.projectReadable
+                ? '恢复作品'
+                : props.activeProject.databaseMode === 'read-only'
+                  ? '查看正文'
+                  : '继续写作'}
+            </button>
+            <button
+              className="quiet-button"
+              type="button"
+              disabled={pending || !props.projectCapabilities.projectReadable}
+              onClick={props.onOpenVersions}
+            >
+              历史版本
+            </button>
+            <button
+              className="quiet-button"
+              type="button"
+              disabled={pending || !props.projectCapabilities.projectReadable}
+              onClick={props.onOpenCandidates}
+            >
+              建议稿
+            </button>
+          </nav>
         ) : null}
       </div>
       {visible.length > 0 ? (
@@ -291,7 +335,10 @@ function ProjectCard(props: {
         </span>
         <span className="reference-project-card__status">
           {project.status}
-          <WorkbenchIcon name="arrow" />
+          <span className="study-project-action">
+            {label}
+            <WorkbenchIcon name="arrow" />
+          </span>
         </span>
       </button>
       <div className="reference-project-card__body">

@@ -11,6 +11,7 @@ import {
 } from '@playwright/test';
 
 import { openPrimaryNavigation } from './author-shell-navigation.js';
+import { capturePlanning, captureWriting, writeStudyChapter } from './author-study.js';
 
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
@@ -79,10 +80,89 @@ async function closeGracefully(application: ElectronApplication): Promise<void> 
   await closed;
 }
 
-async function captureScreenshot(page: Page, viewport: ViewportProfile) {
+async function captureStudyPages(page: Page, viewport: ViewportProfile) {
+  await openPrimaryNavigation(page, 'settings');
+  await page.locator('[data-settings-navigation="appearance"]').click();
+  await page.locator('[data-study-theme="light"]').click();
+  await expect(page.locator('[data-study-theme="light"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-save-settings]').click();
+  await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', 'light');
+  for (const id of [
+    'settings',
+    'projects',
+    'agents',
+    'skills',
+    'tasks',
+    'materials',
+    'knowledge',
+    'scenes',
+  ]) {
+    if (id === 'scenes') await page.locator('[data-reference-author-entry="scenes"]').click();
+    else if (id !== 'settings') await openPrimaryNavigation(page, id);
+    if (id === 'scenes' || id === 'knowledge' || id === 'materials')
+      await expect(page.locator(`[data-reference-assets-page="${id}"]`)).toBeVisible();
+    else await expect(page.locator('[data-react-shell]')).toHaveAttribute('data-shell-route', id);
+    const banner = page.locator('[data-study-banner]');
+    await expect(banner).toBeVisible();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      const images = ['worldforge-autumn-study.webp', 'study-roles.webp'].map((name) => {
+        const img = new Image();
+        img.src = './assets/' + name;
+        return img.decode();
+      });
+      await Promise.all(images);
+    });
+    expect(await banner.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    if (id === 'agents') await expect(page.locator('.reference-agent-emblem')).toHaveCount(6);
+    if (id === 'tasks') {
+      const search = page.getByRole('searchbox', { name: '搜索任务' });
+      const controls = page.locator('.reference-task-filters');
+      await expect(controls.locator('.study-count')).toHaveCount(5);
+      await controls.getByRole('button', { name: /等待中/ }).click();
+      await search.fill('无匹配任务-验收');
+      await page.getByRole('button', { name: '清除筛选' }).click();
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue('');
+      await expect(controls.getByRole('button', { name: /全部/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    }
+    if (id === 'materials' || id === 'knowledge') {
+      await expect(page.locator('[data-reference-assets-page] h1')).toHaveCount(1);
+    }
+    if (id === 'settings') {
+      const form = page.locator('form[data-settings-section="appearance"]');
+      await expect(form).toBeVisible();
+      expect(
+        await form.evaluate((element) =>
+          Math.abs(
+            element.getBoundingClientRect().right -
+              element.closest('.react-settings-layout')!.getBoundingClientRect().right,
+          ),
+        ),
+      ).toBeLessThanOrEqual(2);
+      const samples = page.locator('.study-sample');
+      await expect(samples).toHaveCount(4);
+      expect(
+        await samples.evaluateAll(
+          (nodes) => new Set(nodes.map((n) => getComputedStyle(n).backgroundColor)).size,
+        ),
+      ).toBe(4);
+    }
+    await captureScreenshot(page, viewport, `${id}-light`);
+  }
+}
+
+async function captureScreenshot(
+  page: Page,
+  viewport: ViewportProfile,
+  surface = 'workbench-dark',
+) {
   const directory = path.join(evidenceDirectory(), 'screenshots', platformId());
   await mkdir(directory, { recursive: true });
-  const filename = `${viewport.id}-workbench-dark.png`;
+  const filename = `${viewport.id}-${surface}.png`;
   const screenshotPath = path.join(directory, filename);
   await page.screenshot({
     path: screenshotPath,
@@ -139,15 +219,13 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
     await page.locator('[data-create-project]').click();
     const dialog = page.locator('[data-create-project-dialog]');
     await expect(dialog).toBeVisible();
-    await dialog.locator('[data-project-name]').fill(`三平台体验·${viewport.id}`);
+    await dialog.locator('[data-project-name]').fill('清河渡');
     await dialog.locator('[data-confirm-create-project]').click();
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'open');
     await expect(page.locator('[data-writing-workbench]')).toBeVisible();
     assertions.push('quick-create');
 
-    const editor = page.locator('[data-draft-content]');
-    await editor.click();
-    await page.keyboard.insertText('清河落雨，灯下写到第二章。Emoji：🌙；标点：——“继续”。');
+    await writeStudyChapter(page);
     await page.locator('[data-draft-more-actions] > summary').click();
     await page.locator('[data-save-draft]').click();
     await expect(page.locator('[data-draft-state]')).toHaveText('已手动保存');
@@ -169,7 +247,7 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
     await expect(page.locator('[data-settings-dialog]')).toBeVisible();
     await page.locator('[data-settings-navigation="appearance"]').click();
     await expect(page.locator('[data-theme-id]')).toHaveCount(0);
-    await page.locator('[data-theme-variant]').selectOption('dark');
+    await page.locator('[data-study-theme="dark"]').click();
     await page.locator('[data-save-settings]').click();
     await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-a');
     await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', 'dark');
@@ -179,6 +257,13 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
 
     const screenshot = await captureScreenshot(page, viewport);
     assertions.push('screenshot-captured');
+    if (viewport.id === 'baseline-qhd') {
+      const capture = (surface: string) => captureScreenshot(page!, viewport, surface);
+      await captureWriting(page, capture);
+      await captureStudyPages(page, viewport);
+      await capturePlanning(page, capture);
+      assertions.push('populated-author-workspace');
+    }
 
     await closeGracefully(application);
     closed = true;

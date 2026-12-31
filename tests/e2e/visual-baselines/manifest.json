@@ -2,39 +2,39 @@
   "schemaVersion": 1,
   "platform": "linux",
   "source": {
-    "verifiedHead": "0557b5a88de6082ebc89b2547e27e77321360c68",
-    "qualityRunId": 52761194324,
-    "artifactId": 18245986893,
-    "artifactDigest": "sha256:5136acb68555ddf2f90c4dc043697baf0bb82369db6ca9842f7537bf581c27e2"
+    "verifiedHead": "15741e86c49117b99ca133564efe2f2de95e3050",
+    "qualityRunId": 52950981948,
+    "artifactId": 18324184457,
+    "artifactDigest": "sha256:809ebf0b451d0acf107b0fdbb6c91aef2a1d3c23c7d8cf65357254b712f712d9"
   },
   "stabilityWitness": {
-    "verifiedHead": "f3e6cc1c972d65fecb56821a499731f076934628",
-    "qualityRunId": 52765673022,
-    "artifactId": 18248161088,
-    "artifactDigest": "sha256:7f6ddc598392e1a33401c428b4b9eee5bbeba62f7fb479b4ccc695bc9936681f"
+    "verifiedHead": "e2e2de0a9f219c1e9fee90e62f9860bb580b2092",
+    "qualityRunId": 52954526799,
+    "artifactId": 18325747847,
+    "artifactDigest": "sha256:d629060db52f6d371ef51ed80fce2d2ca1da0edd2da0de996207da78eb0d4d84"
   },
   "baselines": [
     {
       "snapshotName": "workbench-light-2560x1440.png",
-      "sha256": "38ec958bd40891914565bd42fc87679d3aa57edbbed94cad09e11e46e71f1aa8",
+      "sha256": "bacc371af689206a108e18d6dfec28a33815d5576a1a02ea5f1489e3abc48f6d",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "workbench-dark-2560x1440.png",
-      "sha256": "845dbbc094ddb8f9166654a9304b25189a3a526d1fd31348d4bbdd58f9513363",
+      "sha256": "7b9a18968616288aa3570f7c62959cd87490e328a8cbe186981515406e40312b",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "workbench-eye-care-2560x1440.png",
-      "sha256": "c7f967ed588b690e5e343a2580e1a28e594790d5fe78aed38a04463c3ed69768",
+      "sha256": "33aabce3e8279c13a0d735b0574915ea0f0984fc7d3ef818b6deb4f163349a21",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "workbench-high-contrast-2560x1440.png",
-      "sha256": "b74cd4eb94467321f27751c91977a0f1bce08595a09e8cbebcfb3e57db21b1b3",
+      "sha256": "cbc9b95aa8aad3125ac08cfadb44c9f248f9f98d715da712b65254f22bc3b819",
       "width": 2560,
       "height": 1440
     }

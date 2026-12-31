@@ -1,4 +1,9 @@
-import type { GenerationRun, TaskSnapshot, TaskStreamUpdate } from '@worldforge/contracts';
+import type {
+  GenerationRun,
+  ModelEvaluationReport,
+  TaskSnapshot,
+  TaskStreamUpdate,
+} from '@worldforge/contracts';
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorMessage } from '../../presentation/author-error-message.js';
@@ -6,6 +11,7 @@ import type { ReferenceTaskRecord } from './reference-task-model.js';
 
 export interface ReferenceTaskQueueState {
   readonly runs: readonly GenerationRun[];
+  readonly modelEvaluations: readonly ModelEvaluationReport[];
   readonly observed: readonly TaskSnapshot[];
   readonly loading: boolean;
   readonly failure: string | null;
@@ -15,6 +21,7 @@ export interface ReferenceTaskQueueState {
 
 export const EMPTY_REFERENCE_TASK_QUEUE: ReferenceTaskQueueState = {
   runs: [],
+  modelEvaluations: [],
   observed: [],
   loading: false,
   failure: null,
@@ -94,7 +101,12 @@ export class ReferenceTaskQueueController {
         for (const snapshot of tasks.data.tasks) this.#remember(snapshot);
       }
       if (history?.state === 'success') {
-        this.#set({ runs: history.data.runs.filter((run) => run.projectId === this.#projectId) });
+        this.#set({
+          runs: history.data.runs.filter((run) => run.projectId === this.#projectId),
+          modelEvaluations: (history.data.modelEvaluations ?? []).filter(
+            (report) => report.projectId === this.#projectId,
+          ),
+        });
       }
       const failure =
         tasks.state === 'failure'

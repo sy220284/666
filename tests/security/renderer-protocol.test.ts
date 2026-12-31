@@ -90,6 +90,7 @@ describe('packaged renderer protocol', () => {
       'worldforge-reference-rail.webp',
       'worldforge-reference-flame.webp',
       'worldforge-reference-avatar.webp',
+      'study-roles.webp',
     ];
     await mkdir(path.join(rendererRoot, 'assets'));
     for (const name of names) {

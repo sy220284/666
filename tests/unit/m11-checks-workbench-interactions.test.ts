@@ -250,6 +250,123 @@ describe('M11 内容检查工作台交互覆盖', () => {
     expect(issueRows.map((item) => item.props['data-validation-issue'])).toEqual([otherIssue]);
   });
 
+  it('only shows the explicitly requested final version and clears scope on manual chapter selection', () => {
+    const oldVersion = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const oldBatch = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const oldIssue = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const scoped = {
+      ...catalog,
+      batches: [
+        { ...catalog.batches[0]!, sourceVersionId: versionId },
+        { ...catalog.batches[0]!, batchId: oldBatch, sourceVersionId: oldVersion },
+      ],
+      issues: [
+        ...catalog.issues,
+        {
+          ...catalog.issues[0]!,
+          issueId: oldIssue,
+          batchId: oldBatch,
+          anchor: { ...catalog.issues[0]!.anchor, versionId: oldVersion },
+        },
+      ],
+    };
+    resetHooks([
+      structure,
+      scoped,
+      [provider],
+      provider.id,
+      chapterId,
+      true,
+      false,
+      null,
+      '已就绪',
+      'all',
+      'all',
+      '',
+      '',
+      '',
+      new Set(),
+      'checks',
+      null,
+      undefined,
+      versionId,
+    ]);
+    const tree = ChecksWorkbench({
+      bridge: contractInput<RendererBridgeAdapter>({}),
+      projectId,
+      readOnly: false,
+      selectedChapterId: chapterId,
+      selectedVersionId: versionId,
+      onNavigate: vi.fn(),
+    });
+    expect(
+      elements(tree, 'article')
+        .filter((item) => item.props['data-validation-issue'] !== undefined)
+        .map((item) => item.props['data-validation-issue']),
+    ).toEqual([issueId]);
+    const select = elements(tree, 'select').find((item) => item.props.value === chapterId)!;
+    (select.props.onChange as (event: unknown) => void)({ target: { value: chapterId } });
+    expect(hookHarness.setters[18]).toHaveBeenCalledWith(null);
+  });
+
+  it.each([true, false])(
+    'honors the selected chapter and refuses a stale final (%s)',
+    async (matches) => {
+      const targetId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+      const targetVersionId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+      const expanded = {
+        ...structure,
+        volumes: structure.volumes.map((volume) => ({
+          ...volume,
+          chapters: [
+            ...volume.chapters,
+            { ...volume.chapters[0]!, id: targetId, finalVersionId: targetVersionId },
+          ],
+        })),
+      };
+      const bridge = contractInput<RendererBridgeAdapter>({
+        planning: { listStructure: async () => ({ state: 'success', data: expanded }) },
+        providers: { list: async () => ({ state: 'success', data: { providers: [provider] } }) },
+        validation: { list: async () => ({ state: 'success', data: catalog }) },
+      });
+      resetHooks([
+        structure,
+        catalog,
+        [provider],
+        provider.id,
+        targetId,
+        true,
+        false,
+        null,
+        '已就绪',
+        'all',
+        'all',
+        '',
+        '',
+        '',
+        new Set(),
+        'checks',
+        null,
+      ]);
+      ChecksWorkbench({
+        bridge,
+        projectId,
+        readOnly: false,
+        onNavigate: vi.fn(),
+        selectedChapterId: targetId,
+        selectedVersionId: matches ? targetVersionId : versionId,
+      });
+      hookHarness.effects[0]?.();
+      await vi.waitFor(() => {
+        expect(hookHarness.setters[0]).toHaveBeenCalledWith(expanded);
+      });
+      expect(hookHarness.setters[4]).toHaveBeenLastCalledWith(matches ? targetId : '');
+      if (!matches) {
+        expect(hookHarness.setters[8]).toHaveBeenCalledWith(expect.stringContaining('定稿已变化'));
+      }
+    },
+  );
+
   it('keeps four author sections mounted while switching the visible work area', async () => {
     const bridge = contractInput<RendererBridgeAdapter>({});
     resetHooks([

@@ -1,4 +1,4 @@
-import type { AppearancePreferences, ProjectContinuationSnapshot } from '@worldforge/contracts';
+import type { ProjectContinuationSnapshot } from '@worldforge/contracts';
 
 import type { BridgeRequestOutcome } from '../bridge/request-lifecycle.js';
 import { authorErrorSummary } from '../presentation/author-error-message.js';
@@ -63,12 +63,5 @@ export function failureFromOutcome(
   };
 }
 
-export function contentWidthPixels(
-  preference: AppearancePreferences['contentWidth'],
-  viewportWidth: number,
-): number {
-  if (preference === 'narrow') return Math.min(720, viewportWidth - 48);
-  if (preference === 'wide') return Math.min(1280, viewportWidth - 48);
-  if (preference === 'adaptive') return Math.min(Math.max(720, viewportWidth * 0.72), 1440);
-  return Math.min(960, viewportWidth - 48);
-}
+// Settings, responsive layout and the application controller share one width policy.
+export { contentWidthPixels } from '../layout-model.js';

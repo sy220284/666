@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { confirmRegisteredUnsavedChanges } from '../runtime/unsaved-changes.js';
 import {
@@ -73,6 +73,14 @@ export function useAppShellNavigation({
   const settingsReturnRoute = useRef<RendererRouteId>('home');
   const settingsReturnReferenceDestination = useRef<ReferenceDestination | null>(null);
   const mainContent = useRef<HTMLElement>(null);
+
+  // The dashboard shares its scroll container with longer project lists.
+  // Explicit return locations are restored by the effect below.
+  useLayoutEffect(() => {
+    if ((route === 'home' || route === 'project') && mainContent.current) {
+      mainContent.current.scrollTop = 0;
+    }
+  }, [route]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {

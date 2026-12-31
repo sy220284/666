@@ -378,7 +378,7 @@ test('renders only persisted recent projects and restores general settings after
   });
   await firstWindow.locator('[data-settings-navigation="appearance"]').click();
   await expect(firstWindow.locator('[data-theme-id]')).toHaveCount(0);
-  await firstWindow.locator('[data-theme-variant]').selectOption('dark');
+  await firstWindow.locator('[data-study-theme="dark"]').click();
   await firstWindow.locator('[data-reduce-motion]').check();
   await firstWindow.locator('[data-save-settings]').click();
   await expect(firstWindow.locator('[data-settings-status]')).toHaveText(
@@ -433,7 +433,7 @@ test('renders only persisted recent projects and restores general settings after
     await page.locator('[data-settings-navigation="appearance"]').click();
     await expect(page.locator('[data-theme-id]')).toHaveCount(0);
     await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-b');
-    await expect(page.locator('[data-theme-variant]')).toHaveValue('dark');
+    await expect(page.locator('[data-study-theme="dark"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-reduce-motion]')).toBeChecked();
     await page.locator('[data-close-settings]').click();
 

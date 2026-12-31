@@ -133,11 +133,11 @@ describe('AppShell pure runtime models', () => {
       retryable: true,
     });
 
-    expect(contentWidthPixels('narrow', 1600)).toBe(720);
-    expect(contentWidthPixels('wide', 1600)).toBe(1280);
-    expect(contentWidthPixels('adaptive', 1000)).toBe(720);
-    expect(contentWidthPixels('adaptive', 2400)).toBe(1440);
-    expect(contentWidthPixels('standard', 1200)).toBe(960);
+    expect(contentWidthPixels('narrow', 1600)).toBe(680);
+    expect(contentWidthPixels('wide', 1600)).toBe(860);
+    expect(contentWidthPixels('adaptive', 1000)).toBe(680);
+    expect(contentWidthPixels('adaptive', 2400)).toBe(860);
+    expect(contentWidthPixels('normal', 2560)).toBe(760);
   });
 
   it('builds home health signals without hiding simultaneous risks', () => {

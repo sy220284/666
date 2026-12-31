@@ -104,7 +104,15 @@ test('参考侧栏八个入口逐一进入真实页面，未创建作品时保�
     await expect(page.getByLabel('创作者菜单', { exact: true })).toBeFocused();
     await expect(page.locator('.reference-creator-popover')).toBeHidden();
     await page.locator('[data-open-task-queue]').click();
-    await expect(page.locator('[data-reference-tasks-page]')).toBeVisible();
+    const queue = page.locator('[data-reference-tasks-page]');
+    await expect(queue).toBeVisible();
+    const taskSearch = queue.getByRole('searchbox', { name: '搜索任务' });
+    await taskSearch.fill('没有匹配的任务');
+    await expect(queue.getByText('未找到匹配任务', { exact: true })).toBeVisible();
+    await queue.getByRole('button', { name: '清除筛选', exact: true }).click();
+    await expect(taskSearch).toHaveValue('');
+    await expect(taskSearch).toBeFocused();
+    await expect(queue.getByText('未找到匹配任务', { exact: true })).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     await closeGracefully(application);
@@ -119,14 +127,41 @@ test('参考导航保留创作深入口，正文跨项目页与知识页往返�
     await page.locator('[data-create-project]').click();
     await page.locator('[data-project-name]').fill('参考入口回归');
     await page.locator('[data-confirm-create-project]').click();
-    await expect(page.locator('[data-writing-workbench]')).toBeVisible();
-    await page.locator('[data-chapter-title="第一章"] [data-open-chapter]').click();
-    const editor = page.locator('[data-draft-content]');
+    const workbench = page.locator('section[data-writing-workbench]');
+    const writingHeader = workbench.locator(':scope > header.writing-heading');
+    await expect(workbench).toBeVisible();
+    await workbench.locator('[data-chapter-title="第一章"] [data-open-chapter]').click();
+    const editor = workbench.locator('[data-draft-content]');
     const text = '窗外秋叶落下，写下的这一段必须保留。';
     await editor.click();
     await page.keyboard.type(text);
     await openPrimaryNavigation(page, 'projects');
     await expect(page.locator('[data-reference-projects]')).toContainText('参考入口回归');
+    const workspace = page.locator('[data-project-workspace]');
+    await page.getByLabel('搜索作品', { exact: true }).fill('没有匹配的作品');
+    await expect(page.locator('[data-reference-project-card]')).toHaveCount(0);
+    await expect(workspace).toContainText('参考入口回归');
+    for (const [label, panel, surface, tabLabel] of [
+      ['历史版本', 'versions', '[data-version-dialog]', '历史版本'],
+      ['建议稿', 'candidates', '[data-candidate-preview-dialog]', '智能助手'],
+    ] as const) {
+      await workspace.getByRole('button', { name: label, exact: true }).click();
+      await expect(workbench).toHaveAttribute('data-writing-panel', panel);
+      await expect(writingHeader).toHaveAttribute('data-writing-panel', panel);
+      await expect(workbench.locator(surface)).toBeVisible();
+      await expect(
+        writingHeader.getByRole('button', { name: tabLabel, exact: true }),
+      ).toHaveAttribute('aria-current', 'page');
+      await openPrimaryNavigation(page, 'projects');
+      await workspace.getByRole('button', { name: '继续写作', exact: true }).click();
+      await expect(workbench).toHaveAttribute('data-writing-panel', 'editor');
+      await expect(writingHeader).toHaveAttribute('data-writing-panel', 'editor');
+      await expect(
+        writingHeader.getByRole('button', { name: '正文', exact: true }),
+      ).toHaveAttribute('aria-current', 'page');
+      await expect(editor).toContainText(text);
+      await openPrimaryNavigation(page, 'projects');
+    }
     await openPrimaryNavigation(page, 'knowledge');
     await expect(page.locator('[data-reference-assets-page="knowledge"]')).toBeVisible();
     await openAuthorCommand(page, 'navigation.writing', '正文写作');

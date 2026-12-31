@@ -141,8 +141,11 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     for (const id of ['inspiration', 'planning', 'writing', 'review', 'delivery']) {
       await expect(page.locator(`[data-home-workflow="${id}"]`)).toBeDisabled();
     }
-    const heroArt = page.locator('.home-hero__art');
+    const heroArt = page.locator('[data-react-shell] > .study-backdrop');
     await expect(heroArt).toBeVisible();
+    await expect(heroArt).toHaveCount(1);
+    await expect(heroArt).toHaveCSS('object-fit', 'cover');
+    expect(await heroArt.boundingBox()).toMatchObject({ x: 0, y: 0, width: 1672, height: 941 });
     await expect
       .poll(() =>
         heroArt.evaluate(
@@ -180,6 +183,9 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
       await expect(select).toHaveValue(category);
       await expect(select).toBeEnabled();
     }
+    await page.locator('.react-main').evaluate((main) => {
+      main.scrollTop = main.scrollHeight;
+    });
     await goHome(page);
     await expect(page.locator('[data-recent-card]')).toHaveCount(3);
     await page.locator('[data-home-project-filter="novel"]').click();
@@ -221,6 +227,16 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     expect(Math.abs(boxes.recent.bottom - boxes.agents.bottom)).toBeLessThanOrEqual(2);
     expect(boxes.quick.bottom).toBeLessThanOrEqual(941);
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-project.png');
+    await page.locator('[data-home-output-details]').click();
+    const outputDialog = page.getByRole('dialog', { name: '本周创作' });
+    await expect(outputDialog).toBeVisible();
+    await expect(outputDialog).toContainText('手写净增');
+    await expect(outputDialog).toContainText('AI 已采用');
+    await expect(outputDialog).toContainText('本周定稿');
+    await expect(outputDialog).toContainText('秋日书房入口验收');
+    await outputDialog.locator('[data-home-output-close]').click();
+    await expect(outputDialog).toBeHidden();
+    await expect(page.locator('[data-home-output-details]')).toBeFocused();
 
     const workflow = [
       ['inspiration', '[data-reference-assets-page="inspiration"]', 'knowledge'],
@@ -300,6 +316,14 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     await page.locator('[data-home-custom-workflow]').click();
     await expect(page.locator('[data-shell-route="workflow"]')).toBeVisible();
     await expect(page.locator('[data-reference-workflow-toggle]')).toHaveCount(5);
+    const progress = page.getByRole('region', { name: '创作进度' });
+    await expect(progress).toHaveAttribute('aria-busy', 'false');
+    await expect(progress.getByLabel('流程章节')).toBeVisible();
+    await expect(progress.locator('[data-workflow-stage-state]')).toHaveCount(5);
+    await progress.locator('[data-workflow-refresh]').click();
+    await expect(progress).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('[data-shell-route="workflow"]')).toBeVisible();
+    await assertAccessibleSurface(page, '创作进度');
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'custom-workflow.png');
 
     await goHome(page);
@@ -498,7 +522,8 @@ async function expectWritingColumns(
   page: Page,
   outline: boolean,
   context: boolean,
-  columns: 1 | 2,
+  columns: 1 | 2 | 3,
+  wide = false,
 ): Promise<void> {
   const grid = page.locator('.writing-grid');
   await expect(grid).toHaveAttribute('data-outline-visible', String(outline));
@@ -529,24 +554,33 @@ async function expectWritingColumns(
   });
   const label = `写作区${layout.containerWidth}px,目录${outline},辅助${context}`;
   expect(layout.containerWidth, label).toBeGreaterThanOrEqual(821);
-  expect(layout.containerWidth, label).toBeLessThanOrEqual(1120);
+  if (wide) {
+    expect(layout.containerWidth, label).toBeGreaterThanOrEqual(1312);
+    expect(layout.containerWidth, label).toBeLessThanOrEqual(1680);
+  } else {
+    expect(layout.containerWidth, label).toBeLessThanOrEqual(1120);
+  }
   expect(layout.columns, label).toBe(columns);
   expect(layout.editor, label).not.toBeNull();
   if (!layout.editor) throw new Error('WORKBENCH_GRID_EDITOR_MISSING');
   expect(layout.editor.width, label).toBeGreaterThan(300);
   if (layout.outline) {
     expect(layout.outline.right, label).toBeLessThanOrEqual(layout.editor.left + 1);
-  } else {
+  } else if (!wide || !context) {
     expect(layout.editor.width, label).toBeCloseTo(layout.grid, 0);
   }
   if (layout.assistance) {
-    expect(layout.assistance.top, label).toBeGreaterThanOrEqual(layout.editor.bottom - 1);
-    expect(layout.assistance.width, label).toBeCloseTo(layout.grid, 0);
+    if (wide) {
+      expect(layout.assistance.left, label).toBeGreaterThanOrEqual(layout.editor.right - 1);
+    } else {
+      expect(layout.assistance.top, label).toBeGreaterThanOrEqual(layout.editor.bottom - 1);
+      expect(layout.assistance.width, label).toBeCloseTo(layout.grid, 0);
+    }
   }
   await expectNoPageOverflow(page, label);
 }
 
-test('实际界面缩放放大中文文字，中宽写作区四种目录与辅助组合不挤压正文', async () => {
+test('实际界面缩放放大中文文字，中宽与宽屏写作区四种目录与辅助组合不挤压正文', async () => {
   test.setTimeout(180_000);
   const application = await launch();
   try {
@@ -600,23 +634,24 @@ test('实际界面缩放放大中文文字，中宽写作区四种目录与辅�
 
     const outlineToggle = page.locator('[data-toggle-writing-outline]');
     const contextToggle = page.locator('[data-toggle-writing-context]');
-    for (const viewportWidth of [1080, 1380]) {
+    for (const viewportWidth of [1080, 1380, 2560]) {
+      const wide = viewportWidth === 2560;
       await setViewport(application, viewportWidth, 1000);
       await page.waitForFunction((width) => window.innerWidth === width, viewportWidth);
-      await expectWritingColumns(page, true, true, 2);
+      await expectWritingColumns(page, true, true, wide ? 3 : 2, wide);
       await outlineToggle.click();
-      await expectWritingColumns(page, false, true, 1);
+      await expectWritingColumns(page, false, true, wide ? 2 : 1, wide);
       await contextToggle.click();
-      await expectWritingColumns(page, false, false, 1);
+      await expectWritingColumns(page, false, false, 1, wide);
       await outlineToggle.click();
-      await expectWritingColumns(page, true, false, 2);
+      await expectWritingColumns(page, true, false, 2, wide);
       await captureAcceptanceScreenshot(
         page,
         'ui-workbench',
         `writing-${viewportWidth}-outline-only.png`,
       );
       await contextToggle.click();
-      await expectWritingColumns(page, true, true, 2);
+      await expectWritingColumns(page, true, true, wide ? 3 : 2, wide);
       await expect(editor).toHaveText(draftText);
     }
   } finally {

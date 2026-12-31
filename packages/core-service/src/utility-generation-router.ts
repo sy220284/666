@@ -1225,12 +1225,20 @@ export async function executeGenerationOperation(
           operation: operation.operation,
           data: services.runs.get(operation.input),
         });
-      case GENERATION_COMMANDS.listRuns:
+      case GENERATION_COMMANDS.listRuns: {
+        const modelEvaluations =
+          !operation.input.chapterId && !operation.input.scopeType
+            ? (services.modelEvaluation?.list(operation.input.projectId) ?? [])
+            : [];
         return CoreGenerationResultSchema.parse({
           ok: true,
           operation: operation.operation,
-          data: services.runs.list(operation.input),
+          data: {
+            ...services.runs.list(operation.input),
+            ...(modelEvaluations.length ? { modelEvaluations } : {}),
+          },
         });
+      }
       case GENERATION_COMMANDS.cancel:
         return CoreGenerationResultSchema.parse({
           ok: true,

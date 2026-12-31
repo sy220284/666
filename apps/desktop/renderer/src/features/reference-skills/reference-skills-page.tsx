@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { AppSettings, AppSettingsUpdate, WorkflowStageId } from '@worldforge/contracts';
 
+import {
+  ReferenceWorkflowProgress,
+  type ReferenceWorkflowProgressSource,
+} from './reference-workflow-progress.js';
+
 import { WorkbenchIcon } from '../../components/workbench-icon.js';
 import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 import {
@@ -23,6 +28,7 @@ export interface ReferenceSkillsPageProps extends ReferenceSkillActions, Referen
 }
 
 export interface ReferenceWorkflowPageProps extends ReferenceSkillsPageProps {
+  readonly progress?: ReferenceWorkflowProgressSource;
   readonly settings: AppSettings;
   readonly onSaveSettings: (update: AppSettingsUpdate) => Promise<boolean>;
 }
@@ -39,23 +45,15 @@ export function ReferenceSkillsPage(props: ReferenceSkillsPageProps) {
   const [category, setCategory] = useState<'all' | ReferenceSkillCategory>('all');
   const [query, setQuery] = useState('');
   const skills = filterReferenceSkills(category, query);
+  const search = useRef<HTMLInputElement>(null);
   return (
     <section className="reference-skills-page" aria-labelledby="reference-skills-title">
-      <header className="reference-skills-heading">
+      <header className="reference-skills-heading" data-study-banner>
         <div>
           <p className="reference-skills-eyebrow">创作工具</p>
           <h1 id="reference-skills-title">技能中心</h1>
           <p>选一个工具，继续你的创作。</p>
         </div>
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => props.onNavigate('workflow')}
-          disabled={props.pending}
-        >
-          <WorkbenchIcon name="plan" />
-          自定义流程
-        </button>
       </header>
       <div className="reference-skills-toolbar">
         <div className="reference-skills-filters" aria-label="技能分类">
@@ -74,12 +72,22 @@ export function ReferenceSkillsPage(props: ReferenceSkillsPageProps) {
           <WorkbenchIcon name="search" />
           <input
             type="search"
+            ref={search}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索技能"
             aria-label="搜索技能"
           />
         </label>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => props.onNavigate('workflow')}
+          disabled={props.pending}
+        >
+          <WorkbenchIcon name="plan" />
+          自定义流程
+        </button>
       </div>
       <div className="reference-skills-context">
         <span>{props.projectId ? (props.projectName ?? '当前作品') : '未打开作品'}</span>
@@ -107,6 +115,7 @@ export function ReferenceSkillsPage(props: ReferenceSkillsPageProps) {
             onClick={() => {
               setQuery('');
               setCategory('all');
+              search.current?.focus();
             }}
           >
             查看全部
@@ -334,17 +343,27 @@ function WorkflowEditor(props: ReferenceWorkflowPageProps & { readonly projectId
             <WorkbenchIcon name="plan" />
             <h2 id="reference-workflow-preview-title">你的创作流程</h2>
           </div>
-          <ol>
-            {selected.map((stage, index) => (
-              <li key={stage.id}>
-                <span>{index + 1}</span>
-                <WorkbenchIcon name={stage.icon} />
-                <strong>{stage.title}</strong>
-              </li>
-            ))}
-          </ol>
-          <p>完成复盘后，再选择版本导出。</p>
-          {!dirty && !saving ? (
+          {props.progress ? (
+            <ReferenceWorkflowProgress
+              key={`${props.projectId}:${props.progress.chapterId ?? ''}`}
+              {...props}
+              {...props.progress}
+              stages={confirmedStages}
+              disabled={dirty || saving || props.pending}
+            />
+          ) : (
+            <ol>
+              {selected.map((stage, index) => (
+                <li key={stage.id}>
+                  <span>{index + 1}</span>
+                  <WorkbenchIcon name={stage.icon} />
+                  <strong>{stage.title}</strong>
+                </li>
+              ))}
+            </ol>
+          )}
+          {!props.progress ? <p>完成复盘后，再选择版本导出。</p> : null}
+          {!dirty && !saving && !props.progress ? (
             <div className="reference-workflow-launch">
               {selected.map((stage) => {
                 const skill: ReferenceSkill = {
@@ -372,9 +391,9 @@ function WorkflowEditor(props: ReferenceWorkflowPageProps & { readonly projectId
                 );
               })}
             </div>
-          ) : (
+          ) : dirty || saving ? (
             <p className="reference-workflow-draft-notice">保存后即可按此流程打开工具。</p>
-          )}
+          ) : null}
         </aside>
       </div>
       <footer className="reference-workflow-actions">

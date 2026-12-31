@@ -87,13 +87,16 @@ test('统一工作台无障碍覆盖首页、弹窗焦点、写作及护眼与�
       await expect(page.locator('[data-settings-dialog]')).toBeVisible();
       await page.locator('[data-settings-navigation="appearance"]').click();
       await expect(page.locator('[data-theme-id]')).toHaveCount(0);
-      await page.locator('[data-theme-variant]').selectOption(variant);
+      await page.locator(`[data-study-theme="${variant}"]`).click();
       await page.locator('input[data-theme-seal-text="true"]').fill('落笔生花');
       await page.locator('[data-reduce-motion]').check();
       await page.locator('[data-save-appearance]').click();
       await expect(page.locator('body')).toHaveAttribute('data-motion-preference', 'reduced');
       await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-a');
       await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', variant);
+      const art = page.locator('[data-react-shell] > .study-backdrop');
+      if (variant === 'high-contrast') await expect(art).toBeHidden();
+      else await expect(art).toBeVisible();
       await assertAccessibleSurface(page, `workbench-${variant}-settings`);
       const transitionDuration = await page
         .locator('[data-close-settings]')
@@ -102,6 +105,8 @@ test('统一工作台无障碍覆盖首页、弹窗焦点、写作及护眼与�
 
       await page.locator('[data-close-settings]').click();
       await expect(writingWorkbench).toBeVisible();
+      if (variant === 'high-contrast') await expect(art).toBeHidden();
+      else await expect(art).toBeVisible();
       await assertAccessibleSurface(page, `workbench-${variant}-writing`);
     }
   } finally {

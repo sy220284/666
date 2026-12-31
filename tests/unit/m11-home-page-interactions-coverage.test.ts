@@ -32,6 +32,7 @@ interface TestInstance {
 interface TestRenderer {
   readonly root: TestInstance;
   unmount(): void;
+  update(element: ReactElement): void;
 }
 
 const { act, create } = rendererRequire('react-test-renderer') as {
@@ -206,7 +207,13 @@ async function invoke(
 }
 
 function nodeMock(element: TestInstance): unknown {
-  if (element.type === 'button' && element.props['data-create-project']) return createTriggerNode;
+  if (
+    element.type === 'button' &&
+    (element.props['data-create-project'] ||
+      element.props['data-home-output-details'] ||
+      element.props['data-home-output-close'])
+  )
+    return createTriggerNode;
   if (element.type === 'section' && element.props.role === 'dialog') return dialogNode;
   return {};
 }
@@ -753,5 +760,84 @@ describe('首页流程与入口语义', () => {
     expect(props.onNavigate).toHaveBeenCalledWith('settings', 'providers');
     expect(onWritingAction).not.toHaveBeenCalled();
     await act(async () => renderer.unmount());
+  });
+});
+
+describe('首页本周产出明细', () => {
+  it('点击手写净增查看不同单位的真实产出，并可打开创作日志', async () => {
+    const onOpenResource = vi.fn();
+    const renderer = await mount(
+      baseProps({
+        activeProject,
+        onOpenResource,
+        referenceMetrics: {
+          pending: 1,
+          weeklyOutputs: -40,
+          qualityLabel: '待检查',
+          weeklyAcceptedCandidates: 3,
+          weeklyFinalizedChapters: 2,
+        },
+      }),
+    );
+    await invoke(buttonContaining(renderer.root, '本周手写'), 'onClick');
+    const dialog = control(renderer.root, 'section', (node) => node.props.role === 'dialog');
+    expect(textContent(dialog)).toContain('手写净增-40 字');
+    expect(textContent(dialog)).toContain('AI 已采用3 份');
+    expect(textContent(dialog)).toContain('本周定稿2 章');
+    await invoke(buttonContaining(dialog, '查看创作日志'), 'onClick');
+    expect(onOpenResource).toHaveBeenCalledWith('journal');
+    expect(renderer.root.findAll((node) => node.props.role === 'dialog')).toHaveLength(0);
+    await act(async () => renderer.unmount());
+  });
+  it('未知的采用与定稿数据不显示零，关闭后回到首页', async () => {
+    const renderer = await mount(
+      baseProps({
+        activeProject,
+        referenceMetrics: { pending: null, weeklyOutputs: 0, qualityLabel: '未获取' },
+      }),
+    );
+    await invoke(buttonContaining(renderer.root, '本周手写'), 'onClick');
+    const dialog = control(renderer.root, 'section', (node) => node.props.role === 'dialog');
+    expect(textContent(dialog)).toContain('AI 已采用未获取');
+    expect(textContent(dialog)).toContain('本周定稿未获取');
+    await invoke(buttonContaining(dialog, '关闭'), 'onClick');
+    expect(renderer.root.findAll((node) => node.props.role === 'dialog')).toHaveLength(0);
+    await act(async () => renderer.unmount());
+  });
+});
+
+describe('首页产出明细的导航边界', () => {
+  it('支持 Escape 关闭并恢复入口焦点，切换作品后不保留旧弹窗', async () => {
+    const props = baseProps({ activeProject });
+    const renderer = await mount(props);
+    await invoke(buttonContaining(renderer.root, '本周手写'), 'onClick');
+    const preventDefault = vi.fn();
+    const stopPropagation = vi.fn();
+    await invoke(
+      control(renderer.root, 'section', (node) => node.props.role === 'dialog'),
+      'onKeyDown',
+      {
+        key: 'Escape',
+        preventDefault,
+        stopPropagation,
+      },
+    );
+    expect(preventDefault).toHaveBeenCalled();
+    expect(stopPropagation).toHaveBeenCalled();
+    expect(createTriggerNode.focus).toHaveBeenCalled();
+    expect(renderer.root.findAll((node) => node.props.role === 'dialog')).toHaveLength(0);
+    await invoke(buttonContaining(renderer.root, '本周手写'), 'onClick');
+    const { HomePage } = await loadHomePage();
+    await act(() =>
+      renderer.update(
+        createElement(HomePage, {
+          ...props,
+          activeProject: { ...activeProject, projectId: 'other' },
+        }),
+      ),
+    );
+    await act(() => renderer.update(createElement(HomePage, props)));
+    expect(renderer.root.findAll((node) => node.props.role === 'dialog')).toHaveLength(0);
+    await act(() => renderer.unmount());
   });
 });

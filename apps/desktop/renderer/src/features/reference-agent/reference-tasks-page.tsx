@@ -31,13 +31,15 @@ export interface ReferenceTasksPageProps {
 
 const FILTERS: readonly { readonly id: ReferenceTaskFilter; readonly label: string }[] = [
   { id: 'all', label: '全部' },
-  { id: 'active', label: '进行中' },
+  { id: 'running', label: '进行中' },
+  { id: 'queued', label: '等待中' },
   { id: 'succeeded', label: '已完成' },
   { id: 'attention', label: '待处理' },
 ];
 
 export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
   const projectId = props.project?.projectId ?? null;
+  const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ReferenceTaskFilter>('all');
   const [view, setView] = useState<{
     readonly projectId: string | null;
@@ -68,13 +70,18 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
     tasks: props.tasks,
     runs: queue.runs,
     observed: queue.observed,
+    modelEvaluations: queue.modelEvaluations,
   });
-  const visible = records.filter((record) => referenceTaskMatchesFilter(record, filter));
-  const running = records.filter((record) => record.status === 'running').length;
-  const queued = records.filter((record) => record.status === 'queued').length;
-  const attention = records.filter((record) =>
-    referenceTaskMatchesFilter(record, 'attention'),
-  ).length;
+  const matches = records.filter((record) => referenceTaskMatchesFilter(record, 'all', query));
+  const visible = matches.filter((record) => referenceTaskMatchesFilter(record, filter));
+  const hiddenMatches = matches.length - visible.length;
+  const search = useRef<HTMLInputElement>(null);
+  const filtered = filter !== 'all' || Boolean(query.trim());
+  const clearFilters = () => {
+    setQuery('');
+    setFilter('all');
+    search.current?.focus();
+  };
 
   return (
     <section
@@ -82,13 +89,45 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
       aria-labelledby="reference-task-heading"
       data-reference-tasks-page
     >
-      <header className="reference-agent-heading">
+      <header className="reference-agent-heading" data-study-banner>
         <div>
           <span className="reference-agent-eyebrow">创作进度</span>
           <h1 id="reference-task-heading">任务队列</h1>
           <p>{props.project?.name ?? '当前会话'}</p>
         </div>
+      </header>
+      <div className="reference-task-filters" aria-label="筛选任务">
+        {FILTERS.map((item) => (
+          <button
+            className="quiet-button"
+            type="button"
+            key={item.id}
+            aria-pressed={item.id === filter}
+            onClick={() => setFilter(item.id)}
+          >
+            {item.label}{' '}
+            <span className="study-count">
+              {matches.filter((record) => referenceTaskMatchesFilter(record, item.id)).length}
+            </span>
+          </button>
+        ))}
+        <label className="study-task-search">
+          <WorkbenchIcon name="search" />
+          <input
+            aria-label="搜索任务"
+            placeholder="搜索任务、模型或状态"
+            type="search"
+            ref={search}
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+          />
+        </label>
         <div className="reference-task-heading-actions">
+          {filtered && visible.length > 0 ? (
+            <button type="button" className="quiet-button" onClick={clearFilters}>
+              清除筛选
+            </button>
+          ) : null}
           <button
             className="quiet-button"
             type="button"
@@ -102,30 +141,6 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
             <WorkbenchIcon name="chevron" />
           </button>
         </div>
-      </header>
-      <div className="reference-task-summary" aria-label="任务统计">
-        <span>
-          <strong>{running}</strong>进行中
-        </span>
-        <span>
-          <strong>{queued}</strong>等待中
-        </span>
-        <span>
-          <strong>{attention}</strong>待处理
-        </span>
-      </div>
-      <div className="reference-task-filters" aria-label="筛选任务">
-        {FILTERS.map((item) => (
-          <button
-            className="quiet-button"
-            type="button"
-            key={item.id}
-            aria-pressed={item.id === filter}
-            onClick={() => setFilter(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
       </div>
       {!coreAvailable && (
         <p className="reference-task-feedback" role="alert">
@@ -150,15 +165,51 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
       {coreAvailable && !queue.failure && !queue.loading && visible.length === 0 && (
         <div className="reference-task-empty">
           <WorkbenchIcon name="tasks" />
-          <h2>{filter === 'all' ? '暂无任务' : '没有这类任务'}</h2>
-          {!props.project && (
-            <button
-              className="primary-button"
-              type="button"
-              onClick={() => props.onNavigate('projects')}
-            >
-              打开创作项目
-            </button>
+          <h2>
+            {hiddenMatches > 0
+              ? '没有这类任务'
+              : query.trim()
+                ? '未找到匹配任务'
+                : filter === 'all'
+                  ? '暂无任务'
+                  : '没有这类任务'}
+          </h2>
+          {filtered ? (
+            <>
+              {hiddenMatches > 0 ? (
+                <>
+                  <p role="status">其他状态有 {hiddenMatches} 项匹配</p>
+                  <button
+                    type="button"
+                    className="quiet-button"
+                    onClick={() => {
+                      setFilter('all');
+                      search.current?.focus();
+                    }}
+                  >
+                    查看全部匹配
+                  </button>
+                </>
+              ) : null}
+              <button type="button" className="quiet-button" onClick={clearFilters}>
+                清除筛选
+              </button>
+            </>
+          ) : (
+            <>
+              <p>
+                {props.project
+                  ? '在写作页发起生成后，可在这里查看进度和结果。'
+                  : '打开作品后，可查看该作品的生成记录。'}
+              </p>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => props.onNavigate(props.project ? 'agents' : 'projects')}
+              >
+                {props.project ? '查看创作助手' : '打开创作项目'}
+              </button>
+            </>
           )}
         </div>
       )}
@@ -175,7 +226,7 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
           />
         ))}
       </ul>
-      <p className="reference-task-footnote">当前任务与生成记录</p>
+      <p className="reference-task-footnote">当前任务、生成记录与最近100次模型试写</p>
     </section>
   );
 }
@@ -210,7 +261,9 @@ function ReferenceTaskRow({
     'idea_card',
     'journal_entry',
   ]);
+  const hasInlineReceipt = Boolean(record.memoryRecall || record.modelEvaluation);
   const unknownResult =
+    !hasInlineReceipt &&
     record.resultCount > 0 &&
     (!record.target?.resultRefs.length ||
       record.target.resultRefs.some((ref) => !knownTypes.has(ref.resultType)));
@@ -252,6 +305,25 @@ function ReferenceTaskRow({
             chapterId={record.chapterId}
             runId={record.runId}
           />
+        ) : null}
+        {record.modelEvaluation ? (
+          <details className="reference-task-details">
+            <summary>查看试写结果（{record.modelEvaluation.samples.length}/6）</summary>
+            <p>这是当次模型试写的历史记录，不代表当前连接已通过验证。</p>
+            {record.modelEvaluation.samples.length === 0 ? <p>本次没有收到完整试写片段。</p> : null}
+            {record.modelEvaluation.samples.map((sample) => (
+              <section key={sample.id}>
+                <h3>{sample.label}</h3>
+                <p>
+                  {sample.contentValid ? '格式与约定检查通过' : '需要检查'} · {sample.characters} 字
+                </p>
+                {sample.excerpt ? <p>{sample.excerpt}</p> : null}
+                {sample.issues.map((issue, index) => (
+                  <p key={`${sample.id}-${index}`}>{issue}</p>
+                ))}
+              </section>
+            ))}
+          </details>
         ) : null}
         {record.errorLabel && <p className="reference-task-error">{record.errorLabel}</p>}
         <details className="reference-task-details">
@@ -295,7 +367,7 @@ function ReferenceTaskRow({
             {pending ? '正在取消…' : '取消任务'}
           </button>
         )}
-        {unknownResult || (!record.target && record.resultCount > 0) ? (
+        {!hasInlineReceipt && (unknownResult || (!record.target && record.resultCount > 0)) ? (
           <span>结果已记录，暂无查看入口。</span>
         ) : null}
         {record.target && !unknownResult && (

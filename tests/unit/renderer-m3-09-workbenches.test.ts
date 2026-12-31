@@ -103,6 +103,7 @@ describe('M3 final React business workbenches', () => {
         'features/canon/narrative-planning-panel.tsx',
         'features/canon/state-proposal-panel.tsx',
         'features/canon/story-knowledge-panel.tsx',
+        'features/canon/story-knowledge-workspace.tsx',
         'features/canon/story-knowledge-history-metadata.tsx',
         'features/canon/continuity-relationship-editor.tsx',
         'features/canon/narrative-relationship-editor.tsx',
@@ -214,7 +215,7 @@ describe('M3 final React business workbenches', () => {
     expect(canonCore).toContain("from './continuity-panel.js'");
     expect(canonCore).toContain("from './narrative-planning-panel.js'");
     expect(canonCore).toContain("from './state-proposal-panel.js'");
-    expect(canonCore).toContain("from './story-knowledge-panel.js'");
+    expect(canonCore).toContain("from './story-knowledge-workspace.js'");
     expect(canonCore).not.toContain('useBridgeQuery');
     expect(canonCore).not.toContain('useState');
     expect(entityCanon).toContain("selected.status !== 'archived'");

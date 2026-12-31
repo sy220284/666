@@ -1,3 +1,4 @@
+import type { ModelEvaluationCommit } from '../model-evaluation-history.js';
 import { prepareMemoryRecall, MEMORY_RECALL_PROMPT_ID } from '../semantic-memory.js';
 import { completeMemoryRecall } from '../semantic-memory-completion.js';
 import type { MemoryRecallScope } from '@worldforge/contracts';
@@ -440,7 +441,8 @@ export class GenerationRunService {
     requestId: string,
     projectId: string,
     raw: ModelSupportProfile,
+    receipt?: ModelEvaluationCommit,
   ): Promise<ModelSupportProfile> {
-    return upsertModelSupport(this.#context, requestId, projectId, raw);
+    return upsertModelSupport(this.#context, requestId, projectId, raw, receipt);
   }
 }

@@ -1,10 +1,13 @@
 import { createRequire } from 'node:module';
 
-import type { NarrativePlanningCatalog } from '@worldforge/contracts';
+import type { CommandResult, EntityCatalog, NarrativePlanningCatalog } from '@worldforge/contracts';
 import type { createElement as createReactElement, ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
+import {
+  createRendererBridgeAdapter,
+  type RendererBridgeAdapter,
+} from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 
 const controls = vi.hoisted(() => ({
@@ -89,9 +92,12 @@ const bridge = contractInput<RendererBridgeAdapter>({
 });
 const active: TestRenderer[] = [];
 
-function element(section: 'entities' | 'continuity' | 'knowledge' | 'narrative' = 'entities') {
+function element(
+  section: 'entities' | 'continuity' | 'knowledge' | 'narrative' = 'entities',
+  adapter = bridge,
+) {
   return createElement(CanonWorkbench, {
-    bridge,
+    bridge: adapter,
     projectId,
     projectName: '作者项目',
     readOnly: false,
@@ -104,10 +110,13 @@ function element(section: 'entities' | 'continuity' | 'knowledge' | 'narrative' 
   });
 }
 
-async function render(section: 'entities' | 'continuity' | 'knowledge' | 'narrative' = 'entities') {
+async function render(
+  section: 'entities' | 'continuity' | 'knowledge' | 'narrative' = 'entities',
+  adapter = bridge,
+) {
   let renderer!: TestRenderer;
   await act(async () => {
-    renderer = create(element(section));
+    renderer = create(element(section, adapter));
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -206,7 +215,30 @@ describe('CanonWorkbench edge coverage', () => {
     const load = controls.healthLoad;
     if (!load) throw new Error('Missing health load callback');
     await load();
-    expect(canonList).toHaveBeenCalledWith({ projectId, includeArchived: true }, { mode: 'share' });
+    expect(canonList).toHaveBeenCalledWith(
+      { projectId, includeArchived: true },
+      { mode: 'share', requestKey: `canon-health:${projectId}` },
+    );
+  });
+
+  it('健康读取与人物列表同时开始时不会让成功读取显示通信失败', async () => {
+    const pending = deferred<CommandResult<EntityCatalog>>();
+    const list = vi.fn(() => pending.promise);
+    const adapter = createRendererBridgeAdapter(contractInput({ canon: { list }, task: {} }));
+    const listResult = adapter.canon.list(
+      { projectId, includeArchived: true },
+      { mode: 'replace' },
+    );
+    await render('entities', adapter);
+    const healthLoad = controls.healthLoad;
+    if (!healthLoad) throw new Error('Missing health load callback');
+    const results = Promise.allSettled([listResult, healthLoad()]);
+    pending.resolve({ ok: true, requestId: 'catalog', data: { projectId, entities: [] } });
+    expect(await results).toMatchObject([
+      { status: 'fulfilled', value: { state: 'success' } },
+      { status: 'fulfilled', value: { state: 'success' } },
+    ]);
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it('auto-switches to narrative and renders target loading then ready with description fallback', async () => {

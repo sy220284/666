@@ -310,4 +310,16 @@ describe('task command and lifecycle protocol', () => {
     expect(drained).toBe(true);
     expect(protocol.activeTaskCount).toBe(0);
   });
+  it.each(['complete', 'fail', 'cancel'] as const)('freezes elapsed time after %s', (terminal) => {
+    let now = 1_000;
+    const protocol = new TaskProtocol({ now: () => now });
+    const task = protocol.startTask({ taskType: 'model_evaluation' });
+    now = 2_000;
+    if (terminal === 'complete') task.complete();
+    else if (terminal === 'fail') task.fail('COMMON_INTERNAL_999', false);
+    else protocol.cancel(task.taskId);
+    now = 50_000;
+    expect(protocol.getSnapshot(task.taskId).elapsedMs).toBe(1_000);
+    protocol.close();
+  });
 });

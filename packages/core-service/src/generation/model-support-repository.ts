@@ -1,3 +1,7 @@
+import {
+  writeModelEvaluationReceipt,
+  type ModelEvaluationCommit,
+} from '../model-evaluation-history.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { type GenerationRunServiceContext, GenerationRunServiceError } from './run-repository.js';
 import {
@@ -84,6 +88,7 @@ export function upsertModelSupport(
   requestId: string,
   projectId: string,
   raw: ModelSupportProfile,
+  receipt?: ModelEvaluationCommit,
 ): Promise<ModelSupportProfile> {
   const profile = ModelSupportProfileSchema.parse(raw);
   return context.workspace.writeProject(requestId, projectId, (database) => {
@@ -118,6 +123,22 @@ export function upsertModelSupport(
         now,
         now,
       );
+    if (receipt) {
+      if (
+        receipt.report.projectId !== projectId ||
+        receipt.report.state !== 'completed' ||
+        receipt.report.providerId !== profile.providerId ||
+        receipt.report.model !== profile.model ||
+        receipt.report.promptId !== profile.promptId ||
+        receipt.report.promptVersion !== profile.promptVersion
+      ) {
+        throw new GenerationRunServiceError(
+          'GENERATION_MODEL_SUPPORT_INVALID',
+          'The trial receipt does not belong to this project.',
+        );
+      }
+      writeModelEvaluationReceipt(database, { ...receipt.report, profile }, receipt.identity);
+    }
     return profile;
   });
 }

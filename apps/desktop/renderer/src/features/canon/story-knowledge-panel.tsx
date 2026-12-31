@@ -21,6 +21,7 @@ export type StoryKnowledgeView =
   | 'history';
 
 interface StoryKnowledgePanelProps {
+  readonly embedded?: boolean;
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
@@ -64,14 +65,16 @@ export function StoryKnowledgePanel(props: StoryKnowledgePanelProps) {
 
   return (
     <section className="story-knowledge-panel" data-story-knowledge-panel>
-      <header className="section-heading">
-        <div>
-          <p className="eyebrow">故事知识</p>
-          <h2>故事知识工作台</h2>
-          <p>从人物、关系、时间、伏笔、成长和历史多个角度读取同一份权威故事数据。</p>
-        </div>
-        {props.readOnly ? <span className="status-badge">只读模式</span> : null}
-      </header>
+      {!props.embedded && (
+        <header className="section-heading">
+          <div>
+            <p className="eyebrow">故事知识</p>
+            <h2>故事知识工作台</h2>
+            <p>从人物、关系、时间、伏笔、成长和历史多个角度读取同一份权威故事数据。</p>
+          </div>
+          {props.readOnly ? <span className="status-badge">只读模式</span> : null}
+        </header>
+      )}
 
       <nav className="feature-tabs compact" aria-label="故事知识视图">
         {(Object.keys(VIEW_LABELS) as StoryKnowledgeView[]).map((item) => (

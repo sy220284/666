@@ -1,9 +1,7 @@
-import { useCallback, useState } from 'react';
-
-import { useBridgeQuery } from '../../bridge/use-bridge-resource.js';
+import { useState } from 'react';
 import { CanonWorkbench, type CanonSection } from '../canon/canon-workbench.js';
 import { EntityCanonPanel } from '../canon/entity-canon-panel.js';
-import { StoryKnowledgePanel } from '../canon/story-knowledge-panel.js';
+import { StoryKnowledgeWorkspace } from '../canon/story-knowledge-workspace.js';
 import { ChecksWorkbench } from '../checks/checks-workbench.js';
 import { IdeaCapsulePanel } from '../planning/idea-capsule-panel.js';
 import { ResearchWorkbench } from '../research/research-workbench.js';
@@ -12,11 +10,7 @@ import {
   referenceAuthorEntries,
   type ReferenceAuthorDestination,
 } from './reference-assets-model.js';
-import {
-  ReferenceAssetsFrame,
-  ReferenceResourceFeedback,
-  type ReferenceAssetsPageProps,
-} from './reference-assets-shared.js';
+import { ReferenceAssetsFrame, type ReferenceAssetsPageProps } from './reference-assets-shared.js';
 import { ReferencePlotPanel, ReferenceScenesPanel } from './reference-planning-panels.js';
 import { ReferenceStyleTransferPanel } from './reference-style-transfer.js';
 
@@ -54,6 +48,7 @@ function ReferenceMaterialsContent(
   const [selectedNoteId, setSelectedNoteId] = useState(props.selectedNoteId ?? null);
   return (
     <ResearchWorkbench
+      embedded
       bridge={props.bridge}
       projectId={props.project.projectId}
       readOnly={props.project.databaseMode !== 'read-write'}
@@ -101,85 +96,19 @@ function ReferenceKnowledgeOverview(
     readonly project: NonNullable<ReferenceAssetsPageProps['project']>;
   },
 ) {
-  const loadEntities = useCallback(
-    () =>
-      props.bridge.canon.list(
-        { projectId: props.project.projectId, includeArchived: false },
-        { mode: 'share' },
-      ),
-    [props.bridge, props.project.projectId],
-  );
-  const loadStructure = useCallback(
-    () => props.bridge.planning.listStructure(props.project.projectId, { mode: 'share' }),
-    [props.bridge, props.project.projectId],
-  );
-  const entities = useBridgeQuery(
-    `reference-knowledge-entities:${props.project.projectId}`,
-    loadEntities,
-  );
-  const structure = useBridgeQuery(
-    `reference-knowledge-chapters:${props.project.projectId}`,
-    loadStructure,
-  );
-  const [entityId, setEntityId] = useState(props.selectedEntityId ?? '');
-  const [chapterId, setChapterId] = useState(props.selectedChapterId ?? '');
-  const characters =
-    entities.data?.entities.filter((entity) => entity.entityType === 'character') ?? [];
-  const selectedEntity =
-    characters.find((entity) => entity.id === entityId) ?? characters[0] ?? null;
-  const chapters = structure.data?.volumes.flatMap((volume) => volume.chapters) ?? [];
-  const selectedChapter = chapters.find((chapter) => chapter.id === chapterId) ?? null;
   return (
-    <>
-      <div className="feature-card reference-knowledge-selection">
-        <label>
-          人物
-          <select
-            value={selectedEntity?.id ?? ''}
-            onChange={(event) => setEntityId(event.target.value)}
-            disabled={!characters.length}
-          >
-            {!characters.length ? <option value="">还没有人物</option> : null}
-            {characters.map((entity) => (
-              <option key={entity.id} value={entity.id}>
-                {entity.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          查看范围
-          <select
-            value={selectedChapter?.id ?? ''}
-            onChange={(event) => setChapterId(event.target.value)}
-          >
-            <option value="">全书</option>
-            {chapters.map((chapter) => (
-              <option key={chapter.id} value={chapter.id}>
-                {chapter.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="quiet-button"
-          onClick={() => props.onNavigateReference('settings-management')}
-        >
-          管理设定
-        </button>
-        <ReferenceResourceFeedback resource={entities} label="人物" />
-        <ReferenceResourceFeedback resource={structure} label="章节" />
-      </div>
-      <StoryKnowledgePanel
-        bridge={props.bridge}
-        projectId={props.project.projectId}
-        readOnly={props.project.databaseMode !== 'read-write'}
-        selectedEntityId={selectedEntity?.id ?? null}
-        selectedChapterId={selectedChapter?.id ?? null}
-        onNavigate={props.onNavigate}
-      />
-    </>
+    <StoryKnowledgeWorkspace
+      embedded
+      bridge={props.bridge}
+      projectId={props.project.projectId}
+      readOnly={props.project.databaseMode !== 'read-write'}
+      selectedEntityId={props.selectedEntityId ?? null}
+      selectedChapterId={props.selectedChapterId ?? null}
+      onNavigate={props.onNavigate}
+      onManage={(offerCharacter) =>
+        props.onNavigateReference(offerCharacter ? 'characters' : 'settings-management')
+      }
+    />
   );
 }
 

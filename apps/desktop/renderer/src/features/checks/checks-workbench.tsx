@@ -28,6 +28,7 @@ interface ChecksWorkbenchProps {
   readonly readOnly: boolean;
   readonly selectedBatchId?: string | null;
   readonly selectedChapterId?: string | null;
+  readonly selectedVersionId?: string | null;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
 }
 
@@ -49,6 +50,7 @@ export function ChecksWorkbench({
   onNavigate,
   selectedBatchId,
   selectedChapterId,
+  selectedVersionId,
 }: ChecksWorkbenchProps) {
   const [structure, setStructure] = useState<ProjectStructure | null>(null);
   const [catalog, setCatalog] = useState<ValidationCatalog | null>(null);
@@ -79,6 +81,13 @@ export function ChecksWorkbench({
   const [batchFilter, setBatchFilter] = useState(selectedBatchId ?? null);
 
   const [issueFilters = emptyIssueFilters, setIssueFilters] = useState(emptyIssueFilters);
+  const [versionScope, setVersionScope] = useState(
+    selectedBatchId ? null : (selectedVersionId ?? null),
+  );
+  const batchById = useMemo(
+    () => new Map((catalog?.batches ?? []).map((batch) => [batch.batchId, batch] as const)),
+    [catalog?.batches],
+  );
   const chapters = useMemo(
     () => structure?.volumes.flatMap((volume) => volume.chapters) ?? [],
     [structure],
@@ -90,6 +99,9 @@ export function ChecksWorkbench({
         (issue) =>
           (!chapterId || issue.anchor.chapterId === chapterId) &&
           (!batchFilter || issue.batchId === batchFilter) &&
+          (!versionScope ||
+            (Boolean(chapterId) &&
+              batchById.get(issue.batchId)?.sourceVersionId === versionScope)) &&
           (includeClosed || issue.status === 'open') &&
           (!issueFilters.severity || issue.severity === issueFilters.severity) &&
           (!issueFilters.kind || issue.issueType === issueFilters.kind) &&
@@ -99,7 +111,7 @@ export function ChecksWorkbench({
               value?.toLowerCase().includes(issueFilters.text.trim().toLowerCase()),
             )),
       ),
-    [catalog?.issues, chapterId, includeClosed, issueFilters, batchFilter],
+    [catalog?.issues, chapterId, includeClosed, issueFilters, batchFilter, versionScope, batchById],
   );
   const issueById = useMemo(
     () => new Map((catalog?.issues ?? []).map((issue) => [issue.issueId, issue] as const)),
@@ -144,10 +156,6 @@ export function ChecksWorkbench({
     () => availableCommentTags.filter((tag) => tag.startsWith('人物-')),
     [availableCommentTags],
   );
-  const batchById = useMemo(
-    () => new Map((catalog?.batches ?? []).map((batch) => [batch.batchId, batch] as const)),
-    [catalog?.batches],
-  );
 
   const beginImmediateOperation = (): boolean => {
     if (pending || immediateOperation.current) return false;
@@ -176,6 +184,8 @@ export function ChecksWorkbench({
     setProviders([]);
     setProviderId('');
     setChapterId(selectedChapterId ?? '');
+    setBatchFilter(selectedBatchId ?? null);
+    setVersionScope(selectedBatchId ? null : (selectedVersionId ?? null));
     setActiveRun(null);
     immediateOperation.current = false;
     setPending(false);
@@ -191,10 +201,21 @@ export function ChecksWorkbench({
       const failures: string[] = [];
       if (structureOutcome.state === 'success') {
         setStructure(structureOutcome.data);
-        const firstFinal = structureOutcome.data.volumes
-          .flatMap((volume) => volume.chapters)
-          .find((item) => item.finalVersionId);
-        setChapterId(selectedBatchId ? (selectedChapterId ?? '') : (firstFinal?.id ?? ''));
+        const availableChapters = structureOutcome.data.volumes.flatMap(
+          (volume) => volume.chapters,
+        );
+        const selected = availableChapters.find((item) => item.id === selectedChapterId);
+        if (selectedVersionId && (!selected || selected.finalVersionId !== selectedVersionId)) {
+          setChapterId('');
+          failures.push('所选章节的定稿已变化，请重新选择要检查的章节。');
+        } else if (selectedBatchId || selectedChapterId) {
+          setChapterId(selectedChapterId ?? '');
+          if (selectedChapterId && !selected && !selectedBatchId) {
+            failures.push('所选章节已不存在，请重新选择。');
+          }
+        } else {
+          setChapterId(availableChapters.find((item) => item.finalVersionId)?.id ?? '');
+        }
       } else if (structureOutcome.state === 'failure') {
         failures.push(`章节读取失败：${authorErrorSummary(structureOutcome.error)}`);
       }
@@ -214,7 +235,7 @@ export function ChecksWorkbench({
     return () => {
       active = false;
     };
-  }, [bridge, projectId, selectedBatchId, selectedChapterId]);
+  }, [bridge, projectId, selectedBatchId, selectedChapterId, selectedVersionId]);
 
   useEffect(() => void refreshCatalog(), [refreshCatalog]);
 
@@ -641,6 +662,7 @@ export function ChecksWorkbench({
                 onChange={(event) => {
                   setChapterId(event.target.value);
                   setBatchFilter(null);
+                  setVersionScope(null);
                 }}
               >
                 <option value="">选择章节</option>
@@ -705,6 +727,11 @@ export function ChecksWorkbench({
             {batchFilter ? (
               <button type="button" onClick={() => setBatchFilter(null)}>
                 查看全部检查
+              </button>
+            ) : null}
+            {versionScope && chapter ? (
+              <button type="button" onClick={() => setVersionScope(null)}>
+                查看本章全部版本检查
               </button>
             ) : null}
             {catalog ? <span className="feature-count">{visibleIssues.length} 项</span> : null}

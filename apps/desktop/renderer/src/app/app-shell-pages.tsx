@@ -173,8 +173,10 @@ export function AppShellPages(props: AppShellPagesProps) {
         void props.onTransitionToRoute('versions');
         break;
       case 'auditor':
-      case 'cleaner':
         props.onNavigate('checks');
+        break;
+      case 'cleaner':
+        props.onNavigate('canon');
         break;
     }
   };
@@ -295,7 +297,9 @@ export function AppShellPages(props: AppShellPagesProps) {
             void props.onTransitionToRoute('recovery');
           }}
           onOpenSelected={(recover) => void props.onOpenSelected(recover)}
-          onContinue={onContinue}
+          onContinue={() => void props.onTransitionToRoute('writing')}
+          onOpenVersions={() => void props.onTransitionToRoute('versions')}
+          onOpenCandidates={() => void props.onTransitionToRoute('candidates')}
           onOpenRecent={(id) => void props.onOpenRecent(id)}
           onRelocateRecent={(id) => void props.onRelocateRecent(id)}
           onRemoveRecent={(id) => void props.onRemoveRecent(id)}
@@ -310,6 +314,8 @@ export function AppShellPages(props: AppShellPagesProps) {
       {props.route === 'agents' ? (
         <ReferenceAgentPage
           {...referenceContext}
+          bridge={props.bridge}
+          onOpenTask={onOpenTask}
           onNavigate={props.onReferenceNavigate}
           onOpenRole={onOpenRole}
           onOpenProviders={() => props.onNavigate('settings', 'providers')}
@@ -329,11 +335,47 @@ export function AppShellPages(props: AppShellPagesProps) {
 
       {props.route === 'skills' ? <ReferenceSkillsPage {...skillContext} /> : null}
       {props.route === 'workflow' ? (
-        <ReferenceWorkflowPage
-          {...skillContext}
-          settings={props.settings}
-          onSaveSettings={props.onSaveSettings}
-        />
+        <ReferenceProjectReadGate
+          project={props.activeProject}
+          capabilities={props.capabilities}
+          pending={Boolean(props.pendingKey)}
+          onOpenRecovery={() => {
+            void props.onTransitionToRoute('recovery').then((changed) => {
+              if (changed) props.onDataToolsSectionChange('recovery');
+            });
+          }}
+          onOpenSettings={() => props.onNavigate('settings', 'advanced')}
+        >
+          {() => (
+            <ReferenceWorkflowPage
+              {...skillContext}
+              {...(projectId && props.capabilities.project.projectReadable
+                ? {
+                    progress: {
+                      bridge: props.bridge,
+                      chapterId:
+                        (props.selection.projectId === projectId
+                          ? props.selection.chapterId
+                          : null) ??
+                        (props.continuation?.projectId === projectId
+                          ? props.continuation.chapterId
+                          : null),
+                      onNavigateTarget: props.onNavigateToAuthorTarget,
+                      onOpenReview: (chapterId: string, versionId: string) =>
+                        props.onNavigateToAuthorTarget({
+                          type: 'chapter-checks',
+                          projectId,
+                          chapterId,
+                          versionId,
+                        }),
+                    },
+                  }
+                : {})}
+              settings={props.settings}
+              onSaveSettings={props.onSaveSettings}
+            />
+          )}
+        </ReferenceProjectReadGate>
       ) : null}
 
       {props.route === 'materials' || props.route === 'knowledge' ? (
@@ -512,8 +554,15 @@ export function AppShellPages(props: AppShellPagesProps) {
 
       {props.route === 'checks' && props.activeProject ? (
         <ChecksWorkbench
-          key={projectId + ':' + (taskFilters['navigation.validationBatchId'] ?? '')}
+          key={
+            projectId +
+            ':' +
+            (taskFilters['navigation.validationBatchId'] ?? '') +
+            ':' +
+            (taskFilters['navigation.chapterChecksVersionId'] ?? '')
+          }
           selectedBatchId={taskFilters['navigation.validationBatchId'] ?? null}
+          selectedVersionId={taskFilters['navigation.chapterChecksVersionId'] ?? null}
           selectedChapterId={props.selection.chapterId}
           bridge={props.bridge}
           projectId={props.activeProject.projectId}

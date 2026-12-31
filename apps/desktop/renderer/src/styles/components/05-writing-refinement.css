@@ -183,9 +183,16 @@
     box-shadow: var(--shadow-popover);
   }
 
+  .draft-tools-menu[open] {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
   .draft-tools-menu .draft-toolbar {
-    right: auto;
-    left: 0;
+    position: static;
+    width: fit-content;
+    max-width: 100%;
+    margin-block-start: var(--space-2, 8px);
   }
 
   .draft-more-actions .inline-actions {
@@ -411,6 +418,57 @@
   .context-preview section {
     max-height: 50vh;
     overflow: auto;
+  }
+
+  .context-budget {
+    display: grid;
+    gap: var(--space-2);
+    margin-block: var(--space-3);
+    padding: var(--space-3);
+    background: var(--color-bg-panel);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+  }
+
+  .context-budget__heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .context-budget meter {
+    display: block;
+    width: 100%;
+    height: 12px;
+    appearance: none;
+  }
+
+  .context-budget meter::-webkit-meter-bar {
+    background: var(--color-bg-paper);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+  }
+
+  .context-budget meter::-webkit-meter-optimum-value {
+    background: var(--color-accent-olive);
+    border-radius: var(--radius-sm);
+  }
+
+  .context-budget[data-near-limit='true'] meter::-webkit-meter-optimum-value {
+    background: var(--color-warning);
+  }
+
+  @media (forced-colors: active) {
+    .context-budget meter {
+      appearance: auto;
+    }
+  }
+
+  .context-budget p {
+    margin: 0;
+    color: var(--color-text-primary);
   }
 
   .context-preview summary {

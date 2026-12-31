@@ -35,9 +35,7 @@
   .home-reference .home-hero::after {
     background: linear-gradient(90deg, #2a211817 0%, #21180d0a 52%, transparent 75%);
   }
-  .home-reference .home-hero__art {
-    object-position: 52% 62%;
-  }
+
   .home-reference .home-hero__content {
     position: absolute;
     top: 57px;

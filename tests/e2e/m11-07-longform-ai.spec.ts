@@ -91,6 +91,22 @@ test('长篇作者可用命令面板进入生成，并管理记忆、文风和�
     await studio.locator('[data-generation-advanced-settings] summary').click();
     await expect(studio.locator('[data-generation-provider]')).toHaveCount(0);
     await expect(studio.locator('[data-generation-mode]')).toHaveValue('chapter');
+    await studio.locator('[data-chapter-generation-source]').selectOption('direct_chapter_goal');
+    await studio.locator('[data-generation-chapter-goal]').fill('交代车站相遇的原因。');
+    await studio.locator('[data-chapter-source-preview] > summary').click();
+    await studio.getByRole('button', { name: '预览将引用的资料', exact: true }).click();
+    const contextMeter = studio.getByRole('meter', { name: '故事资料预计用量' });
+    await expect(contextMeter).toBeVisible();
+    const measured = await contextMeter.evaluate((element) => {
+      const meter = element as HTMLMeterElement;
+      return { value: meter.value, max: meter.max, width: meter.getBoundingClientRect().width };
+    });
+    expect(measured.max).toBeGreaterThan(0);
+    expect(measured.value).toBeGreaterThanOrEqual(0);
+    expect(measured.value).toBeLessThanOrEqual(measured.max);
+    expect(measured.width).toBeGreaterThan(0);
+    await studio.locator('[data-generation-chapter-goal]').fill('重新确定相遇地点。');
+    await expect(contextMeter).toHaveCount(0);
 
     await openPrimaryNavigation(page, 'settings');
     await page.locator('[data-settings-navigation="longform"]').click();

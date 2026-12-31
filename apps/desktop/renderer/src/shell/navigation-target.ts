@@ -8,6 +8,12 @@ import type { RendererRouteId, RendererSelectionState } from '../state/ui-state-
 
 export type AuthorNavigationTarget =
   | {
+      readonly type: 'chapter-checks';
+      readonly projectId: string;
+      readonly chapterId: string;
+      readonly versionId: string;
+    }
+  | {
       readonly type: 'task-result';
       readonly projectId: string;
       readonly chapterId: string | null;
@@ -174,6 +180,23 @@ function researchLinkResolution(
 export function resolveAuthorNavigationTarget(
   target: AuthorNavigationTarget,
 ): AuthorNavigationResolution {
+  if (target.type === 'chapter-checks') {
+    return {
+      route: 'checks',
+      selection: {
+        projectId: target.projectId,
+        chapterId: target.chapterId,
+        versionId: target.versionId,
+        volumeId: null,
+        entityId: null,
+        researchNoteId: null,
+        logicalBlockId: null,
+        sceneBeatId: null,
+        issueId: null,
+      },
+      filters: { 'navigation.chapterChecksVersionId': target.versionId },
+    };
+  }
   if (target.type === 'task-result') {
     const result = target.result;
     const selection = {

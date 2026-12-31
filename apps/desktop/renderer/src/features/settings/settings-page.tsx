@@ -95,7 +95,7 @@ export function SettingsPage(props: SettingsPageProps) {
 
   return (
     <section className="react-settings-page" data-react-settings data-settings-dialog>
-      <header className="react-page-header">
+      <header className="react-page-header" data-study-banner>
         <div>
           <p className="eyebrow">本地应用设置</p>
           <h1>设置</h1>
@@ -420,6 +420,10 @@ function AppearanceSettings(props: SettingsPageProps) {
   };
 
   const variants = ['light', 'dark', 'eye-care', 'high-contrast'] as const;
+  const chooseVariant = (themeVariant: AppSettings['themeVariant']) => {
+    markDirty();
+    setSettings({ ...settings, themeVariant });
+  };
 
   return (
     <form
@@ -432,35 +436,32 @@ function AppearanceSettings(props: SettingsPageProps) {
         <h2>外观与显示</h2>
         <p>以同一间书房的纸色与墨色，适应不同光线。界面缩放不改变正文内容和导出字号。</p>
       </header>
-      <div className="appearance-preview" aria-label="统一书房视觉">
-        <span className="appearance-preview__seal" aria-hidden="true">
-          文
-        </span>
-        <div>
-          <strong>秋日书房</strong>
-          <p>暖纸、深墨与朱红。让文字留在视线的中心。</p>
-        </div>
-      </div>
-      <label>
-        <span>显示模式</span>
-        <select
-          data-theme-variant
-          value={settings.themeVariant}
-          onChange={(event) => {
-            markDirty();
-            setSettings({
-              ...settings,
-              themeVariant: event.target.value as AppSettings['themeVariant'],
-            });
-          }}
-        >
-          {variants.map((variant) => (
-            <option key={variant} value={variant}>
+      <div
+        className="study-themes"
+        role="group"
+        data-theme-variant={settings.themeVariant}
+        aria-label="显示模式预览"
+      >
+        {variants.map((variant) => (
+          <button
+            type="button"
+            key={variant}
+            data-study-theme={variant}
+            aria-pressed={settings.themeVariant === variant}
+            onClick={() => chooseVariant(variant)}
+          >
+            <span className="study-sample" data-paper={variant} aria-hidden="true">
+              <strong>秋日书房</strong>
+              灯下摊开一本旧书。
+              <b>继续写作 →</b>
+            </span>
+            <span>
+              {settings.themeVariant === variant && <span aria-hidden="true">✓ </span>}
               {variantLabel(variant)}
-            </option>
-          ))}
-        </select>
-      </label>
+            </span>
+          </button>
+        ))}
+      </div>
       <label>
         <span>界面缩放</span>
         <select

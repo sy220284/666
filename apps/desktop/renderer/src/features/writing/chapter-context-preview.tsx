@@ -208,15 +208,37 @@ function Evidence({
   const names = new Map(chapters.map((chapter) => [chapter.id, chapter.label]));
   const sources = Object.values(constraints.sections).flat();
   const planned = sources.filter((source) => source.temporalStatus === 'upcoming');
+  const budget = constraints.budget.usableTokens;
+  const used = constraints.estimatedTokens;
+  const remaining = budget - used;
+  const nearLimit = used >= budget * 0.9;
   return (
     <section data-context-evidence>
       <strong>
         {title} · {sources.length} 条资料 · 后续规划 {planned.length} 条
       </strong>
-      <p>
-        预计使用 {constraints.estimatedTokens} / {constraints.budget.usableTokens} 个词元 ·
-        超出预算移除 {constraints.trimLog.length} 条 · 冲突 {constraints.conflicts.length} 项
-      </p>
+      <div className="context-budget" data-near-limit={nearLimit}>
+        <div className="context-budget__heading">
+          <strong>故事资料预计用量</strong>
+          <span>
+            {used} / {budget} 词元
+          </span>
+        </div>
+        <meter
+          aria-label="故事资料预计用量"
+          aria-valuetext={`预计使用 ${used} / ${budget} 词元`}
+          min={0}
+          max={budget}
+          value={Math.min(used, budget)}
+        />
+        <div className="context-budget__heading">
+          <span>{remaining < 0 ? `超出 ${-remaining}` : `剩余 ${remaining}`} 词元</span>
+          <span>
+            移除 {constraints.trimLog.length} 条 · 冲突 {constraints.conflicts.length} 项
+          </span>
+        </div>
+        {nearLimit ? <p>资料接近或超出本次预算，建议核对下方来源。</p> : null}
+      </div>
       {planned.length ? <p role="alert">后续规划仅供布局，请检查人物在本章是否已经知情。</p> : null}
       {value.researchMessage ? (
         <details data-preview-research>

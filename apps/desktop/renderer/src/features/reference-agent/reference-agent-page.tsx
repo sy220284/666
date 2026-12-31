@@ -1,11 +1,16 @@
 import type { ProjectWorkspaceSummary, ProviderSummary, TaskSnapshot } from '@worldforge/contracts';
 
+import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { WorkbenchIcon } from '../../components/workbench-icon.js';
 import type { AiReadiness } from '../../runtime/ai-readiness.js';
 import type { CapabilityMatrix } from '../../runtime/capability-matrix.js';
 import { buildReferenceAgentRoles, type ReferenceAgentRoleId } from './reference-agent-model.js';
+import type { ReferenceTaskTarget } from './reference-task-model.js';
+import { useReferenceAgentTasks } from './use-reference-agent-tasks.js';
 
 export interface ReferenceAgentPageProps {
+  readonly bridge: RendererBridgeAdapter;
+  readonly onOpenTask: (target: ReferenceTaskTarget) => void;
   readonly project: ProjectWorkspaceSummary | null;
   readonly providers: readonly ProviderSummary[];
   readonly tasks: readonly TaskSnapshot[];
@@ -17,8 +22,18 @@ export interface ReferenceAgentPageProps {
 }
 
 export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
-  const roles = buildReferenceAgentRoles(props);
-  const activeCount = props.tasks.filter(
+  const readable =
+    props.project !== null &&
+    props.capabilities.project.projectReadable &&
+    props.capabilities.application.coreAvailable;
+  const queue = useReferenceAgentTasks({
+    bridge: props.bridge,
+    projectId: props.project?.projectId ?? null,
+    enabled: readable,
+    tasks: props.tasks,
+  });
+  const roles = buildReferenceAgentRoles({ ...props, records: queue.records });
+  const activeCount = queue.records.filter(
     (task) =>
       props.project !== null &&
       task.projectId === props.project.projectId &&
@@ -35,16 +50,12 @@ export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
       aria-labelledby="reference-agent-heading"
       data-reference-agent-page
     >
-      <header className="reference-agent-heading">
+      <header className="reference-agent-heading" data-study-banner>
         <div>
           <span className="reference-agent-eyebrow">作者导演 · 分工协作</span>
           <h1 id="reference-agent-heading">AI Agent 团队</h1>
           <p>{props.project?.name ?? '打开项目，开始创作'}</p>
         </div>
-        <button className="quiet-button" type="button" onClick={() => props.onNavigate('tasks')}>
-          <WorkbenchIcon name="tasks" />
-          任务队列{activeCount > 0 ? ` · ${activeCount}` : ''}
-        </button>
       </header>
       <div className="reference-agent-connection" aria-label="智能连接">
         <div>
@@ -62,6 +73,10 @@ export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
                 : '规划、检查与版本管理可离线使用')}
           </span>
         </div>
+        <button className="quiet-button" type="button" onClick={() => props.onNavigate('tasks')}>
+          <WorkbenchIcon name="tasks" />
+          任务队列{activeCount > 0 ? ` · ${activeCount}` : ''}
+        </button>
         <button className="quiet-button" type="button" onClick={props.onOpenProviders}>
           {props.providers.length > 0 ? '连接设置' : '配置连接'}
           <WorkbenchIcon name="chevron" />
@@ -79,6 +94,20 @@ export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
           </button>
         </div>
       )}
+      {queue.failure && (
+        <div className="reference-task-feedback" role="alert">
+          {queue.failure}
+          <button
+            className="quiet-button"
+            type="button"
+            disabled={queue.loading}
+            onClick={() => void queue.refresh()}
+          >
+            重新读取
+          </button>
+        </div>
+      )}
+      {queue.loading && queue.records.length === 0 && <p role="status">正在读取创作进度…</p>}
       <div className="reference-agent-grid">
         {roles.map((role) => (
           <article
@@ -100,6 +129,53 @@ export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
               </span>
             </div>
             <p>{role.summary}</p>
+            <p>交付：{role.outputLabel}</p>
+            {role.currentTask && (
+              <div className="reference-agent-role__task" aria-label={`${role.name}当前任务`}>
+                <p>
+                  {role.currentTask.statusLabel}：{role.currentTask.label} ·{' '}
+                  {role.currentTask.stageLabel}
+                </p>
+                <button
+                  className="quiet-button"
+                  type="button"
+                  onClick={() => props.onNavigate('tasks')}
+                >
+                  查看进展
+                </button>
+              </div>
+            )}
+            {role.latestTask && (
+              <div className="reference-agent-role__task" aria-label={`${role.name}最近任务`}>
+                <p>
+                  最近：{role.latestTask.label} · {role.latestTask.statusLabel}
+                </p>
+                {role.latestTask.errorLabel && <p>{role.latestTask.errorLabel}</p>}
+                <button
+                  className="quiet-button"
+                  type="button"
+                  onClick={() => {
+                    const task = role.latestTask;
+                    if (
+                      task?.target &&
+                      (task.target.resultRefs.length === 1 ||
+                        (task.target.resultRefs.length === 0 && task.partialAvailable))
+                    )
+                      props.onOpenTask(task.target);
+                    else props.onNavigate('tasks');
+                  }}
+                >
+                  {role.latestTask.target &&
+                  (role.latestTask.target.resultRefs.length === 1 ||
+                    (role.latestTask.target.resultRefs.length === 0 &&
+                      role.latestTask.partialAvailable))
+                    ? role.latestTask.status === 'succeeded'
+                      ? '查看结果'
+                      : '查看保留结果'
+                    : '查看任务'}
+                </button>
+              </div>
+            )}
             <button
               className="quiet-button"
               type="button"

@@ -127,9 +127,11 @@ test('参考导航保留创作深入口，正文跨项目页与知识页往返�
     await page.locator('[data-create-project]').click();
     await page.locator('[data-project-name]').fill('参考入口回归');
     await page.locator('[data-confirm-create-project]').click();
-    await expect(page.locator('[data-writing-workbench]')).toBeVisible();
-    await page.locator('[data-chapter-title="第一章"] [data-open-chapter]').click();
-    const editor = page.locator('[data-draft-content]');
+    const workbench = page.locator('section[data-writing-workbench]');
+    const writingHeader = workbench.locator(':scope > header.writing-heading');
+    await expect(workbench).toBeVisible();
+    await workbench.locator('[data-chapter-title="第一章"] [data-open-chapter]').click();
+    const editor = workbench.locator('[data-draft-content]');
     const text = '窗外秋叶落下，写下的这一段必须保留。';
     await editor.click();
     await page.keyboard.type(text);
@@ -139,21 +141,24 @@ test('参考导航保留创作深入口，正文跨项目页与知识页往返�
     await page.getByLabel('搜索作品', { exact: true }).fill('没有匹配的作品');
     await expect(page.locator('[data-reference-project-card]')).toHaveCount(0);
     await expect(workspace).toContainText('参考入口回归');
-    for (const [label, panel] of [
-      ['历史版本', 'versions'],
-      ['建议稿', 'candidates'],
+    for (const [label, panel, surface, tabLabel] of [
+      ['历史版本', 'versions', '[data-version-dialog]', '历史版本'],
+      ['建议稿', 'candidates', '[data-candidate-preview-dialog]', '智能助手'],
     ] as const) {
       await workspace.getByRole('button', { name: label, exact: true }).click();
-      await expect(page.locator('[data-writing-panel]')).toHaveAttribute(
-        'data-writing-panel',
-        panel,
-      );
+      await expect(workbench).toHaveAttribute('data-writing-panel', panel);
+      await expect(writingHeader).toHaveAttribute('data-writing-panel', panel);
+      await expect(workbench.locator(surface)).toBeVisible();
+      await expect(
+        writingHeader.getByRole('button', { name: tabLabel, exact: true }),
+      ).toHaveAttribute('aria-current', 'page');
       await openPrimaryNavigation(page, 'projects');
       await workspace.getByRole('button', { name: '继续写作', exact: true }).click();
-      await expect(page.locator('[data-writing-panel]')).toHaveAttribute(
-        'data-writing-panel',
-        'editor',
-      );
+      await expect(workbench).toHaveAttribute('data-writing-panel', 'editor');
+      await expect(writingHeader).toHaveAttribute('data-writing-panel', 'editor');
+      await expect(
+        writingHeader.getByRole('button', { name: '正文', exact: true }),
+      ).toHaveAttribute('aria-current', 'page');
       await expect(editor).toContainText(text);
       await openPrimaryNavigation(page, 'projects');
     }

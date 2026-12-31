@@ -35,9 +35,9 @@
 
 | 工具 | 精确版本 | 用途 |
 |---|---:|---|
-| Knip | 6.32.2 | 未使用文件、导出、依赖、工作区引用与死代码审计 |
-| jscpd | 5.0.12 | 重复代码、复制粘贴与跨文件代码克隆审计 |
-| SonarJS | 4.2.0 | 认知复杂度、代码异味、潜在缺陷与补充安全规则审计 |
+| Knip | 6.59.0 | 未使用文件、导出、依赖、工作区引用与死代码审计 |
+| jscpd | 5.5.0 | 重复代码、复制粘贴与跨文件代码克隆审计 |
+| SonarJS | 4.2.3 | 认知复杂度、代码异味、潜在缺陷与补充安全规则审计 |
 
 它们存放在完整恢复包的：
 
@@ -45,7 +45,7 @@
 worldforge-audit-tools/
 ```
 
-该目录同时保存 pnpm 11.21.0、与仓库版本对齐的 ESLint/typescript-eslint、独立 `pnpm-lock.yaml`、store/cache、`sonarjs.config.mjs` 与可执行入口。生成阶段必须先联网安装，再删除 `node_modules` 并执行一次 `--offline --frozen-lockfile` 重建，证明恢复包不依赖临时网络。
+该目录同时保存 pnpm 11.29.2、与仓库版本对齐的 ESLint/typescript-eslint、独立 `pnpm-lock.yaml`、store/cache、`sonarjs.config.mjs` 与可执行入口。生成阶段必须先联网安装，再删除 `node_modules` 并执行一次 `--offline --frozen-lockfile` 重建，证明恢复包不依赖临时网络。
 
 恢复后可直接执行专项审计，例如：
 
@@ -72,13 +72,13 @@ Electron、Electron Packager、ASAR、Fuses、Windows Sign、macOS Sign/Notarize
 
 ## 5. pnpm 与 Node 恢复
 
-完整恢复包包含 Node 24.18.1 运行时，并在 `worldforge-audit-tools/node_modules/.bin` 中保存可由该 Node 直接执行的 pnpm 11.21.0。
+完整恢复包包含 Node 24.24.0 运行时，并在 `worldforge-audit-tools/node_modules/.bin` 中保存可由该 Node 直接执行的 pnpm 11.29.2。
 
 独立恢复检查必须验证：
 
 ```text
-node --version = v24.18.1
-pnpm --version = 11.21.0
+node --version = v24.24.0
+pnpm --version = 11.29.2
 ```
 
 因此恢复后的环境不能依赖宿主机预装 pnpm。

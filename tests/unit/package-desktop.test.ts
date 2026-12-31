@@ -1,4 +1,8 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+
+import { createPackage, extractFile } from '@electron/asar';
 
 import { describe, expect, it } from 'vitest';
 
@@ -137,6 +141,28 @@ describe('desktop package command', () => {
       algorithm: 'SHA256',
       hash: '1e0584a25d9f43bf5cbd0aec01eb1af2220ed085b4e7f1837b0d89958cae353a',
     });
+  });
+
+  it('preserves nested, hidden and unicode filenames through the real ASAR glob crawler', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'worldforge-asar-'));
+    try {
+      const source = path.join(directory, 'source');
+      const archive = path.join(directory, 'application.asar');
+      await mkdir(path.join(source, 'nested'), { recursive: true });
+      for (const [name, text] of [
+        ['.hidden', 'hidden'],
+        ['nested/章节[1].txt', '正文'],
+        ['package.json', '{}'],
+      ]) {
+        await writeFile(path.join(source, name), text);
+      }
+      await createPackage(source, archive);
+      expect(extractFile(archive, '.hidden').toString()).toBe('hidden');
+      expect(extractFile(archive, path.join('nested', '章节[1].txt')).toString()).toBe('正文');
+      expect(extractFile(archive, 'package.json').toString()).toBe('{}');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('writes an explicit macOS bundle identity and rejects missing plist keys', () => {

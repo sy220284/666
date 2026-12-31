@@ -102,6 +102,28 @@ describe('受控候选锁解析', () => {
         'Unsafe workspace overrides declaration',
       );
     }
+    const reviewedScope = baseline();
+    reviewedScope.set(
+      'pnpm-workspace.yaml',
+      Buffer.from(
+        config.replace('undici: 7.29.0', 'undici: 7.29.0\n  "@electron/asar>glob": 15.0.20'),
+      ),
+    );
+    expect(() => validateManifestChanges(baseline(), reviewedScope)).not.toThrow();
+    for (const pair of [
+      '"@electron/asar>glob": 15.0.19',
+      '"@electron/asar>glob": 16.0.0',
+      '"@electron/packager>glob": 15.0.20',
+    ]) {
+      const invalid = baseline();
+      invalid.set(
+        'pnpm-workspace.yaml',
+        Buffer.from(config.replace('undici: 7.29.0', 'undici: 7.29.0\n  ' + pair)),
+      );
+      expect(() => validateManifestChanges(baseline(), invalid)).toThrow(
+        'Unsafe workspace overrides declaration',
+      );
+    }
     const invalidCatalog = baseline();
     invalidCatalog.set(
       'pnpm-workspace.yaml',

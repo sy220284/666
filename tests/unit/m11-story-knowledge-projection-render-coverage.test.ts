@@ -356,6 +356,43 @@ describe('M11-04 Story Knowledge Projection renderer branch coverage', () => {
     expect(renderPanelWithCurrentResource()).toContain('暂无可显示的故事知识');
   });
 
+  it('reports a memory-recall response routed to the wrong panel without displaying it', () => {
+    const preview: StoryKnowledgeProjection = {
+      view: 'memory_recall_preview',
+      projectId,
+      bounded: true,
+      preview: {
+        scope: {
+          query: '重逢信物',
+          intentKey: 'key',
+          rangeStart: 1,
+          rangeEnd: 1,
+          offset: 0,
+          maxCharacters: 12000,
+        },
+        snapshotHash: 'a'.repeat(64),
+        priorChapterCount: 1,
+        finalizedChapterCount: 0,
+        totalPassages: 0,
+        nextOffset: null,
+        sentCharacters: 0,
+        passages: [],
+      },
+    };
+    const result: StoryKnowledgeProjection = {
+      view: 'memory_recall_result',
+      projectId,
+      bounded: true,
+      result: null,
+    };
+    for (const projection of [preview, result]) {
+      const html = renderPanel(projection);
+      expect(html).toContain('data-story-knowledge-error');
+      expect(html).toContain('返回结果不适用于当前视图');
+      expect(html).not.toContain('重逢信物');
+    }
+  });
+
   it('未选择人物时保留明确空态', () => {
     expect(renderPanel(null, null)).toContain('请先选择人物');
   });

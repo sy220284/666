@@ -55,7 +55,7 @@ host probe = ubuntu-24.04 + windows-latest + macos-latest
 - 精确提交 SHA 校验；
 - `pnpm install --frozen-lockfile` 完整依赖安装；
 - Node、pnpm、Electron、Vitest、Playwright、esbuild 可执行检查；
-- Knip 6.32.2 与 jscpd 5.0.12 独立工具载荷生成、离线冻结重建与版本检查；
+- Knip 6.59.0 与 jscpd 5.5.0 独立工具载荷生成、离线冻结重建与版本检查；
 - 与项目锁文件匹配的 Playwright Chromium 下载；
 - 源码、依赖、浏览器、独立审计工具与 Node 运行时归档 Hash 校验；
 - 在独立临时目录重新解包；

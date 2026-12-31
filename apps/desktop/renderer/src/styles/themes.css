@@ -90,7 +90,7 @@
     box-shadow: none;
   }
 
-  body[data-visual-theme-variant='high-contrast'] .home-hero__art,
+  body[data-visual-theme-variant='high-contrast'] .study-backdrop,
   body[data-visual-theme-variant='high-contrast'] .home-hero::after {
     display: none;
   }
@@ -249,6 +249,177 @@
     .react-dialog {
       border-color: CanvasText;
       box-shadow: none;
+    }
+  }
+}
+
+/* One stationary room behind every route. Scroll only the content, never the illustration. */
+.reference-app-shell {
+  isolation: isolate;
+}
+.study-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 52% 37%;
+  pointer-events: none;
+  user-select: none;
+  z-index: -1;
+}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce), print {
+  .study-backdrop {
+    display: none;
+  }
+}
+@media screen and (forced-colors: none) and (not (prefers-reduced-transparency: reduce)) {
+  body:not([data-visual-theme-variant='high-contrast']) .reference-app-shell {
+    --study-ink: #fff3d7;
+    --study-line: rgb(242 205 139 / 42%);
+    --study-shadow: 0 8px 24px rgb(22 14 5 / 18%);
+    --study-paper: color-mix(in srgb, var(--color-bg-paper) 94%, transparent);
+    --study-glass: rgb(29 32 23 / 88%);
+    background: #29271b;
+
+    & .react-primary-nav {
+      background: linear-gradient(
+        180deg,
+        rgb(21 22 15 / 62%),
+        rgb(23 27 19 / 87%) 21%,
+        rgb(21 25 18 / 84%) 70%,
+        transparent 98%
+      );
+      border-inline-end: 0;
+    }
+    & .react-primary-nav__item[data-current='true'] {
+      background: linear-gradient(110deg, #77512e, #4e3a20);
+      box-shadow:
+        inset 0 0 0 1px #d7ad71,
+        inset 0 -5px 10px #e9a23f45,
+        0 3px 14px #17100466;
+      color: var(--study-ink);
+    }
+    & .react-primary-nav__item:not([data-current='true']):hover {
+      background: rgb(255 224 166 / 14%);
+    }
+    & .react-top-bar {
+      background: linear-gradient(180deg, rgb(18 19 13 / 88%), rgb(24 24 17 / 71%));
+      color: var(--study-ink);
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    &[data-dashboard='true'] .react-top-bar {
+      background: linear-gradient(90deg, transparent 55%, rgb(18 20 14 / 78%) 85%);
+    }
+    & .react-nav-toggle {
+      color: var(--study-ink);
+      background: var(--study-glass);
+    }
+    & .reference-creator-popover {
+      color: var(--color-text-primary);
+    }
+    & .home-reference,
+    & .home-reference .home-hero,
+    & .reference-assets-page {
+      background: transparent;
+    }
+    & .home-hero::after {
+      background: linear-gradient(90deg, #13170dbc, #15180f85 32%, transparent 62%);
+    }
+    & .home-hero__content {
+      text-shadow: 0 2px 6px #170e06;
+    }
+    & .home-reference .home-hero__summary,
+    & header[data-study-banner] {
+      background: linear-gradient(110deg, rgb(23 27 18 / 94%), rgb(35 37 23 / 84%));
+      border: 1px solid var(--study-line);
+      box-shadow: var(--study-shadow);
+      color: var(--study-ink);
+    }
+    & .home-reference .home-hero__summary :is(strong, p, dd, dt),
+    & header[data-study-banner] :is(h1, p, .reference-projects__eyebrow, .reference-agent-eyebrow) {
+      color: var(--study-ink);
+    }
+    & .home-reference .home-hero__summary dd,
+    & header[data-study-banner] :is(.eyebrow, .workbench-icon) {
+      color: #f7cb85;
+    }
+    & .home-reference .reference-panel:not(.home-hero__summary) {
+      background: var(--study-paper);
+      box-shadow: var(--study-shadow);
+    }
+    &
+      :is(
+        .reference-task-footnote,
+        .reference-skills-footnote,
+        .reference-agent-footer,
+        .reference-projects__summary,
+        .reference-skills-context
+      ) {
+      color: var(--study-ink);
+      background: var(--study-glass);
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--radius-md);
+    }
+    &
+      :is(
+        .reference-assets-content,
+        .writing-heading,
+        .react-main > .planning-page,
+        .react-main > .canon-complete-workbench,
+        .react-main > .journal-workbench,
+        .react-main > .research-workbench,
+        .react-main > .checks-workbench,
+        .react-main > .data-tools-workbench,
+        .reference-skills-page:not(:has([data-study-banner])),
+        .reference-skills-empty
+      ) {
+      background: var(--study-paper);
+      border: 1px solid var(--study-line);
+      padding: var(--space-4);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--study-shadow);
+      min-width: 0;
+    }
+    &
+      :is(
+        .writing-context,
+        .writing-grid > .structure-navigator,
+        .reference-agent-connection,
+        .reference-agent-role,
+        .reference-projects__toolbar,
+        .reference-task-filters,
+        .reference-skills-toolbar,
+        .react-settings-nav,
+        .reference-assets-navigation
+      ) {
+      background: var(--study-paper);
+      box-shadow: var(--study-shadow);
+    }
+    & .writing-editor-card {
+      background: var(--color-bg-paper);
+    }
+    & .react-primary-nav__item:focus-visible,
+    & .react-top-bar > .reference-top-actions > button:focus-visible {
+      outline: 2px solid #ffdd94;
+      outline-offset: 2px;
+    }
+  }
+  body[data-visual-theme-variant='dark'] .study-backdrop {
+    opacity: 0.76;
+  }
+  body[data-visual-theme-variant='eye-care'] .study-backdrop {
+    opacity: 0.66;
+  }
+  body[data-layout-mode='compact']:not([data-visual-theme-variant='high-contrast'])
+    .reference-app-shell
+    .react-primary-nav {
+    background: rgb(25 27 20 / 98%);
+  }
+  @media (max-height: 850px) {
+    body:not([data-visual-theme-variant='high-contrast']) .reference-app-shell .react-primary-nav {
+      background: rgb(24 26 17 / 85%);
     }
   }
 }

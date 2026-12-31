@@ -140,13 +140,6 @@ export function HomePage(props: HomePageProps) {
   return (
     <section className="react-home-page home-reference" data-react-home>
       <header className="home-hero" aria-labelledby="home-title">
-        <img
-          className="home-hero__art"
-          src="./assets/worldforge-autumn-study.webp"
-          alt=""
-          width="2172"
-          height="436"
-        />
         <div className="home-hero__content">
           <h1 id="home-title">AI执笔 · 作者导演</h1>
           <p className="home-hero__subtitle">从灵感到成稿，让创作更自由</p>

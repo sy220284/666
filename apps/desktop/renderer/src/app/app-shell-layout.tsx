@@ -124,6 +124,14 @@ export function AppShellLayout(props: AppShellLayoutProps) {
       data-shell-route={props.route}
       data-dashboard={dashboard}
     >
+      <img
+        className="study-backdrop"
+        src="./assets/worldforge-autumn-study.webp"
+        width="1672"
+        height="941"
+        alt=""
+        draggable={false}
+      />
       <header className="react-top-bar reference-top-bar">
         <button
           aria-expanded={props.navOpen}

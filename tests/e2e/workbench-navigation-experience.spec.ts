@@ -141,8 +141,11 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     for (const id of ['inspiration', 'planning', 'writing', 'review', 'delivery']) {
       await expect(page.locator(`[data-home-workflow="${id}"]`)).toBeDisabled();
     }
-    const heroArt = page.locator('.home-hero__art');
+    const heroArt = page.locator('[data-react-shell] > .study-backdrop');
     await expect(heroArt).toBeVisible();
+    await expect(heroArt).toHaveCount(1);
+    await expect(heroArt).toHaveCSS('object-fit', 'cover');
+    expect(await heroArt.boundingBox()).toMatchObject({ x: 0, y: 0, width: 1672, height: 941 });
     await expect
       .poll(() =>
         heroArt.evaluate(

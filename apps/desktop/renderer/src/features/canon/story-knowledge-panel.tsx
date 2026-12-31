@@ -169,6 +169,7 @@ function ProjectionPane({
   return (
     <ProjectionContent
       projection={resource.data}
+      onRefresh={() => void resource.refresh()}
       historyCursor={historyCursor}
       onHistoryCursor={onHistoryCursor}
       onNavigate={onNavigate}
@@ -201,11 +202,13 @@ function ReadState({
 
 function ProjectionContent({
   projection,
+  onRefresh,
   historyCursor,
   onHistoryCursor,
   onNavigate,
 }: {
   readonly projection: StoryKnowledgeProjection;
+  readonly onRefresh: () => void;
   readonly historyCursor: HistoryCursor | null;
   readonly onHistoryCursor: (cursor: HistoryCursor | null) => void;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
@@ -232,6 +235,16 @@ function ProjectionContent({
       );
     case 'chapter_assist':
       return null;
+    case 'memory_recall_preview':
+    case 'memory_recall_result':
+      return (
+        <ReadState dataAttribute="data-story-knowledge-error" error>
+          <span>返回结果不适用于当前视图。</span>
+          <button type="button" onClick={onRefresh}>
+            重新读取
+          </button>
+        </ReadState>
+      );
   }
 }
 

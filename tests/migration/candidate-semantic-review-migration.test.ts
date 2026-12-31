@@ -90,7 +90,7 @@ describe('M13 candidate semantic review migration 0039', () => {
       const candidateId = result.candidate.candidateId;
       await old.shutdown();
       const opened = await next.open(randomUUID(), { workspacePath: project.workspacePath });
-      expect(opened.schemaVersion).toBe(42);
+      expect(opened.schemaVersion).toBe(43);
       await next.shutdown();
       const database = new DatabaseSync(path.join(project.workspacePath, 'project.sqlite'));
       try {

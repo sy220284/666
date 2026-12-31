@@ -26,6 +26,7 @@ export interface ChapterWorkflowSnapshot {
   };
 }
 interface SessionInput {
+  readonly queue?: ChapterWorkflowRecord['queue'];
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly chapterId: string;
@@ -129,8 +130,12 @@ export class ChapterWorkflowSession {
       if (!Number.isInteger(maxRepairRounds) || maxRepairRounds < 0 || maxRepairRounds > 2)
         throw new WorkflowPaused('返修次数只能选择 0、1 或 2 轮。');
       this.#publish({ runs: [], candidateId: null, maxRepairRounds, usage: workflowUsage([]) });
+      const queue = this.#input.queue;
+      const step = queue?.entries.find((item) => item.chapterId === this.#input.chapterId);
+      if (queue && !step) throw new WorkflowPaused('本章不在已确认队列。');
       this.#record = {
-        workflowId: globalThis.crypto.randomUUID(),
+        ...(queue ? { queue } : {}),
+        workflowId: step?.workflowId ?? globalThis.crypto.randomUUID(),
         maxRepairRounds,
         requestIndex: 1,
         phase: 'chapter',
@@ -147,6 +152,8 @@ export class ChapterWorkflowSession {
       });
       this.#allowed();
       if (draft.state !== 'success') throw new WorkflowPaused('当前稿读取失败，请重新打开本章。');
+      if (step && (step.draftId !== draft.data.draftId || step.revision !== draft.data.revision))
+        throw new WorkflowPaused('排队后当前稿已变更，请重新核对。');
       this.#baseline = { draftId: draft.data.draftId, revision: draft.data.revision };
       const run = await this.#dispatch('chapter', intent, null, null);
       await this.#follow(run);
@@ -294,6 +301,7 @@ export class ChapterWorkflowSession {
       continuationOfRunId: null,
       intent,
       chapterWorkflow,
+      ...(chapterWorkflow.queue ? { researchReferences: [] } : {}),
     });
     if (outcome.state !== 'success')
       throw new WorkflowPaused(

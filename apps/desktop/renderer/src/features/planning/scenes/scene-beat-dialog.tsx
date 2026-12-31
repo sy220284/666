@@ -35,7 +35,17 @@ export function SceneBeatDialog({
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    const viewpoint = nullableString(values.get('viewpoint'));
+    const cast = values.getAll('characterChoices').map(String).filter(Boolean);
+    if (
+      viewpoint &&
+      viewpoint !== 'observer' &&
+      viewpoint !== 'omniscient' &&
+      !cast.includes(viewpoint)
+    )
+      cast.push(viewpoint);
     const fields = {
+      viewpoint,
       plotNodeId: nullableString(values.get('plotNodeId')),
       title: String(values.get('title') ?? ''),
       goal: String(values.get('goal') ?? ''),
@@ -44,7 +54,7 @@ export function SceneBeatDialog({
       beatType: String(values.get('beatType')) as SceneBeatType,
       wordTargetPercent: Number(values.get('wordTargetPercent') ?? 0),
       required: values.get('required') === 'on',
-      characterIds: values.getAll('characterChoices').map(String).filter(Boolean),
+      characterIds: cast,
       locationIds: values.getAll('locationChoices').map(String).filter(Boolean),
     };
     const result = beat
@@ -137,6 +147,19 @@ export function SceneBeatDialog({
             max="100"
             defaultValue={beat?.wordTargetPercent ?? 0}
           />
+        </label>
+        <label>
+          叙事视角（选择人物会同时加入出场名单）
+          <select name="viewpoint" defaultValue={beat?.viewpoint ?? ''}>
+            <option value="">未指定</option>
+            <option value="omniscient">全知</option>
+            <option value="observer">旁观</option>
+            {characters.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           人物

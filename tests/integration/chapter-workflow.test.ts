@@ -1,3 +1,8 @@
+import { SceneBeatService } from '../../packages/core-service/src/scene-beat.js';
+import {
+  prepareQueue,
+  runQueue,
+} from '../../apps/desktop/renderer/src/features/writing/chapter-queue.js';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -164,18 +169,27 @@ describe('作者触发的有限创作编排真实服务闭环', () => {
       const failures: unknown[] = [];
       const success = <T>(data: T) => ({ state: 'success' as const, data });
       const summary: ProviderSummary = { ...provider, credentialConfigured: true };
+      const beats = new SceneBeatService(harness.workspace);
       const bridge = contractInput<RendererBridgeAdapter>({
+        planning: {
+          listStructure: async () => success(harness.structure.list(projectId)),
+          listSceneBeats: async (input: { projectId: string; chapterId: string }) =>
+            success(beats.list(input)),
+        },
         providers: { list: async () => success({ providers: [summary] }) },
         draft: {
-          open: async () =>
-            success(await harness.drafts.open(randomUUID(), { projectId, chapterId })),
+          open: async (input: { chapterId: string }) =>
+            success(
+              await harness.drafts.open(randomUUID(), { projectId, chapterId: input.chapterId }),
+            ),
         },
         candidate: {
-          get: async ({ candidateId }: { candidateId: string }) =>
-            success(getCandidate(candidateId)),
+          get: async (input: { projectId: string; chapterId: string; candidateId: string }) =>
+            success(container.candidates.get(input)),
         },
         generation: {
-          listRuns: async () => success(runs.list({ projectId, chapterId })),
+          listRuns: async (input: { projectId: string; chapterId: string }) =>
+            success(runs.list(input)),
           getRun: async (_projectId: string, runId: string) =>
             success(runs.get({ projectId, runId })),
           start: async (raw: GenerationStartInput) => {
@@ -352,6 +366,99 @@ describe('作者触发的有限创作编排真实服务闭环', () => {
         );
       expect(failedWorkflow).toHaveLength(3);
       expect(getCandidate(retry.snapshot.candidateId!).blocks[0]!.text).toBe('他故意慢了半拍。');
+      // Exercise the same queue as the renderer, with only the provider transport stubbed.
+      const structure = await harness.structure.createChapter(randomUUID(), {
+        projectId,
+        volumeId: chapter.volumeId,
+        title: '再试',
+      });
+      const other = structure.volumes[0]!.chapters[1]!;
+      for (const c of [chapter, other]) {
+        await beats.create(randomUUID(), {
+          projectId,
+          chapterId: c.id,
+          title: c.title,
+          goal: '试探',
+          coreConflict: '隐瞒身份',
+          expectedResult: '取得信任',
+          beatType: 'turn',
+          wordTargetPercent: 100,
+          required: true,
+          characterIds: [],
+          locationIds: [],
+          plotNodeId: null,
+          viewpoint: 'observer',
+        });
+      }
+      const queueInput = {
+        bridge,
+        projectId,
+        chapterId,
+        providers: [summary],
+        currentProviderId: provider.id,
+        disabled: false,
+        flush: async () => true,
+        onBusy: vi.fn(),
+        onRefresh: async () => undefined,
+        onCandidate: vi.fn(),
+        onRun: vi.fn(),
+        intent: {
+          runType: 'chapter' as const,
+          source: { sourceType: 'direct_chapter_goal' as const, chapterGoal: '只按各章场景' },
+          targetCharacters: 200,
+          targetLanguage: 'zh-CN',
+          styleInstructions: [],
+        },
+      };
+      const plan = await prepareQueue(queueInput, 2, summary);
+      const remaining = [...plan.queue.entries];
+      scripted.requests.length = 0;
+      scripted.respond = (request) =>
+        request.metadata.promptId === 'worldforge.chapter'
+          ? {
+              blocks: [
+                {
+                  temporaryId: 'one',
+                  type: 'paragraph',
+                  content: '他悄悄藏好了信物。',
+                  beatId: remaining.shift()!.scenes[0]!.id,
+                },
+              ],
+            }
+          : { issues: [] };
+      const messages: string[] = [];
+      await runQueue(queueInput, plan, new AbortController().signal, (m) => messages.push(m));
+      expect(messages.at(-1), JSON.stringify({ messages, failures })).toContain('队列复审完成');
+      expect(scripted.requests).toHaveLength(4);
+      const queued = plan.queue.entries.map((entry) => {
+        const review = runs
+          .list({ projectId, chapterId: entry.chapterId })
+          .runs.find(
+            (r) =>
+              r.chapterWorkflow?.workflowId === entry.workflowId &&
+              r.chapterWorkflow.phase === 'review',
+          )!;
+        return {
+          projectId,
+          chapterId: entry.chapterId,
+          candidateId: review.chapterWorkflow!.sourceCandidateId!,
+        };
+      });
+      const freshness = () => {
+        const candidate = container.candidates.get(queued[1]!);
+        return candidate.candidateType === 'skeleton'
+          ? undefined
+          : candidate.semanticReview?.freshness;
+      };
+      expect(freshness()).toBe('current');
+      await runQueue(queueInput, plan, new AbortController().signal, (m) => messages.push(m));
+      expect(scripted.requests).toHaveLength(4);
+      await container.candidates.discard(randomUUID(), queued[0]!);
+      expect(freshness()).toBe('stale');
+      await container.candidates.discard(randomUUID(), queued[1]!);
+      expect((await harness.drafts.open(randomUUID(), { projectId, chapterId })).blocks).toEqual(
+        draft.blocks,
+      );
     } finally {
       tasks.close();
       await closeCandidateApplyHarness(harness);

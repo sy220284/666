@@ -99,6 +99,76 @@ export function assertChapterWorkflowSequence(
   const expectedType = { chapter: 'chapter', review: 'validate', repair: 'rewrite' }[record.phase];
   if (input.runType !== expectedType)
     fail('The workflow phase does not match the generation task.');
+  if (record.queue) {
+    const queue = record.queue;
+    const index = queue.entries.findIndex((item) => item.workflowId === record.workflowId);
+    const current = queue.entries[index];
+    if (
+      !current ||
+      current.chapterId !== input.chapterId ||
+      current.draftId !== input.baseDraftId ||
+      current.revision !== input.baseDraftRevision
+    )
+      fail('Chapter queue scope changed.');
+    const chapters = database
+      .prepare(
+        `SELECT c.id,c.final_version_id AS finalized,c.active_draft_id AS draft,d.revision FROM chapters c JOIN volumes v ON v.id=c.volume_id LEFT JOIN drafts d ON d.id=c.active_draft_id
+      WHERE v.project_id=? AND c.deleted_at IS NULL AND v.deleted_at IS NULL ORDER BY v.order_key,c.order_key,c.id`,
+      )
+      .all(input.projectId);
+    const begin = chapters.findIndex((c) => c.id === queue.entries[0]!.chapterId);
+    for (const [position, entry] of queue.entries.entries()) {
+      const chapter = chapters[begin + position];
+      if (
+        !chapter ||
+        chapter.finalized ||
+        chapter.id !== entry.chapterId ||
+        chapter.draft !== entry.draftId ||
+        Number(chapter.revision) !== entry.revision
+      )
+        fail('Chapter queue order or draft changed.');
+      const scenes = database
+        .prepare(
+          'SELECT id, updated_at AS updatedAt FROM scene_beats WHERE project_id=? AND chapter_id=? AND deleted_at IS NULL ORDER BY order_key,id LIMIT 65',
+        )
+        .all(input.projectId, entry.chapterId);
+      if (JSON.stringify(scenes) !== JSON.stringify(entry.scenes))
+        fail('The approved scene list changed.');
+      if (position >= index) continue;
+      const prior = database
+        .prepare(
+          `SELECT r.id,r.provider_id AS provider,r.actual_model AS model FROM generation_runs r
+        JOIN generation_input_sources s ON s.run_id=r.id WHERE r.project_id=? AND r.chapter_id=? AND s.source_type='scope' AND s.source_id=? AND r.status='succeeded'
+        AND json_extract(s.metadata_json,'$.__chapterWorkflow.phase')='review'`,
+        )
+        .get(input.projectId, entry.chapterId, entry.workflowId);
+      const receipt = prior && readChapterWorkflow(database, String(prior.id));
+      if (
+        !prior ||
+        prior.provider !== input.providerId ||
+        prior.model !== input.actualModel ||
+        !receipt?.sourceCandidateId ||
+        JSON.stringify(receipt.queue) !== JSON.stringify(queue) ||
+        JSON.stringify(receipt.providerBinding) !== JSON.stringify(record.providerBinding)
+      )
+        fail('Previous queue review is missing or unrelated.');
+      const candidate = readCandidateDocument(
+        database,
+        {
+          projectId: input.projectId,
+          chapterId: entry.chapterId,
+          candidateId: receipt!.sourceCandidateId!,
+        },
+        true,
+      );
+      if (
+        candidate.status !== 'pending' ||
+        candidate.semanticReview?.runId !== prior!.id ||
+        candidate.semanticReview?.freshness !== 'current'
+      )
+        fail('Earlier queue results need review.');
+    }
+  }
   const previous = database
     .prepare(
       `SELECT run.id, run.status, run.provider_id AS provider,
@@ -125,6 +195,7 @@ export function assertChapterWorkflowSequence(
     first.chapter !== input.chapterId ||
     first.draft !== input.baseDraftId ||
     Number(first.revision) !== input.baseDraftRevision ||
+    JSON.stringify(firstRecord.queue) !== JSON.stringify(record.queue) ||
     firstRecord.maxRepairRounds !== record.maxRepairRounds ||
     JSON.stringify(firstRecord.providerBinding) !== JSON.stringify(record.providerBinding)
   )

@@ -1,3 +1,4 @@
+import { SceneViewpointSchema } from './scene-beat.js';
 import { z } from 'zod';
 
 import { CanonAuthoritySchema } from './entity-canon.js';
@@ -128,6 +129,7 @@ export const NarrativePlanningCatalogSchema = z.strictObject({
           z.strictObject({
             chapterId: z.uuid(),
             sceneId: z.uuid(),
+            viewpoint: SceneViewpointSchema.optional(),
             title: z.string().min(1).max(240),
           }),
         )
@@ -141,7 +143,13 @@ export const NarrativePlanningCatalogSchema = z.strictObject({
 });
 
 export const NarrativePlanningListInputSchema = z.strictObject({
-  sceneFilter: z.strictObject({ kind: z.enum(['entity', 'plot']), id: z.uuid() }).optional(),
+  sceneOffset: z.number().int().min(0).max(10000000).optional(),
+  sceneFilter: z
+    .discriminatedUnion('kind', [
+      z.strictObject({ kind: z.enum(['entity', 'plot']), id: z.uuid() }),
+      z.strictObject({ kind: z.literal('viewpoint'), id: SceneViewpointSchema }),
+    ])
+    .optional(),
   projectId: ProjectIdSchema,
   query: z.string().trim().max(240).default(''),
   includeResolved: z.boolean().default(true),

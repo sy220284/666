@@ -6,6 +6,15 @@ import type {
   ProjectStructure,
 } from '@worldforge/contracts';
 
+export function viewpointName(id: string | null | undefined, names: ReadonlyMap<string, string>) {
+  return !id
+    ? '未指定'
+    : id === 'omniscient'
+      ? '全知'
+      : id === 'observer'
+        ? '旁观'
+        : (names.get(id) ?? '人物待复核');
+}
 const roles = {
   plant: '埋设',
   reinforce: '强化',
@@ -67,6 +76,7 @@ export function StoryMap({
 }) {
   const [query, setQuery] = useState('');
   const [linked, setLinked] = useState(false);
+  const names = new Map(entities.map((e) => [e.id, e.name]));
   const markers = chapterMarkers(catalog, entities);
   const matched = new Map<string, NonNullable<NarrativePlanningCatalog['sceneMatches']>['items']>();
   for (const scene of catalog.sceneMatches?.items ?? []) {
@@ -100,7 +110,9 @@ export function StoryMap({
         <p>
           匹配场景 {catalog.sceneMatches.items.length} 个 · {matched.size}{' '}
           章。选择章节可查看场景卡片。
-          {catalog.sceneMatches.truncated ? '仅展示目录顺序前 500 个场景。' : ''}
+          {catalog.sceneMatches.truncated
+            ? '本页最多展示目录顺序前 500 个场景，后面还有结果。'
+            : ''}
         </p>
       )}
       <label>
@@ -140,10 +152,12 @@ export function StoryMap({
                 {matched.get(chapter.id)?.map((scene) =>
                   selected === chapter.id ? (
                     <a key={scene.sceneId} href={'#story-scene-' + scene.sceneId}>
-                      定位场景 · {scene.title}
+                      定位场景 · {scene.title} · 视角 {viewpointName(scene.viewpoint, names)}
                     </a>
                   ) : (
-                    <span key={scene.sceneId}>场景 · {scene.title}</span>
+                    <span key={scene.sceneId}>
+                      场景 · {scene.title} · 视角 {viewpointName(scene.viewpoint, names)}
+                    </span>
                   ),
                 )}
                 {Array.from(markers.get(chapter.id) ?? []).map((label) => (

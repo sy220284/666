@@ -41,6 +41,7 @@ export function PlanningWorkbench({
     () => bridge.canon.list({ projectId, includeArchived: false }, { mode: 'replace' }),
     [bridge, projectId],
   );
+  const [offset, setOffset] = useState(0);
   const [sceneFilter, setSceneFilter] = useState('');
   const [mapOpen, setMapOpen] = useState(false);
   const scope = mapOpen ? sceneFilter : '';
@@ -53,23 +54,26 @@ export function PlanningWorkbench({
           includeResolved: true,
           ...(scope
             ? {
-                sceneFilter: {
-                  kind: scope.startsWith('plot:') ? ('plot' as const) : ('entity' as const),
-                  id: scope.slice(scope.indexOf(':') + 1),
-                },
+                sceneOffset: offset,
+                sceneFilter: scope.startsWith('view:')
+                  ? { kind: 'viewpoint' as const, id: scope.slice(5) || null }
+                  : {
+                      kind: scope.startsWith('plot:') ? ('plot' as const) : ('entity' as const),
+                      id: scope.slice(scope.indexOf(':') + 1),
+                    },
               }
             : {}),
           referenceChapterId: selectedChapterId,
         },
         { mode: 'replace' },
       ),
-    [bridge, projectId, selectedChapterId, scope],
+    [bridge, projectId, selectedChapterId, scope, offset],
   );
   const brief = useBridgeQuery(`brief:${projectId}`, loadBrief);
   const outline = useBridgeQuery(`outline:${projectId}`, loadOutline);
   const entities = useBridgeQuery(`planning-entities:${projectId}`, loadEntities);
   const narrative = useBridgeQuery(
-    `planning-narrative:${projectId}:${selectedChapterId ?? 'all'}:${scope}`,
+    `planning-narrative:${projectId}:${selectedChapterId ?? 'all'}:${scope}:${offset}`,
     loadNarrative,
   );
   const [briefSkipped, setBriefSkipped] = useState(false);
@@ -113,9 +117,24 @@ export function PlanningWorkbench({
                   按场景关联筛选
                   <select
                     value={sceneFilter}
-                    onChange={(e) => setSceneFilter(e.currentTarget.value)}
+                    onChange={(e) => {
+                      setOffset(0);
+                      setSceneFilter(e.currentTarget.value);
+                    }}
                   >
                     <option value="">全部卷章</option>
+                    <optgroup label="叙事视角">
+                      <option value="view:">未指定视角</option>
+                      <option value="view:omniscient">全知视角</option>
+                      <option value="view:observer">旁观视角</option>
+                      {entities.data?.entities
+                        .filter((e) => e.entityType === 'character')
+                        .map((e) => (
+                          <option key={e.id} value={'view:' + e.id}>
+                            视角 · {e.name}
+                          </option>
+                        ))}
+                    </optgroup>
                     <optgroup label="人物与地点">
                       {entities.data?.entities
                         .filter((e) => e.entityType === 'character' || e.entityType === 'location')
@@ -134,6 +153,20 @@ export function PlanningWorkbench({
                     </optgroup>
                   </select>
                 </label>
+              )}
+              {mapOpen && scope && (
+                <div className="inline-actions">
+                  {offset > 0 && (
+                    <button type="button" onClick={() => setOffset(offset - 500)}>
+                      上一页
+                    </button>
+                  )}
+                  {narrative.data?.sceneMatches?.truncated && (
+                    <button type="button" onClick={() => setOffset(offset + 500)}>
+                      下一页
+                    </button>
+                  )}
+                </div>
               )}
               {mapOpen &&
                 (narrative.data ? (

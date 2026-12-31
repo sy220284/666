@@ -36,7 +36,8 @@ describe('M11-04 故事知识有界投影', () => {
         placement: { kind: 'end' },
       });
       const goalNode = outline.nodes.find((node) => node.title === '第二章目标')!;
-      await beats.create(randomUUID(), {
+      const createdScenes = await beats.create(randomUUID(), {
+        viewpoint: seeded.character.id,
         projectId: seeded.project.projectId,
         chapterId: seeded.chapter2.id,
         plotNodeId: goalNode.id,
@@ -60,6 +61,7 @@ describe('M11-04 故事知识有界投影', () => {
       };
       expect(harness.narrative.list(listScope).sceneMatches).toBeUndefined();
       for (const sceneFilter of [
+        { kind: 'viewpoint' as const, id: seeded.character.id },
         { kind: 'entity' as const, id: seeded.character.id },
         { kind: 'plot' as const, id: goalNode.id },
       ]) {
@@ -75,6 +77,26 @@ describe('M11-04 故事知识有界投影', () => {
           }).sceneMatches?.items,
         ).toEqual([]);
       }
+      const sceneBeatId = createdScenes.beats[0]!.id;
+      await expect(
+        beats.update(randomUUID(), {
+          projectId: listScope.projectId,
+          sceneBeatId,
+          patch: { characterIds: [] },
+        }),
+      ).rejects.toMatchObject({ code: 'SCENE_BEAT_CONFLICT' });
+      const changeView = await beats.update(randomUUID(), {
+        projectId: listScope.projectId,
+        sceneBeatId,
+        patch: { viewpoint: 'observer' },
+      });
+      expect(changeView.beats[0]?.viewpoint).toBe('observer');
+      expect(
+        harness.narrative.list({
+          ...listScope,
+          sceneFilter: { kind: 'viewpoint', id: seeded.character.id },
+        }).sceneMatches?.items,
+      ).toHaveLength(0);
       await harness.continuity.setEntityState(randomUUID(), {
         projectId: seeded.project.projectId,
         authority: 'author',

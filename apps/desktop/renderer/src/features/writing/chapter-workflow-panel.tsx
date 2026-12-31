@@ -1,3 +1,4 @@
+import { QueuePanel } from './chapter-queue.js';
 import { useEffect, useRef, useState } from 'react';
 import type { GenerationIntent, GenerationRun, ProviderSummary } from '@worldforge/contracts';
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
@@ -27,6 +28,8 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
   const [providerId, setProviderId] = useState(props.currentProviderId);
   const [confirmation, setConfirmation] = useState<'new' | 'resume' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [previousQueue, setPreviousQueue] = useState<GenerationRun>();
   const starting = useRef(false);
   const [historyError, setHistoryError] = useState('');
   const [snapshot, setSnapshot] = useState<ChapterWorkflowSnapshot | null>(null);
@@ -52,8 +55,13 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
           setHistoryError('上次流程暂时无法读取，可在建议稿列表查看已保存的结果。');
           return;
         }
+        setPreviousQueue(
+          outcome.data.runs
+            .filter((r) => r.chapterWorkflow?.queue)
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0],
+        );
         const latestRun = outcome.data.runs
-          .filter((run) => run.chapterWorkflow)
+          .filter((run) => run.chapterWorkflow && !run.chapterWorkflow.queue)
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
         if (latestRun?.chapterWorkflow)
           setRecoverable(
@@ -85,6 +93,7 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
     confirmation === 'resume' ? (prior?.chapterWorkflow?.maxRepairRounds ?? 0) : maxRepairRounds;
   const launch = async () => {
     if (
+      queueBusy ||
       starting.current ||
       busy ||
       props.disabled ||
@@ -157,7 +166,7 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
           <select
             data-workflow-provider
             value={providerId}
-            disabled={busy || props.disabled}
+            disabled={queueBusy || busy || props.disabled}
             onChange={(event) => setProviderId(event.target.value)}
           >
             <option value="">请选择连接</option>
@@ -173,7 +182,7 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
           <select
             data-workflow-rounds
             value={maxRepairRounds}
-            disabled={busy || props.disabled}
+            disabled={queueBusy || busy || props.disabled}
             onChange={(event) => setMaxRepairRounds(Number(event.target.value))}
           >
             <option value={0}>只复审，由我修改</option>
@@ -184,7 +193,7 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
         <button
           type="button"
           data-prepare-chapter-workflow
-          disabled={busy || props.disabled || !providerId}
+          disabled={queueBusy || busy || props.disabled || !providerId}
           onClick={() => setConfirmation('new')}
         >
           生成并复审
@@ -193,7 +202,7 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
           <button
             type="button"
             data-resume-chapter-workflow
-            disabled={busy || props.disabled}
+            disabled={queueBusy || busy || props.disabled}
             onClick={() => setConfirmation('resume')}
           >
             继续上次流程
@@ -209,6 +218,12 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
           </button>
         ) : null}
       </div>
+      <QueuePanel
+        input={{ ...props, disabled: props.disabled || busy || Boolean(confirmation) }}
+        providerId={providerId}
+        prior={previousQueue}
+        onLock={setQueueBusy}
+      />
       {confirmation ? (
         <div role="group" aria-label="确认本次创作流程" data-workflow-confirmation>
           <p>
@@ -238,7 +253,7 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
               type="button"
               className="primary-button"
               data-confirm-chapter-workflow
-              disabled={busy || !provider?.credentialConfigured}
+              disabled={queueBusy || busy || !provider?.credentialConfigured}
               onClick={() => void launch()}
             >
               确认开始

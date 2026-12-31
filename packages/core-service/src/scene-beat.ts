@@ -68,7 +68,20 @@ export interface SceneBeatServiceOptions {
   ) => void;
 }
 
+function checkViewpoint(viewpoint: string | null | undefined, cast: readonly string[]) {
+  if (
+    viewpoint &&
+    viewpoint !== 'observer' &&
+    viewpoint !== 'omniscient' &&
+    !cast.includes(viewpoint)
+  )
+    throw new SceneBeatServiceError(
+      'SCENE_BEAT_CONFLICT',
+      'Choose a viewpoint from the active scene cast.',
+    );
+}
 interface BeatRow {
+  readonly viewpoint: string | null;
   readonly id: string;
   readonly projectId: string;
   readonly chapterId: string;
@@ -182,7 +195,7 @@ function beatRow(
               core_conflict AS coreConflict, expected_result AS expectedResult,
               beat_type AS beatType, word_target_percent AS wordTargetPercent,
               is_required AS isRequired, order_key AS orderKey,
-              character_ids_json AS characterIdsJson,
+              viewpoint, character_ids_json AS characterIdsJson,
               location_ids_json AS locationIdsJson,
               deleted_at AS deletedAt, updated_at AS updatedAt
          FROM scene_beats
@@ -226,6 +239,7 @@ function parseBeat(connection: DatabaseSync, row: BeatRow): SceneBeat {
     wordTargetPercent: safeNumber(row.wordTargetPercent),
     required: integer(row.isRequired) === 1n,
     orderKey: integer(row.orderKey).toString(),
+    viewpoint: row.viewpoint,
     characterIds: entityIds(text(row.characterIdsJson)),
     locationIds: entityIds(text(row.locationIdsJson)),
     blockLinks: linkedBlocks(connection, row.id).map((link) => ({
@@ -250,7 +264,7 @@ function readList(connection: DatabaseSync, input: SceneBeatListInput): SceneBea
               core_conflict AS coreConflict, expected_result AS expectedResult,
               beat_type AS beatType, word_target_percent AS wordTargetPercent,
               is_required AS isRequired, order_key AS orderKey,
-              character_ids_json AS characterIdsJson,
+              viewpoint, character_ids_json AS characterIdsJson,
               location_ids_json AS locationIdsJson,
               deleted_at AS deletedAt, updated_at AS updatedAt
          FROM scene_beats
@@ -456,6 +470,7 @@ function insertBeat(
   assertProject(connection, input.projectId);
   assertChapter(connection, input.projectId, input.chapterId);
   assertPlotNode(connection, input.projectId, input.plotNodeId);
+  checkViewpoint(input.viewpoint, input.characterIds);
   assertUniqueTitle(connection, input.chapterId, input.title);
   const plan = orderPlan(
     orderedSiblings(connection, input.chapterId),
@@ -467,8 +482,8 @@ function insertBeat(
       `INSERT INTO scene_beats(
          id, project_id, chapter_id, plot_node_id, title, goal, core_conflict,
          expected_result, beat_type, word_target_percent, is_required, order_key,
-         character_ids_json, location_ids_json, deleted_at, updated_at
-       ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+         character_ids_json, location_ids_json, viewpoint, deleted_at, updated_at
+       ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
     )
     .run(
       id,
@@ -485,6 +500,7 @@ function insertBeat(
       plan.orderKey,
       JSON.stringify(input.characterIds),
       JSON.stringify(input.locationIds),
+      input.viewpoint ?? null,
       timestamp,
     );
 }
@@ -532,6 +548,7 @@ function crossChapterPreview(
       wordTargetPercent: safeNumber(row.wordTargetPercent),
       required: integer(row.isRequired) === 1n,
       orderKey: integer(row.orderKey).toString(),
+      viewpoint: row.viewpoint,
       characterIds: entityIds(row.characterIdsJson),
       locationIds: entityIds(row.locationIdsJson),
       deletedAt: row.deletedAt,
@@ -597,6 +614,9 @@ export class SceneBeatService {
       const title = input.patch.title ?? current.title;
       const plotNodeId =
         input.patch.plotNodeId === undefined ? current.plotNodeId : input.patch.plotNodeId;
+      const viewpoint =
+        input.patch.viewpoint === undefined ? current.viewpoint : input.patch.viewpoint;
+      checkViewpoint(viewpoint, input.patch.characterIds ?? entityIds(current.characterIdsJson));
       assertPlotNode(connection, input.projectId, plotNodeId);
       assertUniqueTitle(connection, current.chapterId, title, current.id);
       connection
@@ -604,7 +624,7 @@ export class SceneBeatService {
           `UPDATE scene_beats
               SET plot_node_id = ?, title = ?, goal = ?, core_conflict = ?,
                   expected_result = ?, beat_type = ?, word_target_percent = ?,
-                  is_required = ?, character_ids_json = ?, location_ids_json = ?, updated_at = ?
+                  is_required = ?, character_ids_json = ?, location_ids_json = ?,viewpoint=?, updated_at = ?
             WHERE id = ? AND project_id = ? AND deleted_at IS NULL`,
         )
         .run(
@@ -618,6 +638,7 @@ export class SceneBeatService {
           (input.patch.required ?? integer(current.isRequired) === 1n) ? 1 : 0,
           JSON.stringify(input.patch.characterIds ?? entityIds(current.characterIdsJson)),
           JSON.stringify(input.patch.locationIds ?? entityIds(current.locationIdsJson)),
+          viewpoint,
           this.#clock.now().toISOString(),
           current.id,
           input.projectId,

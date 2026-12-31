@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { ModelEvaluationInputSchema, ModelEvaluationReportSchema } from './model-evaluation.js';
 import { ChapterWorkflowRecordSchema } from './chapter-workflow.js';
-export { ChapterWorkflowRecordSchema, type ChapterWorkflowRecord } from './chapter-workflow.js';
+export {
+  ChapterWorkflowRecordSchema,
+  ChapterQueueSchema,
+  type ChapterQueue,
+  type ChapterWorkflowRecord,
+} from './chapter-workflow.js';
 import { MemoryRecallRequestSchema, MemoryRecallSelectionSchema } from './semantic-memory.js';
 
 import {
@@ -318,6 +323,26 @@ export const GenerationStartInputSchema = GenerationStartInputBaseSchema.superRe
   (input, context) => {
     const flow = input.chapterWorkflow;
     if (flow) {
+      if (flow.queue) {
+        const entry = flow.queue.entries.find((e) => e.workflowId === flow.workflowId);
+        const intent = input.intent;
+        if (
+          !entry ||
+          entry.chapterId !== input.chapterId ||
+          entry.draftId !== input.baseDraftId ||
+          entry.revision !== input.baseDraftRevision ||
+          input.researchReferences.length ||
+          (intent.runType === 'chapter' &&
+            (intent.source.sourceType !== 'canonical_scene_beats' ||
+              intent.memoryRecallSelection ||
+              intent.styleInstructions.length ||
+              intent.targetLanguage !== flow.queue.targetLanguage ||
+              intent.targetCharacters !== flow.queue.targetCharacters ||
+              JSON.stringify(intent.source.sceneBeatIds) !==
+                JSON.stringify(entry.scenes.map((s) => s.id))))
+        )
+          context.addIssue({ code: 'custom', message: 'Queue input changed after confirmation.' });
+      }
       const valid =
         flow.providerBinding.updatedAt !== undefined &&
         input.scopeType === 'chapter' &&

@@ -395,19 +395,29 @@ export function readNarrativePlanningCatalog(
   const scenes = filter
     ? connection
         .prepare(
-          `SELECT b.chapter_id AS chapterId,b.id AS sceneId,b.title
+          `SELECT b.chapter_id AS chapterId,b.id AS sceneId,b.title,b.viewpoint
     FROM scene_beats b
     JOIN chapters c ON c.id=b.chapter_id AND c.deleted_at IS NULL
     JOIN volumes v ON v.id=c.volume_id AND v.project_id=b.project_id AND v.deleted_at IS NULL
     WHERE b.project_id=? AND b.deleted_at IS NULL AND (
-      (?='plot' AND b.plot_node_id=?) OR
+      (?='viewpoint' AND b.viewpoint IS ?) OR (?='plot' AND b.plot_node_id=?) OR
       (?='entity' AND b.id IN (
          SELECT scene_beat_id FROM scene_beat_entities
          WHERE project_id=? AND entity_id=? AND role IN ('character','location')
       )))
-    ORDER BY v.order_key,c.order_key,c.id,b.order_key,b.id LIMIT 501`,
+    ORDER BY v.order_key,c.order_key,c.id,b.order_key,b.id LIMIT 501 OFFSET ?`,
         )
-        .all(input.projectId, filter.kind, filter.id, filter.kind, input.projectId, filter.id)
+        .all(
+          input.projectId,
+          filter.kind,
+          filter.id,
+          filter.kind,
+          filter.id,
+          filter.kind,
+          input.projectId,
+          filter.id,
+          input.sceneOffset ?? 0,
+        )
     : null;
   return NarrativePlanningCatalogSchema.parse({
     ...(scenes

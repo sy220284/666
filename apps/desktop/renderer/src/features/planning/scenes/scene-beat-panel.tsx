@@ -1,3 +1,4 @@
+import { viewpointName } from '../story-map.js';
 import { useCallback, useState } from 'react';
 
 import type { Entity, PlotNode, SceneBeat } from '@worldforge/contracts';
@@ -244,6 +245,7 @@ export function SceneBeatPanel({
               </span>
             </div>
             <p>{beat.goal}</p>
+            <p>视角 · {viewpointName(beat.viewpoint, names)}</p>
             {beat.characterIds?.length > 0 && (
               <p>
                 出场 · {beat.characterIds.map((id) => names.get(id) ?? '未找到人物').join('、')}

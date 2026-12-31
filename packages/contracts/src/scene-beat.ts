@@ -51,6 +51,9 @@ export const SceneBeatBlockLinkSchema = z.strictObject({
   chapterId: z.uuid(),
 });
 
+export const SceneViewpointSchema = z
+  .union([z.uuid(), z.enum(['omniscient', 'observer'])])
+  .nullable();
 export const SceneBeatSchema = z.strictObject({
   id: SceneBeatIdSchema,
   projectId: ProjectIdSchema,
@@ -64,6 +67,7 @@ export const SceneBeatSchema = z.strictObject({
   wordTargetPercent: SceneBeatWordTargetPercentSchema,
   required: z.boolean(),
   orderKey: OrderKeySchema,
+  viewpoint: SceneViewpointSchema.optional(),
   characterIds: SceneBeatEntityIdsSchema,
   locationIds: SceneBeatEntityIdsSchema,
   blockLinks: z.array(SceneBeatBlockLinkSchema).max(50_000),
@@ -87,6 +91,7 @@ const sceneBeatFields = {
   beatType: SceneBeatTypeSchema,
   wordTargetPercent: SceneBeatWordTargetPercentSchema,
   required: z.boolean(),
+  viewpoint: SceneViewpointSchema.optional(),
   characterIds: SceneBeatEntityIdsSchema,
   locationIds: SceneBeatEntityIdsSchema,
 };
@@ -111,6 +116,7 @@ export const SceneBeatUpdatePatchSchema = z
     beatType: SceneBeatTypeSchema.optional(),
     wordTargetPercent: SceneBeatWordTargetPercentSchema.optional(),
     required: z.boolean().optional(),
+    viewpoint: SceneViewpointSchema.optional(),
     characterIds: SceneBeatEntityIdsSchema.optional(),
     locationIds: SceneBeatEntityIdsSchema.optional(),
   })

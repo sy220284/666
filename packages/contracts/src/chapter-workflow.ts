@@ -1,10 +1,37 @@
 import { z } from 'zod';
 import { DraftEntityIdSchema } from './draft.js';
 
+export const ChapterQueueSchema = z
+  .strictObject({
+    targetLanguage: z.string().min(2).max(32),
+    targetCharacters: z.number().int().min(100).max(200000),
+    entries: z
+      .array(
+        z.strictObject({
+          workflowId: DraftEntityIdSchema,
+          chapterId: DraftEntityIdSchema,
+          draftId: DraftEntityIdSchema,
+          revision: z.number().int().nonnegative(),
+          scenes: z
+            .array(z.strictObject({ id: DraftEntityIdSchema, updatedAt: z.iso.datetime() }))
+            .min(1)
+            .max(64),
+        }),
+      )
+      .min(2)
+      .max(5),
+  })
+  .refine(
+    (q) =>
+      new Set(q.entries.map((e) => e.workflowId)).size === q.entries.length &&
+      new Set(q.entries.map((e) => e.chapterId)).size === q.entries.length,
+  );
+export type ChapterQueue = z.infer<typeof ChapterQueueSchema>;
 // A receipt for author-authorized calls, stored with GenerationRun provenance.
 // It never grants permission to adopt prose or update confirmed story facts.
 export const ChapterWorkflowRecordSchema = z
   .strictObject({
+    queue: ChapterQueueSchema.optional(),
     workflowId: DraftEntityIdSchema,
     maxRepairRounds: z.number().int().min(0).max(2),
     requestIndex: z.number().int().min(1).max(6),
@@ -21,6 +48,12 @@ export const ChapterWorkflowRecordSchema = z
     }),
   })
   .superRefine((record, context) => {
+    if (
+      record.queue &&
+      (record.maxRepairRounds !== 0 ||
+        !record.queue.entries.some((item) => item.workflowId === record.workflowId))
+    )
+      context.addIssue({ code: 'custom', message: 'Invalid chapter queue scope.' });
     if (record.requestIndex > 2 + 2 * record.maxRepairRounds)
       context.addIssue({ code: 'custom', message: 'The authorized request budget is exhausted.' });
     if ((record.phase === 'chapter') !== (record.sourceCandidateId === null))

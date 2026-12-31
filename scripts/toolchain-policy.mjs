@@ -110,7 +110,7 @@ for (const expected of [
   'github.event.workflow_run.head_repository.full_name == github.repository',
   "github.event.workflow_run.actor.login == 'github-actions[bot]'",
   'actions: read',
-  'node .github/governance/toolchain-refresh-plan.mjs',
+  'node scripts/toolchain-refresh-plan.mjs',
   "if: needs.policy.outputs.refresh == 'true'",
   'contents: read',
   `uses: ./${authority.exportWorkflow}`,

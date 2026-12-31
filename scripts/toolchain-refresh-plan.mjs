@@ -1,4 +1,4 @@
-/* global AbortSignal, console, fetch, process */
+/* global AbortSignal, fetch */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

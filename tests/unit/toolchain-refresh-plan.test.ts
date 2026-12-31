@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
-import {
-  planRefresh,
-  trustedMainVerification,
-} from '../../.github/governance/toolchain-refresh-plan.mjs';
+import { planRefresh, trustedMainVerification } from '../../scripts/toolchain-refresh-plan.mjs';
 
 const sha = 'a'.repeat(40);
 const previous = 'b'.repeat(40);

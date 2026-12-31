@@ -21,7 +21,7 @@ on:
       - .github/workflows/workspace-bootstrap-export.yml
       - .github/workflows/toolchain-host-probe.yml
       - .github/workflows/toolchain-maintenance.yml
-      - .github/governance/toolchain-refresh-plan.mjs
+      - scripts/toolchain-refresh-plan.mjs
   workflow_run:
     workflows: [Main Verification]
     types: [completed]
@@ -99,7 +99,7 @@ jobs:
         id: refresh-plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node .github/governance/toolchain-refresh-plan.mjs
+        run: node scripts/toolchain-refresh-plan.mjs
 
   refresh-toolchain:
     name: refresh-quality-toolchain

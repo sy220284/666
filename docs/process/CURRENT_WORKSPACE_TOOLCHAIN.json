@@ -27,7 +27,7 @@
     "scripts/toolchain-policy.mjs",
     "scripts/controlled-lock-refresh.mjs",
     ".github/governance/toolchain-bundle.mjs",
-    ".github/governance/toolchain-refresh-plan.mjs",
+    "scripts/toolchain-refresh-plan.mjs",
     ".github/workflows/quality.yml",
     ".github/workflows/toolchain-export.yml",
     ".github/workflows/workspace-bootstrap-export.yml",

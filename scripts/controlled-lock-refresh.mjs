@@ -98,7 +98,10 @@ function rest(manifest) {
 function validWorkspaceDependency(section, name, spec) {
   if (!exactVersion.test(spec)) return false;
   if (packageName.test(name)) return true;
-  // pnpm overrides may target one major only, never a broader range or hierarchy.
+  // This single parent-scoped override was reviewed in the Dec 31 toolchain migration.
+  // Only the exact tested ASAR/glob pair is accepted; no arbitrary hierarchy is admitted.
+  if (section === 'overrides' && name === '@electron/asar>glob') return spec === '15.0.20';
+  // Other pnpm overrides may target one major only, never a broader range or hierarchy.
   // This permits safe transitive patches without migrating another installed major.
   if (section !== 'overrides') return false;
   const selector = /^(.+)@(0|[1-9]\d*)$/u.exec(name);

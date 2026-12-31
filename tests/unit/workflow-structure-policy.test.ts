@@ -178,7 +178,7 @@ describe('workflow structure policy', () => {
     ].join('\n');
     const errors = validateWorkflowStructure('unsafe.yml', source);
     expect(errors).toContain(
-      'unsafe.yml: actions/checkout must use immutable SHA de0fac2e4500dabe0009e67214ff5f5447ce83dd',
+      'unsafe.yml: actions/checkout must use immutable SHA 3d3c42e5aac5ba805825da76410c181273ba90b1',
     );
     expect(errors).toContain('unsafe.yml: every checkout must set persist-credentials: false');
   });

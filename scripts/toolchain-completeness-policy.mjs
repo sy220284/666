@@ -39,6 +39,7 @@ for (const packageName of [
   'prettier',
   'typescript',
   'typescript-eslint',
+  'vite',
   'vitest',
   'yaml',
 ]) {
@@ -51,7 +52,16 @@ for (const packageName of [
 const qualityCommands = new Set(
   (authority.profiles?.quality?.commands ?? []).map(([binary]) => binary),
 );
-for (const binary of ['pnpm', 'prettier', 'eslint', 'tsc', 'vitest', 'esbuild', 'playwright']) {
+for (const binary of [
+  'pnpm',
+  'prettier',
+  'eslint',
+  'tsc',
+  'vitest',
+  'esbuild',
+  'playwright',
+  'vite',
+]) {
   if (!qualityCommands.has(binary)) fail(`quality profile does not verify ${binary}`);
 }
 
@@ -86,6 +96,9 @@ const [workspaceBootstrap, hostProbe, maintenance, completenessDocument] = await
 
 for (const expected of [
   'PLAYWRIGHT_BROWSERS_PATH',
+  'pnpm exec install-electron',
+  'node_modules/electron/dist/electron',
+  'ELECTRON_RUN_AS_NODE=1',
   'playwright install chromium',
   authority.workspaceBootstrapBrowserDirectory,
   authority.workspaceBootstrapAuditToolsDirectory,

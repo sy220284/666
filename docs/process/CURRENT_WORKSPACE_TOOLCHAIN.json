@@ -43,7 +43,7 @@
   "generator": ".github/governance/toolchain-bundle.mjs",
   "defaultProfile": "quality",
   "trustedPullRequestBranch": "work",
-  "bundledPnpmVersion": "11.21.0",
+  "bundledPnpmVersion": "11.29.2",
   "profiles": {
     "formatter": {
       "packages": ["prettier"],
@@ -63,6 +63,7 @@
         "prettier",
         "typescript",
         "typescript-eslint",
+        "vite",
         "vitest",
         "yaml"
       ],
@@ -73,14 +74,15 @@
         ["tsc", ["--version"]],
         ["vitest", ["--version"]],
         ["esbuild", ["--version"]],
-        ["playwright", ["--version"]]
+        ["playwright", ["--version"]],
+        ["vite", ["--version"]]
       ]
     }
   },
   "standaloneAuditTools": {
-    "knip": "6.32.2",
-    "jscpd": "5.0.12",
-    "eslint-plugin-sonarjs": "4.2.0"
+    "knip": "6.59.0",
+    "jscpd": "5.5.0",
+    "eslint-plugin-sonarjs": "4.2.3"
   },
   "hostRequirements": {
     "linux": {
@@ -122,7 +124,7 @@
   ],
   "artifactName": "worldforge-toolchain-{profile}-{os}-{arch}-{sourceSha}",
   "retentionDays": 14,
-  "nodeRuntimeVersion": "24.18.1",
+  "nodeRuntimeVersion": "24.24.0",
   "controlledLockRefresh": {
     "workflow": ".github/workflows/toolchain-maintenance.yml",
     "mode": "lock-refresh",

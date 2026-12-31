@@ -27,7 +27,7 @@ jobs:
       number: ${{ steps.bind.outputs.number }}
     steps:
       - name: Checkout trusted main policy
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: trusted
@@ -39,18 +39,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node trusted/.github/governance/single-work-policy.mjs bind
       - name: Checkout candidate tree without credentials
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.bind.outputs.sha }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: trusted/package.json
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24.18.1
+          node-version: 24.24.0
       - name: Install trusted policy dependencies
         working-directory: trusted
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -83,7 +83,7 @@ jobs:
       statuses: write
     steps:
       - name: Checkout trusted publisher only
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false

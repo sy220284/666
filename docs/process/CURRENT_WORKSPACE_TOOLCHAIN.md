@@ -1,9 +1,11 @@
 # WorldForge 当前ChatGPT工作空间工具链、存储与调用权威清单
 
-> 状态：Approved（仓库基线已升级；持久化快照待重新导出）  
+> 状态：候选工具链迁移；持久化快照待官方重新导出
+
 > 权威范围：当前ChatGPT Linux持久化工作空间（`/mnt/data`）  
 > 适用仓库：`sy220284/666`  
-> 文档日期：2026-08-10  
+> 文档日期：2026-12-31
+
 > 环境架构：Linux x86_64、Debian 13、无GPU
 
 ## 1. 权威范围
@@ -40,21 +42,25 @@
 
 | 工具 | 版本 | 实际入口 |
 |---|---:|---|
-| Node.js | 24.18.1 | `/mnt/data/666-toolchain/runtime/node/bin/node` |
-| npm | 11.16.0 | `/mnt/data/666-toolchain/runtime/node/bin/npm` |
-| pnpm | 11.21.0 | 激活后执行`pnpm` |
-| Prettier | 3.9.6 | 激活后执行`prettier` |
-| ESLint | 10.15.0 | 激活后执行`eslint` |
+| Node.js | 24.24.0 | `/mnt/data/666-toolchain/runtime/node/bin/node` |
+| npm | 11.21.3 | `/mnt/data/666-toolchain/runtime/node/bin/npm` |
+| pnpm | 11.29.2 | 激活后执行`pnpm` |
+| Prettier | 3.10.3 | 激活后执行`prettier` |
+| ESLint | 10.17.0 | 激活后执行`eslint` |
 | TypeScript | 6.0.3 | 激活后执行`tsc` |
-| typescript-eslint | 8.73.0 | workspace依赖 |
-| Electron | 43.8.1 | 激活后执行`electron` |
-| Vitest | 4.1.12 | 激活后执行`vitest` |
-| Playwright | 1.62.0 | 激活后执行`playwright` |
-| esbuild | 0.28.1 | 激活后执行`esbuild` |
-| Electron Packager | 20.0.4 | 激活后执行`electron-packager` |
-| ASAR | 4.3.2 | 激活后执行`asar` |
+| typescript-eslint | 8.79.0 | workspace依赖 |
+| Electron | 45.8.3 | 激活后执行`electron` |
+| Vitest | 5.1.2 | 激活后执行`vitest` |
+| Playwright | 1.66.1 | 激活后执行`playwright` |
+| esbuild | 0.28.2 | 激活后执行`esbuild` |
+| Electron Packager | 20.3.1 | 激活后执行`electron-packager` |
+| ASAR | 4.3.4 | 激活后执行`asar` |
 
-仓库当前要求Node `>=24.0.0 <25.0.0`、pnpm `>=11.21.0 <12.0.0`，并在`package.json`中锁定pnpm 11.21.0。当前工作空间版本满足该约束。
+仓库当前要求Node `>=24.0.0 <25.0.0`、pnpm `>=11.29.2 <12.0.0`，并在`package.json`中锁定pnpm 11.29.2。旧工作空间必须重新导出，安装和恢复仅以新锁文件及真实验收证据为准。
+
+## 3.0 2026-12-31 稳定版本协同迁移
+
+目标为 Electron 45.8.3（内置 Node 24.24.0）、React 19.3.1、Tiptap 3.35.3、Vitest 5.1.2 与 Vite 8.4.6；TypeScript 保持 6.0.3，pnpm 保持 11 主版本。全部 Actions 改为官方正式 tag 对应的不可变提交 SHA，经主线可信策略两阶段迁移后删除旧版本许可。ASAR 上游仍声明 glob 14，针对其唯一 glob 依赖采用经过专项验证的 `@electron/asar>glob: 15.0.20` 精确覆盖，禁止全局跨主版本。保留严格供应链验证、24 小时发布年龄、当前视觉比较和三平台打包质量门禁；实际成功以本轮 CI 及官方 Artifact 为准。
 
 ## 3.1 2026-12-30 安全依赖维护
 

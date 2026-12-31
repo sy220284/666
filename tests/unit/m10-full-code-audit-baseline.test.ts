@@ -46,13 +46,13 @@ describe('M10-02 full-code audit baseline', () => {
     const packageJson = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {
       packageManager?: string;
     };
-    expect(packageJson.packageManager).toBe('pnpm@11.21.0');
+    expect(packageJson.packageManager).toBe('pnpm@11.29.2');
 
     const workflowFiles = await collectFiles('.github');
     const stalePins: string[] = [];
     for (const file of workflowFiles) {
       const source = await readFile(path.join(root, file), 'utf8');
-      if (source.includes('11.13.0')) stalePins.push(file);
+      if (source.includes('11.13.0') || source.includes('11.21.0')) stalePins.push(file);
     }
     expect(stalePins).toEqual([]);
   });

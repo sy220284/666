@@ -6,17 +6,16 @@ import { fileURLToPath } from 'node:url';
 const fullSha = /^[a-f0-9]{40}$/u;
 const digest = /^sha256:[a-f0-9]{64}$/u;
 
-export function trustedMainVerification(run, repository, sha) {
+export function trustedMainVerificationDispatch(event, repository, sha, actor, ref) {
   return (
-    !!run &&
+    !!event &&
     fullSha.test(sha) &&
-    run.conclusion === 'success' &&
-    run.event === 'workflow_dispatch' &&
-    run.path === '.github/workflows/main-verification.yml' &&
-    run.head_branch === 'main' &&
-    run.head_sha === sha &&
-    run.head_repository?.full_name === repository &&
-    run.actor?.login === 'github-actions[bot]'
+    event.inputs?.mode === 'verified-main' &&
+    event.inputs?.source_sha === sha &&
+    ref === 'refs/heads/main' &&
+    event.repository?.full_name === repository &&
+    event.sender?.login === 'github-actions[bot]' &&
+    actor === 'github-actions[bot]'
   );
 }
 
@@ -78,15 +77,18 @@ async function main() {
     GITHUB_EVENT_NAME: eventName,
     GITHUB_EVENT_PATH: eventPath,
     GITHUB_SHA: sha,
+    GITHUB_ACTOR: actor,
+    GITHUB_REF: ref,
     GITHUB_REPOSITORY: repository,
     GITHUB_API_URL: api,
     GITHUB_TOKEN: token,
     GITHUB_OUTPUT: output,
   } = process.env;
   let result = { refresh: true, reason: 'normal snapshot maintenance trigger' };
-  if (eventName === 'workflow_run') {
-    const event = JSON.parse(readFileSync(eventPath, 'utf8'));
-    if (!trustedMainVerification(event.workflow_run, repository, sha))
+  const event =
+    eventName === 'workflow_dispatch' ? JSON.parse(readFileSync(eventPath, 'utf8')) : null;
+  if (event?.inputs?.mode === 'verified-main') {
+    if (!trustedMainVerificationDispatch(event, repository, sha, actor, ref))
       throw new Error('Untrusted or stale Main Verification trigger');
     const authority = JSON.parse(
       readFileSync('docs/process/CURRENT_WORKSPACE_TOOLCHAIN.json', 'utf8'),

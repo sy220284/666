@@ -99,16 +99,10 @@ for (const expected of [
   'schedule:',
   `cron: '${authority.maintenanceScheduleUtc}'`,
   'workflow_dispatch:',
-  'workflow_run:',
-  'workflows: [Main Verification]',
-  'types: [completed]',
-  "github.event.workflow_run.conclusion == 'success'",
-  "github.event.workflow_run.event == 'workflow_dispatch'",
-  "github.event.workflow_run.path == '.github/workflows/main-verification.yml'",
-  "github.event.workflow_run.head_branch == 'main'",
-  'github.event.workflow_run.head_sha == github.sha',
-  'github.event.workflow_run.head_repository.full_name == github.repository',
-  "github.event.workflow_run.actor.login == 'github-actions[bot]'",
+  'options: [snapshots, lock-refresh, verified-main]',
+  "inputs.mode == 'verified-main'",
+  'inputs.source_sha == github.sha',
+  "github.actor == 'github-actions[bot]'",
   'actions: read',
   'node scripts/toolchain-refresh-plan.mjs',
   "if: needs.policy.outputs.refresh == 'true'",
@@ -124,6 +118,21 @@ for (const expected of [
     fail(`maintenance workflow is missing governed contract: ${expected}`);
   }
 }
+const verificationWorkflow = await readText('.github/workflows/main-verification.yml');
+for (const expected of [
+  "needs.main-verification.result == 'success'",
+  "github.actor == 'github-actions[bot]'",
+  'toolchain-maintenance.yml/dispatches',
+  "mode: 'verified-main'",
+  'source_sha: expected_sha',
+]) {
+  if (!verificationWorkflow.includes(expected))
+    fail(`Main Verification is missing governed maintenance dispatch: ${expected}`);
+}
+if (maintenanceWorkflow.includes('workflow_run:'))
+  fail(
+    'snapshot maintenance must use explicit verified-main dispatch, not token-suppressed workflow_run',
+  );
 if (maintenanceWorkflow.includes('git push')) {
   fail('maintenance workflow must remain artifact-only and read-only');
 }

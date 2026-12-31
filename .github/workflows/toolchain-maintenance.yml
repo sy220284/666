@@ -22,10 +22,6 @@ on:
       - .github/workflows/toolchain-host-probe.yml
       - .github/workflows/toolchain-maintenance.yml
       - scripts/toolchain-refresh-plan.mjs
-  workflow_run:
-    workflows: [Main Verification]
-    types: [completed]
-    branches: [main]
   schedule:
     - cron: '17 3 * * 1,4'
   pull_request:
@@ -38,9 +34,9 @@ on:
         type: choice
         required: true
         default: snapshots
-        options: [snapshots, lock-refresh]
+        options: [snapshots, lock-refresh, verified-main]
       source_sha:
-        description: Exact same-repository work PR head SHA
+        description: Exact same-repository work PR head SHA or verified main SHA
         type: string
         required: false
       base_sha:
@@ -69,15 +65,11 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       github.event_name != 'pull_request' &&
-      (github.event_name != 'workflow_dispatch' || inputs.mode == 'snapshots') &&
-      (github.event_name != 'workflow_run' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'workflow_dispatch' &&
-        github.event.workflow_run.path == '.github/workflows/main-verification.yml' &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_sha == github.sha &&
-        github.event.workflow_run.head_repository.full_name == github.repository &&
-        github.event.workflow_run.actor.login == 'github-actions[bot]'))
+      (github.event_name != 'workflow_dispatch' ||
+       inputs.mode == 'snapshots' ||
+       (inputs.mode == 'verified-main' &&
+        inputs.source_sha == github.sha &&
+        github.actor == 'github-actions[bot]'))
     permissions:
       contents: read
       actions: read

@@ -411,6 +411,7 @@ describe('作者触发的有限创作编排真实服务闭环', () => {
         },
       };
       const plan = await prepareQueue(queueInput, 2, summary);
+      plan.queue.carryPrevious = true;
       const remaining = [...plan.queue.entries];
       scripted.requests.length = 0;
       scripted.respond = (request) =>
@@ -430,6 +431,10 @@ describe('作者触发的有限创作编排真实服务闭环', () => {
       await runQueue(queueInput, plan, new AbortController().signal, (m) => messages.push(m));
       expect(messages.at(-1), JSON.stringify({ messages, failures })).toContain('队列复审完成');
       expect(scripted.requests).toHaveLength(4);
+      expect(scripted.requests[0]!.messages[0]!.content).not.toContain('previousCandidateExcerpt');
+      expect(JSON.parse(scripted.requests[2]!.messages[0]!.content)).toMatchObject({
+        previousCandidateExcerpt: '他悄悄藏好了信物。',
+      });
       const queued = plan.queue.entries.map((entry) => {
         const review = runs
           .list({ projectId, chapterId: entry.chapterId })

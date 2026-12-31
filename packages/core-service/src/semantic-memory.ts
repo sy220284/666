@@ -13,7 +13,7 @@ import {
   type MemoryRecallSelection,
 } from '@worldforge/contracts';
 import { stableJson } from './stable-json.js';
-import type { HistoricalEvidence } from './story-recall.js';
+import { weightedTerms, type HistoricalEvidence } from './story-recall.js';
 
 export const MEMORY_RECALL_PROMPT_ID = 'worldforge.memory-recall';
 export const memoryHash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -52,10 +52,24 @@ export function prepareMemoryRecall(
     offset: raw.offset,
     maxCharacters: raw.maxCharacters,
   });
-  const rank = offline ? offlineScorer(db, scope.query) : null;
+
   const best: { score: number; passage: MemoryRecallPreview['passages'][number] }[] = [];
   const prior = chapters(db, projectId, chapterId);
   const selected = prior.slice(scope.rangeStart - 1, scope.rangeEnd);
+  const rank = offline
+    ? offlineScorer(
+        db,
+        scope.query,
+        weightedTerms(
+          db,
+          projectId,
+          chapterId,
+          selected.map((c) => String(c.id)),
+          scope.query,
+          true,
+        ),
+      )
+    : null;
   const passages: MemoryRecallPreview['passages'] = [];
   let totalPassages = 0;
   let sentCharacters = 0;

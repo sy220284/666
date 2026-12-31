@@ -154,6 +154,15 @@ describe('bounded semantic candidates and evidence authority (injected selector,
       f.db.exec(
         "CREATE TABLE project_dictionary(term TEXT, normalized_term TEXT, replacement_term TEXT,action TEXT); INSERT INTO project_dictionary VALUES('信物','信物','铜铃','alias'),('凭证','凭证','铜铃','alias')",
       );
+      f.db
+        .exec(`CREATE TABLE entities(id TEXT, project_id TEXT,name TEXT, aliases_json TEXT,status TEXT);
+        CREATE TABLE character_relationships(project_id TEXT,from_character_id TEXT,to_character_id TEXT,valid_from_chapter_id TEXT,source_version_id TEXT,record_status TEXT);`);
+      const entity = f.db.prepare("INSERT INTO entities VALUES(?,?,?,?,'active')");
+      entity.run('a', f.projectId, '少年', '["阿远","来客"]');
+      entity.run('b', f.projectId, '商人', '["来客"]');
+      f.db
+        .prepare("INSERT INTO character_relationships VALUES(?,?,?,?,?,'current')")
+        .run(f.projectId, 'a', 'b', f.ids[0]!.id, f.ids[0]!.versionId);
       const lookup = (query: string) =>
         prepareMemoryRecall(
           f.db,
@@ -172,9 +181,14 @@ describe('bounded semantic candidates and evidence authority (injected selector,
       f.db
         .prepare('UPDATE version_blocks SET text=? WHERE text=?')
         .run('无'.repeat(4000) + f.examples[0]!.text, f.examples[0]!.text);
+      expect(lookup('阿远').passages.map((p) => p.text)).toEqual(
+        f.examples.slice(0, 2).map((e) => e.text),
+      );
+      expect(lookup('来客').passages).toHaveLength(0);
       expect(lookup('凭证').passages[0]?.text).toBe(f.examples[0]!.text);
       expect(lookup('未来揭晓').passages).toHaveLength(0);
       f.db.exec('UPDATE chapters SET final_version_id=NULL WHERE order_key=1');
+      expect(lookup('阿远').passages).toHaveLength(0);
       expect(lookup('信物').passages).toHaveLength(0);
     } finally {
       f.db.close();

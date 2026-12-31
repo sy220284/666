@@ -375,6 +375,7 @@ export const ProductionChapterPromptInputV1Schema = z.strictObject({
 });
 
 export const ProductionChapterPromptInputSchema = ProductionChapterPromptInputV1Schema.extend({
+  previousCandidateExcerpt: z.string().min(1).max(1600).optional(),
   source: ResolvedChapterGenerationSourceSchema,
 }).strict();
 

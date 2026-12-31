@@ -3,6 +3,9 @@ import { DraftEntityIdSchema } from './draft.js';
 
 export const ChapterQueueSchema = z
   .strictObject({
+    carryPrevious: z.boolean().optional(),
+    skipChapterId: DraftEntityIdSchema.optional(),
+    pauseBetween: z.boolean().optional(),
     targetLanguage: z.string().min(2).max(32),
     targetCharacters: z.number().int().min(100).max(200000),
     entries: z
@@ -23,6 +26,7 @@ export const ChapterQueueSchema = z
   })
   .refine(
     (q) =>
+      (!q.skipChapterId || q.entries.slice(1).some((e) => e.chapterId === q.skipChapterId)) &&
       new Set(q.entries.map((e) => e.workflowId)).size === q.entries.length &&
       new Set(q.entries.map((e) => e.chapterId)).size === q.entries.length,
   );

@@ -304,8 +304,9 @@ function MemoryPanel({
         <section aria-label="离线前文结果">
           <p>
             已查 {preview.finalizedChapterCount} 章定稿，共 {preview.totalPassages}{' '}
-            段。下列为查询时的原文快照。
+            段。按原词、词典、人物别名及所选定稿中的关系排序，最多显示 8 段原文快照。
           </p>
+          {!preview.passages.length && <p>没有匹配的定稿片段，请尝试其他词或扩大章节范围。</p>}
           {preview.passages.map((p) => (
             <blockquote key={p.id}>
               <strong>

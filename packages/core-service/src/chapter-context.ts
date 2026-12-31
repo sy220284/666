@@ -16,6 +16,7 @@ export function buildChapterContext(
   capacity: number | undefined,
   continuation?: string,
   outputTokens?: number,
+  previousCandidateExcerpt?: string,
 ) {
   return service.build({
     projectId,
@@ -31,6 +32,7 @@ export function buildChapterContext(
       source: resolved.source,
       style: intent.styleInstructions,
       continuation,
+      previousCandidateExcerpt,
     }),
     query: retrievalHint(chapterSourceRetrievalHint(resolved.source)),
   });

@@ -28,19 +28,22 @@ export function earlierQueueResultsCurrent(
   const index = record.queue.entries.findIndex((step) => step.workflowId === record.workflowId);
   return (
     index >= 0 &&
-    record.queue.entries.slice(0, index).every((step) =>
-      Boolean(
-        database
-          .prepare(
-            `SELECT 1 FROM generation_input_sources s
+    record.queue.entries
+      .slice(0, index)
+      .filter((e) => e.chapterId !== record.queue?.skipChapterId)
+      .every((step) =>
+        Boolean(
+          database
+            .prepare(
+              `SELECT 1 FROM generation_input_sources s
  JOIN candidate_semantic_reviews r ON r.run_id=s.run_id JOIN candidates c ON c.id=r.candidate_id
  JOIN chapters ch ON ch.id=c.chapter_id JOIN drafts d ON d.id=ch.active_draft_id
  WHERE s.source_type='scope' AND s.source_id=? AND r.project_id=? AND r.chapter_id=? AND c.chapter_id=r.chapter_id
  AND c.status='pending' AND c.content_hash=r.candidate_hash AND d.id=? AND d.revision=? AND ch.deleted_at IS NULL`,
-          )
-          .get(step.workflowId, projectId, step.chapterId, step.draftId, step.revision),
-      ),
-    )
+            )
+            .get(step.workflowId, projectId, step.chapterId, step.draftId, step.revision),
+        ),
+      )
   );
 }
 

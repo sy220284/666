@@ -28,12 +28,13 @@ interface StoryMemoryRecall {
   readonly evidence: readonly HistoricalEvidence[];
 }
 
-function weightedTerms(
+export function weightedTerms(
   db: DatabaseSync,
   projectId: string,
   chapterId: string,
   priorChapterIds: readonly string[],
   query: string,
+  queryOnly = false,
 ): RecallTerm[] {
   const result = new Map<string, number>();
   function add(value: string, weight: number) {
@@ -63,15 +64,17 @@ function weightedTerms(
         ],
       };
     });
-  const linked = new Set(
-    db
-      .prepare(
-        `SELECT DISTINCT link.entity_id AS id
+  const linked = new Set<string>(
+    queryOnly
+      ? []
+      : db
+          .prepare(
+            `SELECT DISTINCT link.entity_id AS id
        FROM scene_beat_entities link JOIN scene_beats beat ON beat.id = link.scene_beat_id
        WHERE link.project_id = ? AND beat.project_id = ? AND beat.chapter_id = ? AND beat.deleted_at IS NULL`,
-      )
-      .all(projectId, projectId, chapterId)
-      .map((row) => String(row.id)),
+          )
+          .all(projectId, projectId, chapterId)
+          .map((row) => String(row.id)),
   );
   // An ambiguous alias is not enough to infer identity. An explicit SceneBeat link disambiguates it.
   const owners = new Map<string, Set<string>>();

@@ -15,7 +15,7 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
   const [confirmation, setConfirmation] = useState<'new' | 'resume' | null>(null);
   const [busy, setBusy] = useState(false);
   const [queueBusy, setQueueBusy] = useState(false);
-  const [previousQueue, setPreviousQueue] = useState<GenerationRun>();
+  const [queueHistory, setQueueHistory] = useState<GenerationRun[]>([]);
   const starting = useRef(false);
   const [historyError, setHistoryError] = useState('');
   const [snapshot, setSnapshot] = useState<ChapterWorkflowSnapshot | null>(null);
@@ -41,10 +41,11 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
           setHistoryError('上次流程暂时无法读取，可在建议稿列表查看已保存的结果。');
           return;
         }
-        setPreviousQueue(
+        setQueueHistory(
           outcome.data.runs
-            .filter((r) => r.chapterWorkflow?.queue)
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0],
+            .filter((r) => r.chapterWorkflow?.queue && r.chapterWorkflow.phase === 'chapter')
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .slice(0, 10),
         );
         const latestRun = outcome.data.runs
           .filter((run) => run.chapterWorkflow && !run.chapterWorkflow.queue)
@@ -207,7 +208,7 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
       <QueuePanel
         input={{ ...props, disabled: props.disabled || busy || Boolean(confirmation) }}
         providerId={providerId}
-        prior={previousQueue}
+        history={queueHistory}
         onLock={setQueueBusy}
       />
       {confirmation ? (

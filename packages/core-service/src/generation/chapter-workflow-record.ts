@@ -11,6 +11,7 @@ interface WorkflowSourceInput {
   readonly inputSources?: readonly {
     readonly sourceType: string;
     readonly sourceId: string;
+    readonly contentHash?: string | null;
     readonly sourceOrder: number;
     readonly metadata?: Readonly<Record<string, unknown>>;
   }[];
@@ -86,6 +87,50 @@ export function readChapterWorkflow(
   );
 }
 
+function previousReview(
+  database: DatabaseSync,
+  projectId: string,
+  entry: { chapterId: string; workflowId: string },
+) {
+  return database
+    .prepare(
+      `SELECT r.id,r.provider_id AS provider,r.actual_model AS model FROM generation_runs r
+        JOIN generation_input_sources s ON s.run_id=r.id WHERE r.project_id=? AND r.chapter_id=? AND s.source_type='scope' AND s.source_id=? AND r.status='succeeded'
+        AND json_extract(s.metadata_json,'$.__chapterWorkflow.phase')='review'`,
+    )
+    .get(projectId, entry.chapterId, entry.workflowId);
+}
+
+export function queueExcerpt(
+  database: DatabaseSync,
+  projectId: string,
+  record: ChapterWorkflowRecord,
+) {
+  const queue = record.queue;
+  if (!queue?.carryPrevious) return;
+  const index = queue.entries.findIndex((e) => e.workflowId === record.workflowId);
+  const entry = queue.entries[index - 1];
+  if (!entry || entry.chapterId === queue.skipChapterId) return;
+  const review = previousReview(database, projectId, entry);
+  const receipt = review && readChapterWorkflow(database, String(review.id));
+  if (!receipt?.sourceCandidateId || JSON.stringify(receipt.queue) !== JSON.stringify(queue))
+    return;
+  const candidate = readCandidateDocument(
+    database,
+    { projectId, chapterId: entry.chapterId, candidateId: receipt.sourceCandidateId },
+    true,
+  );
+  const text = candidate.blocks
+    .map((b) => b.text)
+    .join('\n')
+    .trim()
+    .slice(-1600)
+    .replace(/^[\uDC00-\uDFFF]/u, '');
+  if (!text || candidate.status !== 'pending' || candidate.semanticReview?.freshness !== 'current')
+    return;
+  return { text, candidateId: candidate.candidateId, contentHash: candidate.contentHash };
+}
+
 // Called inside the existing serialized write transaction before the provider is invoked.
 export function assertChapterWorkflowSequence(
   database: DatabaseSync,
@@ -105,6 +150,7 @@ export function assertChapterWorkflowSequence(
     const current = queue.entries[index];
     if (
       !current ||
+      current.chapterId === queue.skipChapterId ||
       current.chapterId !== input.chapterId ||
       current.draftId !== input.baseDraftId ||
       current.revision !== input.baseDraftRevision
@@ -134,14 +180,8 @@ export function assertChapterWorkflowSequence(
         .all(input.projectId, entry.chapterId);
       if (JSON.stringify(scenes) !== JSON.stringify(entry.scenes))
         fail('The approved scene list changed.');
-      if (position >= index) continue;
-      const prior = database
-        .prepare(
-          `SELECT r.id,r.provider_id AS provider,r.actual_model AS model FROM generation_runs r
-        JOIN generation_input_sources s ON s.run_id=r.id WHERE r.project_id=? AND r.chapter_id=? AND s.source_type='scope' AND s.source_id=? AND r.status='succeeded'
-        AND json_extract(s.metadata_json,'$.__chapterWorkflow.phase')='review'`,
-        )
-        .get(input.projectId, entry.chapterId, entry.workflowId);
+      if (position >= index || entry.chapterId === queue.skipChapterId) continue;
+      const prior = previousReview(database, input.projectId, entry);
       const receipt = prior && readChapterWorkflow(database, String(prior.id));
       if (
         !prior ||
@@ -167,6 +207,18 @@ export function assertChapterWorkflowSequence(
         candidate.semanticReview?.freshness !== 'current'
       )
         fail('Earlier queue results need review.');
+      if (
+        queue.carryPrevious &&
+        position === index - 1 &&
+        record.phase === 'chapter' &&
+        !input.inputSources?.some(
+          (source) =>
+            source.sourceType === 'candidate' &&
+            source.sourceId === candidate.candidateId &&
+            source.contentHash === candidate.contentHash,
+        )
+      )
+        fail('The previous chapter excerpt is missing or changed.');
     }
   }
   const previous = database

@@ -65,6 +65,23 @@ describe('跨章生成与复审', () => {
     await execute(new AbortController().signal, vi.fn());
     expect(h.requests).toHaveLength(4);
   });
+  it('逐章确认时停在两章之间，恢复时只继续下一章', async () => {
+    const { h, queue, execute } = setup();
+    queue.pauseBetween = true;
+    await execute(new AbortController().signal, vi.fn());
+    expect(h.requests).toHaveLength(2);
+    await execute(new AbortController().signal, vi.fn());
+    expect(h.requests).toHaveLength(4);
+  });
+  it('跳过指定章不会产生请求', async () => {
+    const { h, queue, execute } = setup();
+    queue.skipChapterId = queue.entries[1]!.chapterId;
+    await execute(new AbortController().signal, vi.fn());
+    expect(h.requests.map((r) => r.chapterId)).toEqual([
+      queue.entries[0]!.chapterId,
+      queue.entries[0]!.chapterId,
+    ]);
+  });
   it('首章复审过期时不发起下一章', async () => {
     const { h, execute } = setup();
     const get = h.get.getMockImplementation()!;

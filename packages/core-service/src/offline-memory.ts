@@ -1,9 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { memoryTerms } from './story-excerpts.js';
 
-// Concept expansion uses only author-declared equivalence and the query itself.
+// Concept expansion uses author-declared equivalence and grounded story anchors.
 // Links are used for ranking; neither dictionary notes nor entity data are returned.
-export function offlineScorer(db: DatabaseSync, query: string) {
+export function offlineScorer(
+  db: DatabaseSync,
+  query: string,
+  anchors: readonly { term: string; weight: number }[],
+) {
   const normalize = (s: string) => s.normalize('NFKC').toLowerCase().trim();
   const phrase = normalize(query);
   const terms = memoryTerms(phrase);
@@ -24,12 +28,17 @@ export function offlineScorer(db: DatabaseSync, query: string) {
     .filter((g) => [...g].some((w) => phrase.includes(w)))
     .slice(0, 16)
     .map((g) => [...g].slice(0, 32));
+  const contextual = anchors.filter((a) => a.weight >= 3 && !phrase.includes(a.term));
   return (text: string) => {
     const value = normalize(text);
     const hits = terms.filter((t) => value.includes(t)).length;
     const related = concepts.filter((group) => group.some((word) => value.includes(word))).length;
     const exact = value.includes(phrase);
-    if (!exact && !related && (!hits || hits < Math.ceil(terms.length / 3))) return 0;
-    return (exact ? 100 : 0) + related * 4 + hits / Math.max(1, terms.length);
+    const context = contextual.reduce(
+      (best, a) => (value.includes(a.term) ? Math.max(best, a.weight) : best),
+      0,
+    );
+    if (!exact && !context && !related && (!hits || hits < Math.ceil(terms.length / 3))) return 0;
+    return (exact ? 100 : 0) + context + related * 4 + hits / Math.max(1, terms.length);
   };
 }

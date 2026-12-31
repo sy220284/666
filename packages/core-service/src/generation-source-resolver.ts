@@ -1,9 +1,11 @@
+import { queueExcerpt } from './generation/chapter-workflow-record.js';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
 import {
   DraftBlockAttributesSchema,
   DraftEntityIdSchema,
+  type ChapterWorkflowRecord,
   type CandidateBlockInput,
   type CandidateRewriteAnchor,
   type ProseCandidateDocument,
@@ -371,6 +373,10 @@ export class GenerationSourceResolver {
         ],
       };
     });
+  }
+
+  previousExcerpt(projectId: string, record: ChapterWorkflowRecord) {
+    return this.#workspace.readProject(projectId, (db) => queueExcerpt(db, projectId, record));
   }
 
   resolveChapter(

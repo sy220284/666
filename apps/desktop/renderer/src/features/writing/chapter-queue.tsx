@@ -9,7 +9,7 @@ import type { ChapterWorkflowPanelProps } from './chapter-workflow-props.js';
 import { ChapterWorkflowSession, workflowProviderBinding } from './chapter-workflow-controller.js';
 
 class QueueNotice extends Error {}
-type Plan = { queue: ChapterQueue; provider: ProviderSummary; titles: string[] };
+type Plan = { queue: ChapterQueue; provider: ProviderSummary; titles: string[]; resumed?: boolean };
 type Input = ChapterWorkflowPanelProps;
 
 export async function prepareQueue(
@@ -80,7 +80,7 @@ export async function prepareQueue(
       targetLanguage: props.intent.targetLanguage,
     },
   );
-  return { queue, provider, titles };
+  return { queue, provider, titles, resumed: Boolean(saved) };
 }
 
 export async function runQueue(
@@ -93,6 +93,7 @@ export async function runQueue(
   const { queue, provider, titles } = plan;
   for (const [i, entry] of queue.entries.entries()) {
     if (signal.aborted) return;
+    if (entry.chapterId === queue.skipChapterId) continue;
     const chapterId = entry.chapterId;
     const status = (message: string) =>
       notify(i + 1 + ' / ' + queue.entries.length + ' · ' + titles[i] + ' · ' + message);
@@ -134,6 +135,16 @@ export async function runQueue(
           0,
         );
       if (signal.aborted || session.snapshot.status !== 'review') return;
+      if (
+        queue.pauseBetween &&
+        !runs.some((r) => r.chapterWorkflow?.phase === 'review' && r.status === 'succeeded') &&
+        queue.entries.slice(i + 1).some((e) => e.chapterId !== queue.skipChapterId)
+      ) {
+        status(
+          '本章已复审。请先查看建议稿，确认后点击「核对并恢复队列」。采纳或丢弃后需重新规划。',
+        );
+        return;
+      }
     } finally {
       signal.removeEventListener('abort', stop);
     }
@@ -144,19 +155,30 @@ export async function runQueue(
 export function QueuePanel({
   input,
   providerId,
-  prior,
+  history,
   onLock,
 }: {
   input: Input;
   providerId: string;
-  prior: GenerationRun | undefined;
+  history: readonly GenerationRun[];
   onLock: (busy: boolean) => void;
 }) {
+  const [unitCost, setUnitCost] = useState('');
   const [count, setCount] = useState(2);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [recent, setRecent] = useState<GenerationRun>();
+  const [selectedRun, selectRun] = useState('');
+  const records = recent
+    ? [
+        recent,
+        ...history.filter(
+          (r) => r.chapterWorkflow?.workflowId !== recent.chapterWorkflow?.workflowId,
+        ),
+      ]
+    : history;
+  const prior = records.find((r) => r.runId === selectedRun) ?? records[0];
   const active = useRef<AbortController | null>(null);
   const alive = useRef(true);
   useEffect(() => {
@@ -195,17 +217,19 @@ export function QueuePanel({
             projectId: input.projectId,
             chapterId: plan.queue.entries[0]!.chapterId,
           });
-          if (alive.current && result.state === 'success')
+          if (alive.current && result.state === 'success') {
+            selectRun('');
             setRecent(
               result.data.runs.find(
                 (r) => r.chapterWorkflow?.workflowId === plan.queue.entries[0]!.workflowId,
               ),
             );
+          }
           if (alive.current) await input.onRefresh();
         }
       } else {
         setPlan(null);
-        const saved = action === 'resume' ? (recent ?? prior) : undefined;
+        const saved = action === 'resume' ? prior : undefined;
         const provider = input.providers.find((p) => p.id === (saved?.providerId ?? providerId));
         if (!provider?.credentialConfigured) throw new QueueNotice('请选择可用连接。');
         const next = await prepareQueue(input, count, provider, saved);
@@ -230,11 +254,17 @@ export function QueuePanel({
       }
     }
   };
+  const calls = plan
+    ? (plan.queue.entries.length - Number(Boolean(plan.queue.skipChapterId))) * 2
+    : 0;
+  const update = (patch: Partial<ChapterQueue>) => {
+    if (plan && !plan.resumed) setPlan({ ...plan, queue: { ...plan.queue, ...patch } });
+  };
   return (
     <details>
       <summary>连续章节队列</summary>
       <p>
-        从本章起，按目录逐章使用全部场景，每章生成和复审各一次。各章独立，不传递未采纳的正文，不使用本章的临时素材、引用或风格补充。离开或断网即停止后续调用。
+        从本章起，按目录逐章使用全部场景，每章生成和复审各一次。默认各章独立，可在预览时选择衔接前章，不使用本章的临时素材、引用或风格补充。离开或断网即停止后续调用。
       </p>
       <label>
         章节数
@@ -258,13 +288,34 @@ export function QueuePanel({
       >
         预览新队列
       </button>
-      {(recent ?? prior)?.chapterWorkflow?.queue && (
+      {records.length > 0 && (
+        <label>
+          本章参与的最近队列
+          <select
+            disabled={busy || input.disabled}
+            value={prior?.runId ?? ''}
+            onChange={(e) => {
+              selectRun(e.currentTarget.value);
+              setPlan(null);
+              setMessage('');
+            }}
+          >
+            {records.map((r) => (
+              <option key={r.runId} value={r.runId}>
+                {new Date(r.createdAt).toLocaleString('zh-CN')} ·{' '}
+                {r.chapterWorkflow?.queue?.entries.length} 章 · {r.actualModel}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {prior?.chapterWorkflow?.queue && (
         <button
           type="button"
           disabled={busy || input.disabled}
           onClick={() => void operate('resume')}
         >
-          核对并恢复上次队列
+          核对并恢复队列
         </button>
       )}
       {busy && (
@@ -275,15 +326,69 @@ export function QueuePanel({
       <p role="status">{message}</p>
       {plan && (
         <section>
+          <label>
+            <input
+              type="checkbox"
+              disabled={plan.resumed}
+              checked={!!plan.queue.carryPrevious}
+              onChange={(e) => update({ carryPrevious: e.currentTarget.checked })}
+            />
+            衔接前章（向所选连接发送上一章未采纳建议稿末尾最多 1,600
+            字符，仅作参考，跳过章节后断开）
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              disabled={plan.resumed}
+              checked={!!plan.queue.pauseBetween}
+              onChange={(e) => update({ pauseBetween: e.currentTarget.checked })}
+            />
+            每章复审后暂停，逐章确认继续
+          </label>
+          <label>
+            跳过一章
+            <select
+              disabled={plan.resumed}
+              value={plan.queue.skipChapterId ?? ''}
+              onChange={(e) => update({ skipChapterId: e.currentTarget.value || undefined })}
+            >
+              <option value="">不跳过</option>
+              {plan.queue.entries.slice(1).map((item, i) => (
+                <option key={item.chapterId} value={item.chapterId}>
+                  {plan.titles[i + 1]}
+                </option>
+              ))}
+            </select>
+          </label>
           <ol>
             {plan.titles.map((title, i) => (
-              <li key={plan.queue.entries[i]!.chapterId}>{title}</li>
+              <li key={plan.queue.entries[i]!.chapterId}>
+                {plan.queue.entries[i]!.chapterId === plan.queue.skipChapterId ? '跳过 · ' : ''}
+                {title}
+              </li>
             ))}
           </ol>
           <p>
             {plan.provider.name} · {plan.provider.model} · 每章目标 {plan.queue.targetCharacters} 字
-            · 整个队列最多 {plan.queue.entries.length * 2}{' '}
-            次模型调用，按连接计费。恢复时核对已有结果，不自动重试失败的正文。
+            · 整个队列最多 {calls}{' '}
+            次模型调用，按连接计费。恢复时核对已有结果，不自动重试失败的正文。可在失败章节单独运行创作流程。
+          </p>
+          <label>
+            平均每次调用预估费用（元）
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={unitCost}
+              onChange={(e) => setUnitCost(e.currentTarget.value)}
+            />
+          </label>
+          <p>
+            {unitCost && Number(unitCost) >= 0 && Number.isFinite(Number(unitCost) * calls)
+              ? '按整批满次数估算约 ' +
+                (Number(unitCost) * calls).toFixed(2) +
+                ' 元，实际以服务商账单为准。'
+              : '填写历史均价可估算整批费用。'}
           </p>
           <button
             type="button"

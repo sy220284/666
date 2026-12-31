@@ -368,8 +368,22 @@ async function chapterWorkflow({
         intent.source,
       )
     : services.sources.resolveChapter(input.projectId, chapterId, intent.source);
+  const previous = input.chapterWorkflow?.queue?.carryPrevious
+    ? services.sources.previousExcerpt(input.projectId, input.chapterWorkflow)
+    : undefined;
   const inputSources = [
     ...resolved.inputSources,
+    ...(previous
+      ? [
+          {
+            sourceType: 'candidate' as const,
+            sourceId: previous.candidateId,
+            sourceOrder: resolved.inputSources.length,
+            contentHash: previous.contentHash,
+            metadata: { temporaryPreviousChapter: true, characters: previous.text.length },
+          },
+        ]
+      : []),
     ...(continuation
       ? [
           {
@@ -400,6 +414,7 @@ async function chapterWorkflow({
       : operation.provider.options.contextWindowTokens,
     continuation?.receivedText,
     parameters?.maxOutputTokens,
+    previous?.text,
   );
   const profile = modelSupport(services, {
     projectId: input.projectId,
@@ -417,6 +432,7 @@ async function chapterWorkflow({
     profile,
   }).mode;
   const bundle = chapterPrompt.build({
+    ...(previous ? { previousCandidateExcerpt: previous.text } : {}),
     constraintHash: constraints.constraintHash,
     constraintContext: serializeConstraintPackage(constraints),
     targetLanguage: intent.targetLanguage,

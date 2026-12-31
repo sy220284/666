@@ -85,6 +85,70 @@ afterEach(async () => {
 });
 
 describe('M1-05 atomic Draft Patch persistence', () => {
+  it('writes only the changed block during a canonical long chapter edit', async () => {
+    const harness = await createHarness();
+    try {
+      const { project, chapter, draft } = await createOpenedDraft(harness);
+      const seeded = await harness.drafts.applyPatch(randomUUID(), {
+        projectId: project.projectId,
+        chapterId: chapter.id,
+        draftId: draft.draftId,
+        baseRevision: draft.revision,
+        operations: Array.from({ length: 50 }, (_, index) => ({
+          type: 'insert' as const,
+          clientBlockId: `new-block-${index}`,
+          afterLogicalBlockId: draft.blocks[0]!.logicalBlockId,
+          block: { blockType: 'paragraph' as const, content: `原文 ${index}`, attributes: {} },
+        })),
+      });
+      await harness.workspace.writeProject(randomUUID(), project.projectId, (connection) => {
+        connection.exec(`CREATE TABLE observed_block_updates(logical_id TEXT);
+          CREATE TRIGGER observe_block_update AFTER UPDATE ON draft_blocks BEGIN
+            INSERT INTO observed_block_updates VALUES (NEW.logical_block_id);
+          END;`);
+      });
+      const target = seeded.blocks[25]!;
+      const requestId = randomUUID();
+      const input = {
+        projectId: project.projectId,
+        chapterId: chapter.id,
+        draftId: draft.draftId,
+        baseRevision: seeded.revision,
+        operations: [
+          {
+            type: 'update' as const,
+            logicalBlockId: target.logicalBlockId,
+            expectedHash: target.contentHash!,
+            content: '只修改这一个正文段落。',
+          },
+        ],
+      };
+      const saved = await harness.drafts.applyPatch(requestId, input);
+      const replay = await harness.drafts.applyPatch(requestId, input);
+      expect(replay).toEqual(saved);
+      const persisted = (blocks: typeof saved.blocks) =>
+        blocks
+          .filter((block) => block.logicalBlockId !== target.logicalBlockId)
+          .map((block) => ({
+            logicalBlockId: block.logicalBlockId,
+            orderKey: block.orderKey,
+            text: block.text,
+            blockType: block.blockType,
+            attributes: block.attributes,
+            contentHash: block.contentHash,
+            source: block.source,
+            locked: block.locked,
+          }));
+      expect(persisted(saved.blocks)).toEqual(persisted(seeded.blocks));
+      const updated = harness.workspace.readProject(project.projectId, (connection) =>
+        connection.prepare('SELECT logical_id FROM observed_block_updates').all(),
+      );
+      expect(updated).toEqual([{ logical_id: target.logicalBlockId }]);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
   it('applies ordered operations atomically and increments Revision once per batch', async () => {
     const harness = await createHarness();
     try {

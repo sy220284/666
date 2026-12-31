@@ -80,7 +80,7 @@ function matchesLegacyImport(
   return createHash('sha256').update(legacy).digest('hex') === storedHash;
 }
 
-export function readWorkingBlocks(connection: DatabaseSync, draftId: string): WorkingBlock[] {
+function readWorkingRows(connection: DatabaseSync, draftId: string) {
   return connection
     .prepare(
       `SELECT id, logical_block_id, order_key, block_type, text, attributes_json,
@@ -89,56 +89,72 @@ export function readWorkingBlocks(connection: DatabaseSync, draftId: string): Wo
         WHERE draft_id = ?
         ORDER BY order_key, id`,
     )
-    .all(draftId)
-    .map((row) => {
-      orderKey(row.order_key);
-      const blockType = parseBlockType(row.block_type);
-      const storedText = text(row.text);
-      const attributes = parseAttributes(row.attributes_json);
-      const normalized = normalizeBlock({ blockType, content: storedText, attributes });
-      const storedHash =
-        row.content_hash === null || row.content_hash === undefined ? null : text(row.content_hash);
-      if (
-        storedHash !== null &&
-        storedHash !== normalized.contentHash &&
-        !matchesLegacyImport(row, blockType, storedText, storedHash)
-      ) {
-        throw new DraftServiceError(
-          'DRAFT_INVARIANT_FAILED',
-          'A stored DraftBlock content hash does not match its semantic content.',
-        );
-      }
-      return {
-        recordId: text(row.id),
-        logicalBlockId: text(row.logical_block_id),
-        blockType: normalized.blockType,
-        text: normalized.text,
-        attributes: normalized.attributes,
-        source: parseSource(row.source),
-        locked: row.locked === 1n || row.locked === 1,
-        contentHash: normalized.contentHash,
-        revision: nonnegativeInteger(row.revision),
-      };
-    });
+    .all(draftId);
 }
 
-export function ensureStoredHashes(connection: DatabaseSync, draftId: string): void {
-  const blocks = readWorkingBlocks(connection, draftId);
+function parseWorkingRow(row: Record<string, unknown>): WorkingBlock {
+  orderKey(row.order_key);
+  const blockType = parseBlockType(row.block_type);
+  const storedText = text(row.text);
+  const attributes = parseAttributes(row.attributes_json);
+  const normalized = normalizeBlock({ blockType, content: storedText, attributes });
+  const storedHash =
+    row.content_hash === null || row.content_hash === undefined ? null : text(row.content_hash);
+  if (
+    storedHash !== null &&
+    storedHash !== normalized.contentHash &&
+    !matchesLegacyImport(row, blockType, storedText, storedHash)
+  ) {
+    throw new DraftServiceError(
+      'DRAFT_INVARIANT_FAILED',
+      'A stored DraftBlock content hash does not match its semantic content.',
+    );
+  }
+  return {
+    recordId: text(row.id),
+    logicalBlockId: text(row.logical_block_id),
+    blockType: normalized.blockType,
+    text: normalized.text,
+    attributes: normalized.attributes,
+    source: parseSource(row.source),
+    locked: row.locked === 1n || row.locked === 1,
+    contentHash: normalized.contentHash,
+    revision: nonnegativeInteger(row.revision),
+  };
+}
+
+export function readWorkingBlocks(connection: DatabaseSync, draftId: string): WorkingBlock[] {
+  return readWorkingRows(connection, draftId).map(parseWorkingRow);
+}
+
+export function ensureStoredHashes(connection: DatabaseSync, draftId: string): WorkingBlock[] {
+  const rows = readWorkingRows(connection, draftId);
+  const blocks = rows.map(parseWorkingRow);
   const update = connection.prepare(
     `UPDATE draft_blocks
         SET block_type = ?, text = ?, attributes_json = ?, content_hash = ?
       WHERE id = ? AND draft_id = ?`,
   );
-  for (const block of blocks) {
+  for (const [index, block] of blocks.entries()) {
+    const row = rows[index]!;
+    const attributesJson = JSON.stringify(block.attributes);
+    if (
+      row.block_type === block.blockType &&
+      row.text === block.text &&
+      row.attributes_json === attributesJson &&
+      row.content_hash === block.contentHash
+    )
+      continue;
     update.run(
       block.blockType,
       block.text,
-      JSON.stringify(block.attributes),
+      attributesJson,
       block.contentHash,
       block.recordId,
       draftId,
     );
   }
+  return blocks;
 }
 
 export function readDocument(

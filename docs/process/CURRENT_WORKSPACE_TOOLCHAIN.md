@@ -60,7 +60,7 @@
 
 ## 3.0 2026-12-31 稳定版本协同迁移
 
-目标为 Electron 45.8.3（内置 Node 24.24.0）、React 19.3.1、Tiptap 3.35.3、Vitest 5.1.2 与 Vite 8.4.6；TypeScript 保持 6.0.3，pnpm 保持 11 主版本。全部 Actions 改为官方正式 tag 对应的不可变提交 SHA，经主线可信策略两阶段迁移后删除旧版本许可。ASAR 上游仍声明 glob 14，针对其唯一 glob 依赖采用经过专项验证的 `@electron/asar>glob: 15.0.20` 精确覆盖，禁止全局跨主版本。保留严格供应链验证、24 小时发布年龄、当前视觉比较和三平台打包质量门禁；实际成功以本轮 CI 及官方 Artifact 为准。
+目标为 Electron 45.8.3（内置 Node 24.24.0；macOS 最低 13，仅 64 位运行时）、React 19.3.1、Tiptap 3.35.3、Vitest 5.1.2 与 Vite 8.4.6；TypeScript 保持 6.0.3，pnpm 保持 11 主版本。ProseMirror 的 model、transform 和 view 必须使用兼容的全仓唯一实例，防止拆段与撤销操作跨不同类实例失败。Electron 45 不再自动安装二进制，离线工作区导出必须显式 `install-electron` 并在独立解包后实际执行二进制校验。全部 Actions 改为官方正式 tag 对应的不可变提交 SHA，经主线可信策略两阶段迁移后删除旧版本许可。ASAR 上游仍声明 glob 14，针对其唯一 glob 依赖采用经过专项验证的 `@electron/asar>glob: 15.0.20` 精确覆盖，禁止全局跨主版本。保留严格供应链验证、24 小时发布年龄、当前视觉比较和三平台打包质量门禁；实际成功以本轮 CI 及官方 Artifact 为准。
 
 ## 3.1 2026-12-30 安全依赖维护
 

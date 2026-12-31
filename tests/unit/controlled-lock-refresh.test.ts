@@ -106,7 +106,7 @@ describe('受控候选锁解析', () => {
     reviewedScope.set(
       'pnpm-workspace.yaml',
       Buffer.from(
-        config.replace('undici: 7.29.0', 'undici: 7.29.0\n  \"@electron/asar>glob\": 15.0.20'),
+        config.replace('undici: 7.29.0', 'undici: 7.29.0\n  "@electron/asar>glob": 15.0.20'),
       ),
     );
     expect(() => validateManifestChanges(baseline(), reviewedScope)).not.toThrow();

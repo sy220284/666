@@ -20,12 +20,30 @@ describe('work全量验证与依赖安全覆盖', () => {
       'semver@6': '6.3.2',
       'semver@7': '7.8.6',
       nanoid: '3.3.20',
+      'prosemirror-model': '1.26.0',
+      'prosemirror-transform': '1.14.0',
       'prosemirror-view': '1.46.0',
       'source-map-js': '1.3.0',
       undici: '7.30.5',
       vite: '8.4.6',
       zod: '4.6.7',
     });
+  });
+
+  it('keeps ProseMirror node and transaction classes in one package instance', async () => {
+    const lock = parseYaml(await readFile(repositoryFile('pnpm-lock.yaml'), 'utf8')) as {
+      packages: Record<string, unknown>;
+    };
+    for (const dependency of [
+      'prosemirror-model',
+      'prosemirror-transform',
+      'prosemirror-state',
+      'prosemirror-view',
+    ]) {
+      expect(
+        Object.keys(lock.packages).filter((key) => key.startsWith(`${dependency}@`)),
+      ).toHaveLength(1);
+    }
   });
 
   it('同步直接安全依赖和对应同版本运行时', async () => {

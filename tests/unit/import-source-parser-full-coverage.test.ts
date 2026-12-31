@@ -30,6 +30,14 @@ describe('import source parser full coverage', () => {
     expect(decode(Buffer.from('A\u0000B\u0000', 'binary'), 'utf-16le')).toBe('AB');
   });
 
+  it('decodes modern GB18030 mappings and supplementary characters without replacing existing text', () => {
+    expect(decode(Buffer.from('a6d9fe59', 'hex'), 'gb18030')).toBe('\uFE10\u9FB4');
+    expect(decode(Buffer.from('9534b235953282369439fc36', 'hex'), 'gb18030')).toBe('𠮷𠀀😀');
+    expect(() => decode(Buffer.from('9534b2', 'hex'), 'gb18030')).toThrow(
+      expect.objectContaining({ code: 'IMPORT_ENCODING_UNCERTAIN' }),
+    );
+  });
+
   it('rejects invalid byte sequences and replacement-character decoding', () => {
     expect(() => decode(Buffer.from([0xff]), 'utf-8')).toThrow(
       expect.objectContaining({ code: 'IMPORT_ENCODING_UNCERTAIN' }),

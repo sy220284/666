@@ -4,7 +4,7 @@
 > 从作品规划、人物与世界设定、正文写作，到 AI 生成、审阅、连续性管理、内容检查和备份恢复，都围绕同一个本地作品工作区完成。
 
 **已发布版本：[v1.1.0](https://github.com/sy220284/666/releases/tag/v1.1.0)**<br>
-**支持平台：Windows / macOS / Linux**  
+**支持平台：64 位 Windows / macOS / Linux；升级至 Electron 45 后 macOS 最低 13，停止支持 Windows 32 位与 Linux ARMv7。**<br>
 **使用模式：单作者 · 本地项目 · 可选 AI 协作**
 
 ---

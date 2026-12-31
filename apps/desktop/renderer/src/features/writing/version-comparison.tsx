@@ -171,7 +171,7 @@ function ParagraphRestore({
   });
   const choice = choices.find((item) => item.target.logicalBlockId === id);
   return (
-    <details>
+    <details className="paragraph-restore">
       <summary>只恢复一段（{choices.length} 段可选）</summary>
       <p>
         仅列出标识一致、文字有变化且当前未锁定的段落。恢复会自动留档，保留当前段落顺序，带回历史段落的格式、来源和锁定状态。
@@ -191,10 +191,16 @@ function ParagraphRestore({
       )}
       {choice && (
         <>
-          <h4>当前段落</h4>
-          <p>{choice.target.text}</p>
-          <h4>恢复后{choice.source.locked ? '（锁定）' : ''}</h4>
-          <p>{choice.source.text}</p>
+          <div className="restore-preview">
+            <div>
+              <h4>当前段落</h4>
+              <p>{choice.target.text}</p>
+            </div>
+            <div>
+              <h4>恢复后{choice.source.locked ? '（锁定）' : ''}</h4>
+              <p>{choice.source.text}</p>
+            </div>
+          </div>
           <button
             type="button"
             disabled={disabled}

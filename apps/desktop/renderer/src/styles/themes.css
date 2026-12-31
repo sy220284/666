@@ -365,7 +365,6 @@
     &
       :is(
         .reference-assets-content,
-        .writing-heading,
         .react-main > .planning-page,
         .react-main > .canon-complete-workbench,
         .react-main > .journal-workbench,
@@ -384,8 +383,6 @@
     }
     &
       :is(
-        .writing-context,
-        .writing-grid > .structure-navigator,
         .reference-agent-connection,
         .reference-agent-role,
         .reference-projects__toolbar,

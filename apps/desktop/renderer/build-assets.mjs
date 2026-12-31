@@ -32,6 +32,7 @@ const styleFiles = [
   'components/07-reference-assets.css',
   'components/07-reference-projects.css',
   'components/08-study-pages.css',
+  'components/09-author-workspace.css',
   'themes.css',
 ];
 

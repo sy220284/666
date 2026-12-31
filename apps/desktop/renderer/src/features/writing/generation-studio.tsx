@@ -206,6 +206,24 @@ export function GenerationStudio(props: GenerationStudioProps) {
           ) : null}
         </details>
       ) : null}
+      <div className="generation-brief" aria-label="本次生成设置">
+        {generationMode === 'chapter' && (
+          <>
+            <span>目标 {targetCharacters} 字</span>
+            <span>
+              来源 ·{' '}
+              {chapterSource === 'direct_chapter_goal'
+                ? '本章目标'
+                : chapterSource === 'canonical_scene_beats'
+                  ? `已确认场景（${sceneBeats.length}）`
+                  : (skeleton?.title ?? '待选择章节骨架')}
+            </span>
+          </>
+        )}
+        {generationMode === 'skeleton' && <span>生成 {candidateCount} 份骨架</span>}
+        {generationMode === 'merge' && <span>已选 {mergeCandidateIds.size} 份建议稿</span>}
+        <span>生成结果先存为建议稿，采用后才会写入正文。</span>
+      </div>
       <details className="generation-advanced-settings" data-generation-advanced-settings>
         <summary>高级设置与来源</summary>
         <div className="generation-grid">

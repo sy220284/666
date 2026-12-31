@@ -11,6 +11,7 @@ import {
 } from '@playwright/test';
 
 import { openPrimaryNavigation } from './author-shell-navigation.js';
+import { capturePlanning, captureWriting, writeStudyChapter } from './author-study.js';
 
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
@@ -218,15 +219,13 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
     await page.locator('[data-create-project]').click();
     const dialog = page.locator('[data-create-project-dialog]');
     await expect(dialog).toBeVisible();
-    await dialog.locator('[data-project-name]').fill(`三平台体验·${viewport.id}`);
+    await dialog.locator('[data-project-name]').fill('清河渡');
     await dialog.locator('[data-confirm-create-project]').click();
     await expect(page.locator('body')).toHaveAttribute('data-project-state', 'open');
     await expect(page.locator('[data-writing-workbench]')).toBeVisible();
     assertions.push('quick-create');
 
-    const editor = page.locator('[data-draft-content]');
-    await editor.click();
-    await page.keyboard.insertText('清河落雨，灯下写到第二章。Emoji：🌙；标点：——“继续”。');
+    await writeStudyChapter(page);
     await page.locator('[data-draft-more-actions] > summary').click();
     await page.locator('[data-save-draft]').click();
     await expect(page.locator('[data-draft-state]')).toHaveText('已手动保存');
@@ -258,7 +257,13 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
 
     const screenshot = await captureScreenshot(page, viewport);
     assertions.push('screenshot-captured');
-    if (viewport.id === 'baseline-qhd') await captureStudyPages(page, viewport);
+    if (viewport.id === 'baseline-qhd') {
+      const capture = (surface: string) => captureScreenshot(page!, viewport, surface);
+      await captureWriting(page, capture);
+      await captureStudyPages(page, viewport);
+      await capturePlanning(page, capture);
+      assertions.push('populated-author-workspace');
+    }
 
     await closeGracefully(application);
     closed = true;

@@ -46,6 +46,13 @@ export function ReviewDiffPanel({
     [comparisonText, currentText],
   );
   const changedIndexes = useMemo(() => changedReviewLineIndexes(diff), [diff]);
+  const counts = useMemo(() => {
+    const totals = { added: 0, removed: 0, changed: 0 };
+    for (const line of diff) {
+      if (line.kind !== 'unchanged') totals[line.kind] += 1;
+    }
+    return totals;
+  }, [diff]);
   const visible = useMemo(
     () => visibleReviewLines(diff, changedIndexes, changedOnly),
     [changedIndexes, changedOnly, diff],
@@ -77,6 +84,13 @@ export function ReviewDiffPanel({
           <span>
             {changedIndexes.length}处修改 · {diff.length}行
           </span>
+          {changedIndexes.length > 0 && (
+            <div className="review-counts">
+              <span>新增 {counts.added} 行</span>
+              <span>删去 {counts.removed} 行</span>
+              <span>改写 {counts.changed} 行</span>
+            </div>
+          )}
           {collapsed ? <span>长章节已折叠未修改段落</span> : null}
         </div>
         <div className="inline-actions">

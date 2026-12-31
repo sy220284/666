@@ -1,0 +1,285 @@
+/* Share the outer study's measure. Keep the manuscript itself opaque. */
+@media screen {
+  .react-main:has(> .writing-workbench) {
+    --study-width: 1680px;
+  }
+
+  .react-main:has(> .writing-workbench[data-focus-mode='true']) {
+    --study-width: min(1680px, calc(var(--content-width, 760px) + 8rem));
+  }
+
+  .react-main:has(> .writing-workbench)
+    > :is(.react-project-context, .react-safety-banner, .safety-banner) {
+    max-width: min(100%, var(--study-width));
+    margin-inline-start: max(0px, (100% - var(--study-width)) / 2);
+  }
+
+  .react-main
+    > :is(
+      .writing-workbench,
+      .planning-page,
+      .canon-complete-workbench,
+      .journal-workbench,
+      .checks-workbench,
+      .data-tools-workbench
+    ) {
+    width: 100%;
+    max-width: var(--study-width, 1680px);
+    margin-inline: auto;
+    min-width: 0;
+  }
+
+  .writing-workbench .writing-heading {
+    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-5);
+    margin-bottom: var(--space-4);
+    border: 1px solid var(--study-line, var(--color-border-strong));
+    border-radius: var(--radius-lg);
+    background: var(--study-paper, var(--color-bg-paper));
+    box-shadow: var(--study-shadow, none);
+  }
+
+  .writing-heading__identity {
+    flex: 1 1 20rem;
+  }
+
+  .writing-heading__workspace-bar {
+    border-top: 1px solid var(--color-border-subtle);
+    padding-top: var(--space-2);
+  }
+
+  .writing-grid > :is(.structure-navigator.is-compact, .writing-context) {
+    background: var(--study-paper, var(--color-bg-paper));
+    box-shadow: var(--study-shadow, none);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    scrollbar-gutter: stable;
+  }
+
+  @container writing-workbench (min-width: 82rem) {
+    .writing-grid {
+      --outline: clamp(16rem, 17cqi, 20rem);
+      --assistant: clamp(19rem, 21cqi, 24rem);
+      grid-template-columns: var(--outline) minmax(0, 1fr) var(--assistant);
+      gap: var(--space-5);
+    }
+
+    .writing-grid[data-outline-visible='false'][data-context-visible='true'] {
+      grid-template-columns: minmax(0, 1fr) var(--assistant);
+    }
+
+    .writing-grid[data-outline-visible='true'][data-context-visible='false'] {
+      grid-template-columns: var(--outline) minmax(0, 1fr);
+    }
+  }
+
+  .writing-grid .chapter-node:is(.is-active, .is-selected),
+  .version-row[data-selected='true'],
+  .reference-workflow-stage-list > li[data-included='true'] {
+    border-inline-start: 3px solid var(--color-accent-primary);
+    background: var(--color-selection);
+  }
+
+  .writing-assistance > .feature-card__heading {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .writing-assistance__disclosure[open] > summary,
+  .generation-studio details[open] > summary {
+    color: var(--color-accent-primary);
+  }
+
+  .draft-editor-host .worldforge-editor > p {
+    margin-block: 0 0.85em;
+    line-break: strict;
+    text-wrap: pretty;
+  }
+
+  .writing-workbench[data-focus-mode='true'] .writing-heading {
+    padding-block: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .writing-workbench[data-focus-mode='true'] .writing-heading__identity {
+    flex-basis: auto;
+  }
+
+  .generation-studio,
+  .version-workbench,
+  .candidate-workbench,
+  .version-history-layout > section {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @container writing-content (min-width: 52rem) {
+    .generation-primary-actions {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .generation-grid {
+      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    }
+  }
+
+  .generation-brief,
+  .review-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    font-size: var(--type-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .generation-brief,
+  .paragraph-restore,
+  [data-workflow-confirmation] {
+    padding: var(--space-4);
+    background: var(--color-bg-paper);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+  }
+
+  .generation-brief span,
+  .paragraph-restore select {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .paragraph-restore {
+    margin-block: var(--space-3);
+  }
+
+  .paragraph-restore > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .restore-preview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: var(--space-3);
+    margin-block: var(--space-4);
+  }
+
+  .restore-preview > div {
+    padding: var(--space-3);
+    background: var(--color-bg-panel);
+    border-inline-start: 3px solid var(--color-border-strong);
+  }
+
+  .restore-preview > div:last-child {
+    background: var(--color-success-surface);
+    border-color: var(--color-success);
+  }
+
+  .restore-preview p {
+    white-space: pre-wrap;
+    font-family: var(--font-reading);
+    line-height: 1.9;
+  }
+
+  .review-diff__text mark {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .review-diff__row[data-diff-kind='changed'] [data-side='current'],
+  .review-diff__row[data-diff-kind='removed'] [data-side='current'] {
+    border-inline-start: 3px solid var(--color-danger);
+  }
+
+  .review-diff__row[data-diff-kind='changed'] [data-side='comparison'],
+  .review-diff__row[data-diff-kind='added'] [data-side='comparison'] {
+    border-inline-start: 3px solid var(--color-success);
+  }
+
+  .plot-node__summary,
+  .story-knowledge-group .compact-card,
+  .story-graph-node,
+  .idea-direction-card,
+  .validation-evidence-pair,
+  .journal-entry,
+  .recovery-row,
+  .longform-style-list,
+  .publication-preview {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .plot-node__summary > div:first-child {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .plot-node__summary > div:first-child > span,
+  .journal-entry time {
+    color: var(--color-text-secondary);
+    font-size: var(--type-caption);
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-plot-node-id][draggable='true'] > .plot-node__summary > div:first-child {
+    cursor: grab;
+  }
+
+  .plot-node__children,
+  .journal-timeline,
+  .recovery-list {
+    border-inline-start: 2px solid var(--color-border-strong);
+    padding-inline-start: var(--space-4);
+  }
+
+  [data-character-card] > article:first-child,
+  .story-graph-center,
+  .idea-direction-card,
+  .validation-suggestion {
+    border-inline-start: 3px solid var(--color-accent-gold);
+    background: var(--color-hover);
+    padding: var(--space-4);
+  }
+
+  .story-knowledge-group:has(> .compact-card) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  }
+
+  .story-knowledge-group > :is(h3, h4, header) {
+    grid-column: 1 / -1;
+  }
+
+  .story-timeline-item[data-anchor='true'],
+  .story-foreshadowing-item[data-attention='overdue'] {
+    border-inline-start: 4px solid var(--color-warning);
+    background: var(--color-warning-surface);
+  }
+
+  .publication-preview,
+  .longform-style-form textarea,
+  .validation-evidence-pair blockquote {
+    font-family: var(--font-reading);
+    line-height: 1.9;
+  }
+
+  .react-dialog :is(input, select, textarea),
+  .workbench-empty,
+  .inline-error {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .react-dialog :is(button, input, select, textarea):focus-visible,
+  .writing-workbench :is(button, summary, select, textarea):focus-visible,
+  .planning-page [draggable='true']:focus-within {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .react-dialog [aria-busy='true'],
+  .generation-run-state[data-status='running'] {
+    cursor: progress;
+  }
+}

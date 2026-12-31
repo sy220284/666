@@ -5,6 +5,8 @@ import type { createElement as createReactElement, ReactElement } from 'react';
 import type { renderToStaticMarkup as renderReactToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CanonWorkbench as CanonCoreWorkbench } from '../../apps/desktop/renderer/src/features/canon/canon-core-workbench.js';
+import { StoryKnowledgeWorkspace } from '../../apps/desktop/renderer/src/features/canon/story-knowledge-workspace.js';
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
 import {
   ReferenceKnowledgePage,
@@ -119,7 +121,11 @@ interface TestNode {
 }
 const { act, create } = rendererRequire('react-test-renderer') as {
   readonly act: (callback: () => void | Promise<void>) => Promise<void>;
-  readonly create: (element: ReactElement) => { readonly root: TestNode; unmount(): void };
+  readonly create: (element: ReactElement) => {
+    readonly root: TestNode;
+    update(element: ReactElement): void;
+    unmount(): void;
+  };
 };
 const project = contractInput<ProjectWorkspaceSummary>({
   projectId: 'project-1',
@@ -211,6 +217,62 @@ describe('素材与知识页真实入口', () => {
       }),
     );
     expect(observed.calls.at(-1)?.props.readOnly).toBe(true);
+  });
+  it('设定页故事知识入口在没有预选章节时也能选择真实章节', () => {
+    const html = renderToStaticMarkup(
+      createElement(CanonCoreWorkbench, {
+        bridge: base.bridge,
+        projectId: project.projectId,
+        projectName: project.name,
+        readOnly: false,
+        section: 'knowledge',
+        selectedChapterId: null,
+        onSectionChange: vi.fn(),
+        onNavigate: base.onNavigate,
+      }),
+    );
+    expect(html).toContain('data-story-knowledge-chapter');
+    expect(html).toContain('第一卷 / 第一章');
+  });
+  it('从知识入口直接选章，按当前作品与明确章节查询，不带入另一作品的选择', async () => {
+    const props = {
+      bridge: base.bridge,
+      projectId: project.projectId,
+      readOnly: true,
+      selectedEntityId: null,
+      selectedChapterId: null,
+      onNavigate: base.onNavigate,
+    };
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => {
+      renderer = create(createElement(StoryKnowledgeWorkspace, props));
+    });
+    try {
+      expect(observed.calls.at(-1)?.props.selectedChapterId).toBeNull();
+      const selector = renderer.root.findAll(
+        (node) => node.props['data-story-knowledge-chapter'] !== undefined,
+      )[0]!;
+      expect(selector.props.disabled).toBe(false);
+      const selectChapter = selector.props.onChange;
+      if (typeof selectChapter !== 'function') throw new Error('缺少章节选择操作');
+      await act(async () => selectChapter({ target: { value: 'chapter-1' } }));
+      expect(observed.calls.at(-1)?.props).toMatchObject({
+        projectId: project.projectId,
+        selectedChapterId: 'chapter-1',
+        readOnly: true,
+      });
+      await act(async () =>
+        renderer.update(
+          createElement(StoryKnowledgeWorkspace, { ...props, projectId: 'project-2' }),
+        ),
+      );
+      expect(observed.calls.at(-1)?.props).toMatchObject({
+        projectId: 'project-2',
+        selectedChapterId: null,
+      });
+    } finally {
+      await act(async () => renderer.unmount());
+    }
   });
   it('知识库可从真实人物与章节选择查看范围', () => {
     const html = renderToStaticMarkup(createElement(ReferenceKnowledgePage, base));

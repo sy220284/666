@@ -186,6 +186,7 @@ export async function capturePlanning(page: Page, capture: Capture) {
     await form.locator('[type="submit"]').click();
     await expect(page.locator('[data-canon-entity-mode]')).toContainText(name);
   }
+  await expect(page.locator('[data-canon-read-error]')).toHaveCount(0);
   await capture('characters-light');
   // The project menu provides cross-workspace shortcuts; within canon, use its own tabs.
   const projectContext = page.locator('[data-react-project-context]');
@@ -222,6 +223,9 @@ export async function capturePlanning(page: Page, capture: Capture) {
   await knowledgeTab.click();
   await expect(knowledgeTab).toHaveAttribute('aria-current', 'page');
   await page.locator('[data-story-knowledge-view="foreshadowing"]').click();
+  const chapterScope = page.locator('[data-story-knowledge-chapter]');
+  await expect(chapterScope).toBeVisible();
+  await chapterScope.selectOption({ label: '第一卷 / 第一章' });
   await expect(page.locator('[data-story-foreshadowing-lane]')).toContainText('未来的回程票');
   await capture('foreshadowing-light');
 }

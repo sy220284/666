@@ -271,6 +271,21 @@ describe('原图角色与任务页面可操作入口', () => {
     await click(button(page.root, '已完成'));
     expect(content(page.root)).toContain('没有这类任务');
     expect(content(button(page.root, '待处理'))).toContain('1');
+    const search = page.root.findAll(
+      (node) => node.type === 'input' && node.props.type === 'search',
+    )[0]!;
+    const enter = async (value: string) =>
+      act(async () => {
+        (search.props.onChange as (event: unknown) => void)({ currentTarget: { value } });
+      });
+    await enter('不存在的模型');
+    expect(content(button(page.root, '待处理'))).toContain('0');
+    expect(content(page.root)).toContain('未找到匹配任务');
+    await enter('writer');
+    expect(content(page.root)).toContain('其他状态有 1 项匹配');
+    await click(button(page.root, '查看全部匹配'));
+    expect(search.props.value).toBe('writer');
+    expect(content(page.root)).toContain('正文建议稿');
     await click(button(page.root, '清除筛选'));
     expect(button(page.root, '全部').props['aria-pressed']).toBe(true);
     expect(content(page.root)).toContain('正文建议稿');

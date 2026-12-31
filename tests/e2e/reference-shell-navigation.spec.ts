@@ -104,7 +104,15 @@ test('参考侧栏八个入口逐一进入真实页面，未创建作品时保�
     await expect(page.getByLabel('创作者菜单', { exact: true })).toBeFocused();
     await expect(page.locator('.reference-creator-popover')).toBeHidden();
     await page.locator('[data-open-task-queue]').click();
-    await expect(page.locator('[data-reference-tasks-page]')).toBeVisible();
+    const queue = page.locator('[data-reference-tasks-page]');
+    await expect(queue).toBeVisible();
+    const taskSearch = queue.getByRole('searchbox', { name: '搜索任务' });
+    await taskSearch.fill('没有匹配的任务');
+    await expect(queue.getByText('未找到匹配任务', { exact: true })).toBeVisible();
+    await queue.getByRole('button', { name: '清除筛选', exact: true }).click();
+    await expect(taskSearch).toHaveValue('');
+    await expect(taskSearch).toBeFocused();
+    await expect(queue.getByText('未找到匹配任务', { exact: true })).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     await closeGracefully(application);

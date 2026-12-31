@@ -72,7 +72,9 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
     observed: queue.observed,
     modelEvaluations: queue.modelEvaluations,
   });
-  const visible = records.filter((record) => referenceTaskMatchesFilter(record, filter, query));
+  const matches = records.filter((record) => referenceTaskMatchesFilter(record, 'all', query));
+  const visible = matches.filter((record) => referenceTaskMatchesFilter(record, filter));
+  const hiddenMatches = matches.length - visible.length;
   const search = useRef<HTMLInputElement>(null);
   const filtered = filter !== 'all' || Boolean(query.trim());
   const clearFilters = () => {
@@ -105,7 +107,7 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
           >
             {item.label}{' '}
             <span className="study-count">
-              {records.filter((record) => referenceTaskMatchesFilter(record, item.id)).length}
+              {matches.filter((record) => referenceTaskMatchesFilter(record, item.id)).length}
             </span>
           </button>
         ))}
@@ -121,6 +123,11 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
           />
         </label>
         <div className="reference-task-heading-actions">
+          {filtered && visible.length > 0 ? (
+            <button type="button" className="quiet-button" onClick={clearFilters}>
+              清除筛选
+            </button>
+          ) : null}
           <button
             className="quiet-button"
             type="button"
@@ -159,12 +166,35 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
         <div className="reference-task-empty">
           <WorkbenchIcon name="tasks" />
           <h2>
-            {query.trim() ? '未找到匹配任务' : filter === 'all' ? '暂无任务' : '没有这类任务'}
+            {hiddenMatches > 0
+              ? '没有这类任务'
+              : query.trim()
+                ? '未找到匹配任务'
+                : filter === 'all'
+                  ? '暂无任务'
+                  : '没有这类任务'}
           </h2>
           {filtered ? (
-            <button type="button" className="quiet-button" onClick={clearFilters}>
-              清除筛选
-            </button>
+            <>
+              {hiddenMatches > 0 ? (
+                <>
+                  <p role="status">其他状态有 {hiddenMatches} 项匹配</p>
+                  <button
+                    type="button"
+                    className="quiet-button"
+                    onClick={() => {
+                      setFilter('all');
+                      search.current?.focus();
+                    }}
+                  >
+                    查看全部匹配
+                  </button>
+                </>
+              ) : null}
+              <button type="button" className="quiet-button" onClick={clearFilters}>
+                清除筛选
+              </button>
+            </>
           ) : (
             <>
               <p>

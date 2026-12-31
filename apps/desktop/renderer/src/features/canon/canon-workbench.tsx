@@ -54,7 +54,10 @@ export function CanonWorkbench(props: CanonWorkbenchProps) {
   const [target, setTarget] = useState<ForeshadowingNavigationState>({ status: 'idle' });
   const loadHealth = useCallback(
     () =>
-      bridge.canon.list({ projectId: props.projectId, includeArchived: true }, { mode: 'share' }),
+      bridge.canon.list(
+        { projectId: props.projectId, includeArchived: true },
+        { mode: 'share', requestKey: `canon-health:${props.projectId}` },
+      ),
     [bridge, props.projectId],
   );
   const health = useBridgeQuery(`canon-health:${props.projectId}`, loadHealth);

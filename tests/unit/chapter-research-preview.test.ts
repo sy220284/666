@@ -45,7 +45,8 @@ describe('chapter research preview', () => {
   it('previews the current explicit selection, invalidates on removal and never sends a model request', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const start = vi.fn();
-    const project = vi.fn().mockResolvedValue({
+    let estimatedTokens = 100;
+    const project = vi.fn().mockImplementation(async () => ({
       state: 'success',
       data: {
         view: 'chapter_assist',
@@ -56,14 +57,14 @@ describe('chapter research preview', () => {
           constraints: {
             sections: { P0: [], P1: [], P2: [], P3: [], P4: [] },
             budget: { usableTokens: 5000 },
-            estimatedTokens: 100,
+            estimatedTokens,
             trimLog: [],
             conflicts: [],
           },
           researchMessage: message,
         },
       },
-    });
+    }));
     const bridge = contractInput<RendererBridgeAdapter>({
       storyKnowledge: { project },
       generation: { start },
@@ -101,10 +102,37 @@ describe('chapter research preview', () => {
         expect.anything(),
       );
       expect(text(view.root)).toContain(message);
+      const meter = view.root.findAll((node) => node.type === 'meter')[0];
+      expect(meter?.props).toMatchObject({
+        min: 0,
+        max: 5000,
+        value: 100,
+        'aria-label': '故事资料预计用量',
+      });
+      expect(text(view.root)).toContain('剩余 4900');
+      // An oversized estimate must remain truthful while the visual meter stays bounded.
+      estimatedTokens = 5050;
+      const refresh = view.root.findAll(
+        (node) => node.type === 'button' && text(node) === '重新核对资料',
+      )[0]!;
+      await act(async () => {
+        (refresh.props.onClick as () => void)();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      const full = view.root.findAll((node) => node.type === 'meter')[0];
+      expect(full?.props).toMatchObject({
+        max: 5000,
+        value: 5000,
+        'aria-valuetext': '预计使用 5050 / 5000 词元',
+      });
+      expect(text(view.root)).toContain('超出 50');
+      expect(text(view.root)).toContain('资料接近或超出本次预算');
       await act(async () => {
         removeResearchReferenceSelection(projectId, note);
       });
       expect(text(view.root)).not.toContain(message);
+      expect(view.root.findAll((node) => node.type === 'meter')).toHaveLength(0);
       expect(text(view.root)).toContain('所选素材已改变');
       expect(start).not.toHaveBeenCalled();
     } finally {

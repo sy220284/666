@@ -28,6 +28,7 @@ interface ChecksWorkbenchProps {
   readonly readOnly: boolean;
   readonly selectedBatchId?: string | null;
   readonly selectedChapterId?: string | null;
+  readonly selectedVersionId?: string | null;
   readonly onNavigate: (target: AuthorNavigationTarget) => void;
 }
 
@@ -49,6 +50,7 @@ export function ChecksWorkbench({
   onNavigate,
   selectedBatchId,
   selectedChapterId,
+  selectedVersionId,
 }: ChecksWorkbenchProps) {
   const [structure, setStructure] = useState<ProjectStructure | null>(null);
   const [catalog, setCatalog] = useState<ValidationCatalog | null>(null);
@@ -191,10 +193,21 @@ export function ChecksWorkbench({
       const failures: string[] = [];
       if (structureOutcome.state === 'success') {
         setStructure(structureOutcome.data);
-        const firstFinal = structureOutcome.data.volumes
-          .flatMap((volume) => volume.chapters)
-          .find((item) => item.finalVersionId);
-        setChapterId(selectedBatchId ? (selectedChapterId ?? '') : (firstFinal?.id ?? ''));
+        const availableChapters = structureOutcome.data.volumes.flatMap(
+          (volume) => volume.chapters,
+        );
+        const selected = availableChapters.find((item) => item.id === selectedChapterId);
+        if (selectedVersionId && (!selected || selected.finalVersionId !== selectedVersionId)) {
+          setChapterId('');
+          failures.push('所选章节的定稿已变化，请重新选择要检查的章节。');
+        } else if (selectedBatchId || selectedChapterId) {
+          setChapterId(selectedChapterId ?? '');
+          if (selectedChapterId && !selected && !selectedBatchId) {
+            failures.push('所选章节已不存在，请重新选择。');
+          }
+        } else {
+          setChapterId(availableChapters.find((item) => item.finalVersionId)?.id ?? '');
+        }
       } else if (structureOutcome.state === 'failure') {
         failures.push(`章节读取失败：${authorErrorSummary(structureOutcome.error)}`);
       }
@@ -214,7 +227,7 @@ export function ChecksWorkbench({
     return () => {
       active = false;
     };
-  }, [bridge, projectId, selectedBatchId, selectedChapterId]);
+  }, [bridge, projectId, selectedBatchId, selectedChapterId, selectedVersionId]);
 
   useEffect(() => void refreshCatalog(), [refreshCatalog]);
 

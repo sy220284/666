@@ -512,8 +512,15 @@ export function AppShellPages(props: AppShellPagesProps) {
 
       {props.route === 'checks' && props.activeProject ? (
         <ChecksWorkbench
-          key={projectId + ':' + (taskFilters['navigation.validationBatchId'] ?? '')}
+          key={
+            projectId +
+            ':' +
+            (taskFilters['navigation.validationBatchId'] ?? '') +
+            ':' +
+            (taskFilters['navigation.chapterChecksVersionId'] ?? '')
+          }
           selectedBatchId={taskFilters['navigation.validationBatchId'] ?? null}
+          selectedVersionId={taskFilters['navigation.chapterChecksVersionId'] ?? null}
           selectedChapterId={props.selection.chapterId}
           bridge={props.bridge}
           projectId={props.activeProject.projectId}

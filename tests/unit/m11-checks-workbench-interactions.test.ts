@@ -250,6 +250,64 @@ describe('M11 内容检查工作台交互覆盖', () => {
     expect(issueRows.map((item) => item.props['data-validation-issue'])).toEqual([otherIssue]);
   });
 
+  it.each([true, false])(
+    'honors the selected chapter and refuses a stale final (%s)',
+    async (matches) => {
+      const targetId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+      const targetVersionId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+      const expanded = {
+        ...structure,
+        volumes: structure.volumes.map((volume) => ({
+          ...volume,
+          chapters: [
+            ...volume.chapters,
+            { ...volume.chapters[0]!, id: targetId, finalVersionId: targetVersionId },
+          ],
+        })),
+      };
+      const bridge = contractInput<RendererBridgeAdapter>({
+        planning: { listStructure: async () => ({ state: 'success', data: expanded }) },
+        providers: { list: async () => ({ state: 'success', data: { providers: [provider] } }) },
+        validation: { list: async () => ({ state: 'success', data: catalog }) },
+      });
+      resetHooks([
+        structure,
+        catalog,
+        [provider],
+        provider.id,
+        targetId,
+        true,
+        false,
+        null,
+        '已就绪',
+        'all',
+        'all',
+        '',
+        '',
+        '',
+        new Set(),
+        'checks',
+        null,
+      ]);
+      ChecksWorkbench({
+        bridge,
+        projectId,
+        readOnly: false,
+        onNavigate: vi.fn(),
+        selectedChapterId: targetId,
+        selectedVersionId: matches ? targetVersionId : versionId,
+      });
+      hookHarness.effects[0]?.();
+      await vi.waitFor(() => {
+        expect(hookHarness.setters[0]).toHaveBeenCalledWith(expanded);
+      });
+      expect(hookHarness.setters[4]).toHaveBeenLastCalledWith(matches ? targetId : '');
+      if (!matches) {
+        expect(hookHarness.setters[8]).toHaveBeenCalledWith(expect.stringContaining('定稿已变化'));
+      }
+    },
+  );
+
   it('keeps four author sections mounted while switching the visible work area', async () => {
     const bridge = contractInput<RendererBridgeAdapter>({});
     resetHooks([

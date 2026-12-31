@@ -183,9 +183,16 @@
     box-shadow: var(--shadow-popover);
   }
 
+  .draft-tools-menu[open] {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
   .draft-tools-menu .draft-toolbar {
-    right: auto;
-    left: 0;
+    position: static;
+    width: fit-content;
+    max-width: 100%;
+    margin-block-start: var(--space-2, 8px);
   }
 
   .draft-more-actions .inline-actions {

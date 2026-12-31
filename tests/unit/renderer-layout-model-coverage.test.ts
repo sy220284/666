@@ -33,9 +33,9 @@ describe('Renderer layout policy boundary coverage', () => {
     ['narrow', 1000, 680],
     ['normal', 1000, 760],
     ['wide', 1000, 860],
-    ['auto', 1000, 680],
-    ['auto', 1521, 761],
-    ['auto', 3000, 860],
+    ['adaptive', 1000, 680],
+    ['adaptive', 1521, 761],
+    ['adaptive', 3000, 860],
   ] as const)('maps %s width at viewport %i', (preference, viewportWidth, expected) => {
     expect(contentWidthPixels(preference, viewportWidth)).toBe(expected);
   });

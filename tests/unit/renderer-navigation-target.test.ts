@@ -49,6 +49,21 @@ describe('内容精准跳转', () => {
     });
   });
 
+  it('从创作流程打开指定章节的当前定稿检查，不遗留历史批次', () => {
+    expect(
+      resolveAuthorNavigationTarget({
+        type: 'chapter-checks',
+        projectId: 'project-1',
+        chapterId: 'chapter-2',
+        versionId: 'version-2',
+      }),
+    ).toMatchObject({
+      route: 'checks',
+      selection: { projectId: 'project-1', chapterId: 'chapter-2', versionId: 'version-2' },
+      filters: { 'navigation.chapterChecksVersionId': 'version-2' },
+    });
+  });
+
   it('将正文搜索结果转换为章节与正文块目标', () => {
     const target = searchResultNavigationTarget(
       'project-1',

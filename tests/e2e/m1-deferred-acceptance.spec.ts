@@ -166,6 +166,12 @@ test('completes the M1-01 through M1-08 evidence-backed UI acceptance chain', as
     await page.locator('[data-set-block-type="dialogue"]').click();
     const dialogueBlock = editor.locator('[data-block-type="dialogue"]');
     await expect(dialogueBlock).toContainText('谁在那里');
+    const toolbarBounds = await page.locator('.draft-tools-menu .draft-toolbar').boundingBox();
+    const paragraphBounds = await dialogueBlock.boundingBox();
+    expect(toolbarBounds).not.toBeNull();
+    expect(paragraphBounds).not.toBeNull();
+    if (!toolbarBounds || !paragraphBounds) throw new Error('M1_EDITOR_TOOL_LAYOUT_MISSING');
+    expect(toolbarBounds.y + toolbarBounds.height).toBeLessThanOrEqual(paragraphBounds.y);
     await dialogueBlock.click();
     await page.keyboard.press('End');
     await page.locator('[data-insert-separator]').click();

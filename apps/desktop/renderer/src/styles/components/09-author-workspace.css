@@ -73,6 +73,10 @@
     .writing-grid[data-outline-visible='true'][data-context-visible='false'] {
       grid-template-columns: var(--outline) minmax(0, 1fr);
     }
+
+    .writing-grid[data-outline-visible='false'][data-context-visible='false'] {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .writing-grid .chapter-node:is(.is-active, .is-selected),

@@ -85,6 +85,19 @@ describe('M3-08 React运行底座', () => {
     }
   });
 
+  it('段落工具在正文外展开且宽屏关闭双侧栏时不保留空列', async () => {
+    const styles = path.join(process.cwd(), 'apps/desktop/renderer/src/styles/components');
+    const [refinement, authorWorkspace] = await Promise.all([
+      readFile(path.join(styles, '05-writing-refinement.css'), 'utf8'),
+      readFile(path.join(styles, '09-author-workspace.css'), 'utf8'),
+    ]);
+    expect(refinement).toMatch(/\.draft-tools-menu\[open\]\s*\{[^}]*flex-basis: 100%;/u);
+    expect(refinement).toMatch(/\.draft-tools-menu \.draft-toolbar\s*\{[^}]*position: static;/u);
+    expect(authorWorkspace).toMatch(
+      /\.writing-grid\[data-outline-visible='false'\]\[data-context-visible='false'\]\s*\{\s*grid-template-columns: minmax\(0, 1fr\);/u,
+    );
+  });
+
   it('通过Zustand Store更新临时状态且不接受权威对象', () => {
     const store = createRendererUiStore();
 

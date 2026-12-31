@@ -84,7 +84,26 @@ async function prepareSuggestion(page: Page) {
 export async function captureWriting(page: Page, capture: Capture) {
   const editor = page.locator('[data-draft-content]');
   await expect(editor).toContainText('清河落雨');
-  expect(await editor.evaluate((node) => node.clientWidth)).toBeLessThanOrEqual(860);
+  const manuscript = await editor.evaluate((node) => {
+    const host = node.closest<HTMLElement>('.draft-editor-host');
+    if (!host) throw new Error('AUTHOR_STUDY_EDITOR_HOST_MISSING');
+    const hostStyle = getComputedStyle(host);
+    return {
+      requestedWidth: Number.parseFloat(getComputedStyle(node).getPropertyValue('--content-width')),
+      width: node.clientWidth,
+      availableWidth:
+        host.clientWidth -
+        Number.parseFloat(hostStyle.paddingLeft) -
+        Number.parseFloat(hostStyle.paddingRight),
+      overflow: node.scrollWidth - node.clientWidth,
+    };
+  });
+  // The default normal preference is 760px; narrower panes must still fit without overflow.
+  expect(manuscript.requestedWidth).toBe(760);
+  expect(manuscript.width).toBeGreaterThan(300);
+  expect(manuscript.width).toBeLessThanOrEqual(manuscript.requestedWidth);
+  expect(Math.abs(manuscript.width - manuscript.availableWidth)).toBeLessThanOrEqual(1);
+  expect(manuscript.overflow).toBeLessThanOrEqual(1);
   await page.locator('[data-toggle-focus-mode]').click();
   await expect(page.locator('[data-writing-assistance]')).toBeHidden();
   await expect(page.locator('.structure-navigator')).toBeHidden();

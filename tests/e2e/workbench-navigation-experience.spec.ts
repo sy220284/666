@@ -180,6 +180,9 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
       await expect(select).toHaveValue(category);
       await expect(select).toBeEnabled();
     }
+    await page.locator('.react-main').evaluate((main) => {
+      main.scrollTop = main.scrollHeight;
+    });
     await goHome(page);
     await expect(page.locator('[data-recent-card]')).toHaveCount(3);
     await page.locator('[data-home-project-filter="novel"]').click();

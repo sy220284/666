@@ -1,20 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
-import { planRefresh, trustedMainVerification } from '../../scripts/toolchain-refresh-plan.mjs';
+import {
+  planRefresh,
+  trustedMainVerificationDispatch,
+} from '../../scripts/toolchain-refresh-plan.mjs';
 
 const sha = 'a'.repeat(40);
 const previous = 'b'.repeat(40);
 const repo = 'sy220284/666';
 const now = Date.parse('2027-01-01T00:00:00Z');
 const verified = {
-  conclusion: 'success',
-  event: 'workflow_dispatch',
-  path: '.github/workflows/main-verification.yml',
-  head_branch: 'main',
-  head_sha: sha,
-  head_repository: { full_name: repo },
-  actor: { login: 'github-actions[bot]' },
+  inputs: { mode: 'verified-main', source_sha: sha },
+  repository: { full_name: repo },
+  sender: { login: 'github-actions[bot]' },
 };
 const authority = JSON.parse(readFileSync('docs/process/CURRENT_WORKSPACE_TOOLCHAIN.json', 'utf8'));
 const run = { id: 7, head_sha: previous, head_branch: 'main', conclusion: 'success' };
@@ -40,17 +39,22 @@ const input = () => ({
 });
 describe('verified main snapshot renewal', () => {
   it('accepts only the exact successful bot-dispatched revision on the same repository', () => {
-    expect(trustedMainVerification(verified, repo, sha)).toBe(true);
+    const actor = 'github-actions[bot]';
+    const ref = 'refs/heads/main';
+    expect(trustedMainVerificationDispatch(verified, repo, sha, actor, ref)).toBe(true);
     for (const change of [
-      { conclusion: 'failure' },
-      { event: 'pull_request' },
-      { path: '.github/workflows/other.yml' },
-      { head_branch: 'work' },
-      { head_sha: previous },
-      { head_repository: { full_name: 'fork/666' } },
-      { actor: { login: 'not-the-controlled-merge-bot' } },
+      { inputs: { mode: 'snapshots', source_sha: sha } },
+      { inputs: { mode: 'verified-main', source_sha: previous } },
+      { repository: { full_name: 'fork/666' } },
+      { sender: { login: 'not-the-controlled-merge-bot' } },
     ])
-      expect(trustedMainVerification({ ...verified, ...change }, repo, sha)).toBe(false);
+      expect(
+        trustedMainVerificationDispatch({ ...verified, ...change }, repo, sha, actor, ref),
+      ).toBe(false);
+    expect(trustedMainVerificationDispatch(verified, repo, sha, 'not-the-bot', ref)).toBe(false);
+    expect(trustedMainVerificationDispatch(verified, repo, sha, actor, 'refs/heads/work')).toBe(
+      false,
+    );
   });
   it('reuses a complete current input-equivalent verified snapshot, ignoring successful skip runs', async () => {
     expect(
@@ -95,11 +99,18 @@ describe('verified main snapshot renewal', () => {
   });
   it('wires the verified-main event and existing exporters without adding repository write permission', () => {
     const workflow = parse(readFileSync(authority.maintenanceWorkflow, 'utf8'));
-    expect(workflow.on.workflow_run).toEqual({
-      workflows: ['Main Verification'],
-      types: ['completed'],
-      branches: ['main'],
-    });
+    const verification = parse(readFileSync('.github/workflows/main-verification.yml', 'utf8'));
+    const sender = verification.jobs['request-integration-sync'];
+    expect(sender.if).toContain("needs.main-verification.result == 'success'");
+    expect(sender.if).toContain("github.actor == 'github-actions[bot]'");
+    expect(sender.permissions).toEqual({ actions: 'write' });
+    expect(sender.steps.at(-1).run).toContain('toolchain-maintenance.yml/dispatches');
+    expect(sender.steps.at(-1).run).toContain("mode: 'verified-main'");
+    expect(sender.steps.at(-1).run).toContain('source_sha: expected_sha');
+    expect(workflow.on.workflow_run).toBeUndefined();
+    expect(workflow.on.workflow_dispatch.inputs.mode.options).toContain('verified-main');
+    expect(workflow.jobs.policy.if).toContain('inputs.source_sha == github.sha');
+    expect(workflow.jobs.policy.if).toContain("github.actor == 'github-actions[bot]'");
     expect(workflow.permissions).toEqual({ contents: 'read' });
     expect(workflow.jobs.policy.permissions).toEqual({ contents: 'read', actions: 'read' });
     for (const name of ['refresh-toolchain', 'refresh-workspace', 'refresh-host-capabilities']) {

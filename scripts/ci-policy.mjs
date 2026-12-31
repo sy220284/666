@@ -242,6 +242,9 @@ async function main() {
     'tree identity',
     'request-integration-sync:',
     'work-synchronization.yml/dispatches',
+    'toolchain-maintenance.yml/dispatches',
+    "mode: 'verified-main'",
+    'source_sha: expected_sha',
     "github.actor == 'github-actions[bot]'",
     "needs.main-verification.result == 'success'",
   ]);

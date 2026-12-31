@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { RhythmDashboard, ValidationCatalog } from '@worldforge/contracts';
+import {
+  journalCurrentWeekWindow,
+  type JournalDeterministicSummary,
+  type RhythmDashboard,
+  type ValidationCatalog,
+} from '@worldforge/contracts';
 import type { RendererBridgeAdapter } from '../bridge/renderer-bridge-adapter.js';
 import type { WorkspaceAttention } from '../runtime/workspace-attention.js';
 import { calculateReferenceHomeMetrics } from './reference-home-metrics.js';
@@ -8,6 +13,7 @@ interface MetricSnapshot {
   readonly projectId: string;
   readonly rhythm: RhythmDashboard | null;
   readonly validation: ValidationCatalog | null;
+  readonly weeklyJournal: JournalDeterministicSummary | null;
 }
 
 export function useReferenceHomeMetrics(
@@ -39,8 +45,35 @@ export function useReferenceHomeMetrics(
         return null;
       }
     };
-    void Promise.all([fetchRhythm(), fetchValidation()]).then(([rhythm, validation]) => {
-      if (active) setSnapshot({ projectId, rhythm, validation });
+    const fetchWeeklyJournal = async (
+      rhythm: RhythmDashboard | null,
+    ): Promise<JournalDeterministicSummary | null> => {
+      if (!active || !rhythm) return null;
+      try {
+        // Use the same project timezone and read-only aggregate as the journal workbench.
+        new Intl.DateTimeFormat('en-CA', { timeZone: rhythm.profile.timeZone });
+        const windowRange = journalCurrentWeekWindow(new Date(), rhythm.profile.timeZone);
+        if (windowRange.start === windowRange.end) return null;
+        const result = await window.worldforgeJournal?.preview({
+          projectId,
+          periodType: 'weekly',
+          periodStart: windowRange.start,
+          periodEnd: windowRange.end,
+        });
+        if (!result?.ok || result.data.projectId !== projectId) return null;
+        const summary = result.data.deterministicSummary;
+        return summary.periodStart === windowRange.start && summary.periodEnd === windowRange.end
+          ? summary
+          : null;
+      } catch {
+        return null;
+      }
+    };
+    void Promise.all([fetchRhythm(), fetchValidation()]).then(async ([rhythm, validation]) => {
+      if (!active) return;
+      setSnapshot({ projectId, rhythm, validation, weeklyJournal: null });
+      const weeklyJournal = await fetchWeeklyJournal(rhythm);
+      if (active) setSnapshot({ projectId, rhythm, validation, weeklyJournal });
     });
     return () => {
       active = false;
@@ -53,5 +86,6 @@ export function useReferenceHomeMetrics(
     attention: projectId && enabled ? attention : null,
     rhythm: current?.rhythm ?? null,
     validation: current?.validation ?? null,
+    weeklyJournal: current?.weeklyJournal ?? null,
   });
 }

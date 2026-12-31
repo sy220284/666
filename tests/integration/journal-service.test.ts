@@ -272,6 +272,47 @@ describe('JournalService', () => {
     expect(preview.deterministicSummary.versions).toEqual({ created: 0, finalized: 1 });
   });
 
+  it('首页采用与定稿按现有记录计数，排除未采用、其他作品和区间外数据', () => {
+    const acceptedId = randomUUID();
+    const insert = database.prepare(
+      'INSERT INTO candidates(id, chapter_id, status, resolved_at) VALUES(?, ?, ?, ?)',
+    );
+    insert.run(acceptedId, CHAPTER_ID, 'accepted', START);
+    insert.run(randomUUID(), CHAPTER_ID, 'pending', START);
+    insert.run(randomUUID(), CHAPTER_ID, 'discarded', START);
+    insert.run(randomUUID(), CHAPTER_ID, 'accepted', END);
+    insert.run(randomUUID(), CHAPTER_ID, 'accepted', '2026-08-01T00:00:00.000Z');
+    const otherVolume = randomUUID();
+    const otherChapter = randomUUID();
+    database
+      .prepare('INSERT INTO volumes(id, project_id) VALUES(?, ?)')
+      .run(otherVolume, OTHER_PROJECT_ID);
+    database
+      .prepare('INSERT INTO chapters(id, volume_id, title) VALUES(?, ?, ?)')
+      .run(otherChapter, otherVolume, '另一作品');
+    insert.run(randomUUID(), otherChapter, 'accepted', START);
+    database
+      .prepare('INSERT INTO versions(id, chapter_id, created_at) VALUES(?, ?, ?)')
+      .run(randomUUID(), CHAPTER_ID, START);
+    const read = () =>
+      service.preview({
+        projectId: PROJECT_ID,
+        periodType: 'weekly',
+        periodStart: START,
+        periodEnd: END,
+      }).deterministicSummary;
+    for (let pass = 0; pass < 2; pass += 1) {
+      const result = read();
+      expect(result.generation.acceptedCandidates).toBe(1);
+      expect(result.versions.finalized).toBe(1);
+    }
+    database.prepare('UPDATE candidates SET status = ? WHERE id = ?').run('discarded', acceptedId);
+    database.prepare('UPDATE chapters SET final_version_id = NULL WHERE id = ?').run(CHAPTER_ID);
+    const afterUndo = read();
+    expect(afterUndo.generation.acceptedCandidates).toBe(0);
+    expect(afterUndo.versions.finalized).toBe(0);
+  });
+
   it('refreshes the deterministic source hash when existing authority changes', async () => {
     const first = await service.generate(randomUUID(), {
       projectId: PROJECT_ID,

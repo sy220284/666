@@ -70,6 +70,8 @@ export interface HomePageProps {
     readonly pending: number | null;
     readonly weeklyOutputs: number | null;
     readonly qualityLabel: string;
+    readonly weeklyAcceptedCandidates?: number | null;
+    readonly weeklyFinalizedChapters?: number | null;
   };
   readonly referenceWorkflowStages?: readonly HomeWorkflowStage[];
   readonly referenceProjectKinds?: Readonly<Record<string, HomeProjectCategory>>;
@@ -88,7 +90,12 @@ export function HomePage(props: HomePageProps) {
   const [creating, setCreating] = useState(false);
   const [entry, setEntry] = useState<OnboardingEntry>('quick');
   const [projectFilter, setProjectFilter] = useState<HomeProjectFilter>('all');
+  const [outputProjectId, setOutputProjectId] = useState<string | null>(null);
+  const outputTrigger = useRef<HTMLButtonElement>(null);
   const createTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setOutputProjectId(null);
+  }, [props.activeProject?.projectId]);
   const utilitiesRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (props.onboardingRequest <= 0) return;
@@ -122,7 +129,7 @@ export function HomePage(props: HomePageProps) {
   const metrics = props.referenceMetrics ?? {
     pending: overview.pending,
     weeklyOutputs: overview.weeklyOutputs,
-    qualityLabel: '待评估',
+    qualityLabel: '未获取',
   };
   const visibleProjects = filterHomeProjects(
     model.recentProjects,
@@ -168,11 +175,24 @@ export function HomePage(props: HomePageProps) {
                 {metrics.weeklyOutputs ?? '—'}
                 {metrics.weeklyOutputs !== null ? <small>字</small> : null}
               </dd>
-              <dt>本周产出</dt>
+              <dt>
+                <button
+                  className="home-project-see-all"
+                  type="button"
+                  ref={outputTrigger}
+                  data-home-output-details
+                  aria-haspopup="dialog"
+                  disabled={!props.activeProject}
+                  title={props.activeProject ? '查看本周创作明细' : '请先打开作品'}
+                  onClick={() => setOutputProjectId(props.activeProject?.projectId ?? null)}
+                >
+                  本周手写
+                </button>
+              </dt>
             </div>
             <div data-home-stat="quality">
               <dd className="home-quality-pending">{metrics.qualityLabel}</dd>
-              <dt>内容质量</dt>
+              <dt>检查状态</dt>
             </div>
           </dl>
         </aside>
@@ -483,6 +503,27 @@ export function HomePage(props: HomePageProps) {
           </div>
         </details>
       </div>
+      {props.activeProject && outputProjectId === props.activeProject.projectId
+        ? createPortal(
+            <HomeOutputDialog
+              projectName={props.activeProject.name}
+              metrics={metrics}
+              onClose={() => {
+                setOutputProjectId(null);
+                window.requestAnimationFrame(() => outputTrigger.current?.focus());
+              }}
+              onOpenJournal={
+                props.onOpenResource
+                  ? () => {
+                      setOutputProjectId(null);
+                      props.onOpenResource?.('journal');
+                    }
+                  : null
+              }
+            />,
+            document.body,
+          )
+        : null}
       {creating
         ? createPortal(
             <CreateProjectDialog
@@ -501,6 +542,75 @@ export function HomePage(props: HomePageProps) {
           )
         : null}
     </section>
+  );
+}
+
+function HomeOutputDialog({
+  projectName,
+  metrics,
+  onClose,
+  onOpenJournal,
+}: {
+  readonly projectName: string;
+  readonly metrics: NonNullable<HomePageProps['referenceMetrics']>;
+  readonly onClose: () => void;
+  readonly onOpenJournal: (() => void) | null;
+}) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
+  const value = (count: number | null | undefined, unit: string): string =>
+    count == null ? '未获取' : `${count} ${unit}`;
+  return (
+    <div className="react-dialog-backdrop" data-home-output-dialog>
+      <section
+        className="react-dialog"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="home-output-title"
+        aria-describedby="home-output-description"
+        onKeyDown={(event) => handleDialogKeyDown(event, dialogRef.current, onClose)}
+      >
+        <header>
+          <h2 id="home-output-title">本周创作</h2>
+          <p id="home-output-description">{projectName} · 按作品时区统计本周已记录的创作</p>
+        </header>
+        <dl>
+          <div>
+            <dt>手写净增</dt>
+            <dd>{value(metrics.weeklyOutputs, '字')}</dd>
+          </div>
+          <div>
+            <dt>AI 已采用</dt>
+            <dd>{value(metrics.weeklyAcceptedCandidates, '份')}</dd>
+          </div>
+          <div>
+            <dt>本周定稿</dt>
+            <dd>{value(metrics.weeklyFinalizedChapters, '章')}</dd>
+          </div>
+        </dl>
+        <p>删除计入手写净增；采用和定稿按当前保留记录计数。</p>
+        <footer className="react-page-actions">
+          {onOpenJournal ? (
+            <button type="button" className="quiet-button" onClick={onOpenJournal}>
+              查看创作日志
+            </button>
+          ) : null}
+          <button
+            type="button"
+            ref={closeRef}
+            data-home-output-close
+            className="quiet-button"
+            onClick={onClose}
+          >
+            关闭
+          </button>
+        </footer>
+      </section>
+    </div>
   );
 }
 

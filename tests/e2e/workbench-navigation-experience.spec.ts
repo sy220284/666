@@ -227,6 +227,16 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     expect(Math.abs(boxes.recent.bottom - boxes.agents.bottom)).toBeLessThanOrEqual(2);
     expect(boxes.quick.bottom).toBeLessThanOrEqual(941);
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'home-project.png');
+    await page.locator('[data-home-output-details]').click();
+    const outputDialog = page.getByRole('dialog', { name: '本周创作' });
+    await expect(outputDialog).toBeVisible();
+    await expect(outputDialog).toContainText('手写净增');
+    await expect(outputDialog).toContainText('AI 已采用');
+    await expect(outputDialog).toContainText('本周定稿');
+    await expect(outputDialog).toContainText('秋日书房入口验收');
+    await outputDialog.locator('[data-home-output-close]').click();
+    await expect(outputDialog).toBeHidden();
+    await expect(page.locator('[data-home-output-details]')).toBeFocused();
 
     const workflow = [
       ['inspiration', '[data-reference-assets-page="inspiration"]', 'knowledge'],
@@ -306,6 +316,14 @@ test('新首页每个创作步骤和快捷入口进入真实页面，返回写�
     await page.locator('[data-home-custom-workflow]').click();
     await expect(page.locator('[data-shell-route="workflow"]')).toBeVisible();
     await expect(page.locator('[data-reference-workflow-toggle]')).toHaveCount(5);
+    const progress = page.getByRole('region', { name: '创作进度' });
+    await expect(progress).toHaveAttribute('aria-busy', 'false');
+    await expect(progress.getByLabel('流程章节')).toBeVisible();
+    await expect(progress.locator('[data-workflow-stage-state]')).toHaveCount(5);
+    await progress.locator('[data-workflow-refresh]').click();
+    await expect(progress).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('[data-shell-route="workflow"]')).toBeVisible();
+    await assertAccessibleSurface(page, '创作进度');
     await captureAcceptanceScreenshot(page, 'ui-workbench', 'custom-workflow.png');
 
     await goHome(page);

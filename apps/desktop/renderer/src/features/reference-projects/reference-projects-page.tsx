@@ -25,6 +25,8 @@ export interface ReferenceProjectsPageProps {
   readonly onNewProject: () => void;
   readonly onOpenSelected: (recover: boolean) => void;
   readonly onContinue: () => void;
+  readonly onOpenVersions: () => void;
+  readonly onOpenCandidates: () => void;
   readonly onOpenRecent: (projectId: string) => void;
   readonly onRelocateRecent: (projectId: string) => void;
   readonly onRemoveRecent: (projectId: string) => void;
@@ -154,7 +156,48 @@ export function ReferenceProjectsPage(props: ReferenceProjectsPageProps) {
       <div className="reference-projects__summary">
         <span aria-live="polite">{visible.length} 部作品</span>
         {props.activeProject ? (
-          <span>切换作品前，请先关闭《{props.activeProject.name}》。</span>
+          <nav
+            className="reference-projects__heading-actions"
+            aria-label="当前作品操作"
+            data-project-workspace
+          >
+            <span>《{props.activeProject.name}》</span>
+            <button
+              className="primary-button"
+              type="button"
+              disabled={
+                pending ||
+                (!props.projectCapabilities.projectReadable &&
+                  !props.projectCapabilities.restoreAvailable)
+              }
+              onClick={
+                props.projectCapabilities.projectReadable ? props.onContinue : props.onOpenRecovery
+              }
+            >
+              <WorkbenchIcon name="write" />
+              {!props.projectCapabilities.projectReadable
+                ? '恢复作品'
+                : props.activeProject.databaseMode === 'read-only'
+                  ? '查看正文'
+                  : '继续写作'}
+            </button>
+            <button
+              className="quiet-button"
+              type="button"
+              disabled={pending || !props.projectCapabilities.projectReadable}
+              onClick={props.onOpenVersions}
+            >
+              历史版本
+            </button>
+            <button
+              className="quiet-button"
+              type="button"
+              disabled={pending || !props.projectCapabilities.projectReadable}
+              onClick={props.onOpenCandidates}
+            >
+              建议稿
+            </button>
+          </nav>
         ) : null}
       </div>
       {visible.length > 0 ? (

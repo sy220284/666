@@ -127,6 +127,28 @@ test('参考导航保留创作深入口，正文跨项目页与知识页往返�
     await page.keyboard.type(text);
     await openPrimaryNavigation(page, 'projects');
     await expect(page.locator('[data-reference-projects]')).toContainText('参考入口回归');
+    const workspace = page.locator('[data-project-workspace]');
+    await page.getByLabel('搜索作品', { exact: true }).fill('没有匹配的作品');
+    await expect(page.locator('[data-reference-project-card]')).toHaveCount(0);
+    await expect(workspace).toContainText('参考入口回归');
+    for (const [label, panel] of [
+      ['历史版本', 'versions'],
+      ['建议稿', 'candidates'],
+    ] as const) {
+      await workspace.getByRole('button', { name: label, exact: true }).click();
+      await expect(page.locator('[data-writing-panel]')).toHaveAttribute(
+        'data-writing-panel',
+        panel,
+      );
+      await openPrimaryNavigation(page, 'projects');
+      await workspace.getByRole('button', { name: '继续写作', exact: true }).click();
+      await expect(page.locator('[data-writing-panel]')).toHaveAttribute(
+        'data-writing-panel',
+        'editor',
+      );
+      await expect(editor).toContainText(text);
+      await openPrimaryNavigation(page, 'projects');
+    }
     await openPrimaryNavigation(page, 'knowledge');
     await expect(page.locator('[data-reference-assets-page="knowledge"]')).toBeVisible();
     await openAuthorCommand(page, 'navigation.writing', '正文写作');

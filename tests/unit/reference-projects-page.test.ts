@@ -82,6 +82,8 @@ function props(overrides: Partial<ReferenceProjectsPageProps> = {}): ReferencePr
     onNewProject: vi.fn(),
     onOpenSelected: vi.fn(),
     onContinue: vi.fn(),
+    onOpenVersions: vi.fn(),
+    onOpenCandidates: vi.fn(),
     onOpenRecent: vi.fn(),
     onRelocateRecent: vi.fn(),
     onRemoveRecent: vi.fn(),
@@ -139,6 +141,63 @@ describe('创作项目页面操作', () => {
     expect(
       renderer.root.findAll((node) => node.props['data-reference-project-card'] === true),
     ).toHaveLength(0);
+  });
+
+  it('筛选隐藏当前作品卡片时，正文、历史版本和建议稿入口仍可直接使用', async () => {
+    const input = props({ activeProject: active });
+    const renderer = await mount(input);
+    await invoke(find(renderer.root, 'aria-label', '搜索作品'), 'onChange', {
+      target: { value: '不存在的作品' },
+    });
+    expect(
+      renderer.root.findAll((node) => node.props['data-reference-project-card'] === true),
+    ).toHaveLength(0);
+    const workspace = find(renderer.root, 'data-project-workspace', true);
+    expect(content(workspace)).toContain('雾港纪事');
+    await invoke(button(workspace, '继续写作'));
+    await invoke(button(workspace, '历史版本'));
+    await invoke(button(workspace, '建议稿'));
+    expect(input.onContinue).toHaveBeenCalledOnce();
+    expect(input.onOpenVersions).toHaveBeenCalledOnce();
+    expect(input.onOpenCandidates).toHaveBeenCalledOnce();
+  });
+
+  it('未打开作品时不展示当前作品入口；只读作品显示查看正文', async () => {
+    const empty = await mount(props());
+    expect(
+      empty.root.findAll((node) => node.props['data-project-workspace'] === true),
+    ).toHaveLength(0);
+    const input = props({ activeProject: { ...active, databaseMode: 'read-only' } });
+    const readOnly = await mount(input);
+    const workspace = find(readOnly.root, 'data-project-workspace', true);
+    expect(button(workspace, '查看正文').props.disabled).toBe(false);
+    await invoke(button(workspace, '查看正文'));
+    expect(input.onContinue).toHaveBeenCalledOnce();
+    expect(content(workspace)).not.toContain('继续写作');
+  });
+
+  it('正在处理作品时禁用三个入口，损坏作品只允许恢复', async () => {
+    const input = props({ activeProject: active, pendingKey: 'project.move' });
+    const renderer = await mount(input);
+    const workspace = find(renderer.root, 'data-project-workspace', true);
+    for (const label of ['继续写作', '历史版本', '建议稿']) {
+      expect(button(workspace, label).props.disabled).toBe(true);
+    }
+    await act(() =>
+      renderer.update(
+        createElement(ReferenceProjectsPage, {
+          ...input,
+          pendingKey: null,
+          projectCapabilities: { ...input.projectCapabilities, projectReadable: false },
+        }),
+      ),
+    );
+    const recovery = find(renderer.root, 'data-project-workspace', true);
+    expect(button(recovery, '历史版本').props.disabled).toBe(true);
+    expect(button(recovery, '建议稿').props.disabled).toBe(true);
+    await invoke(button(recovery, '恢复作品'));
+    expect(input.onOpenRecovery).toHaveBeenCalledOnce();
+    expect(input.onContinue).not.toHaveBeenCalled();
   });
 
   it('打开每一张卡片时使用其真实ID，不把第一张当当前作品', async () => {

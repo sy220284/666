@@ -63,13 +63,7 @@ M0-07已存在的`PromptDefinition`、`PromptBundle`、Skeleton/Chapter Spike、
 interface PromptDefinition<TInput, TOutput> {
   promptId: string;
   version: number;
-  taskType:
-    | 'skeleton'
-    | 'chapter'
-    | 'rewrite'
-    | 'merge'
-    | 'validate'
-    | 'state_extract';
+  taskType: 'skeleton' | 'chapter' | 'rewrite' | 'merge' | 'validate' | 'state_extract';
   inputSchema: ZodType<TInput>;
   outputSchema: ZodType<TOutput>;
   build(input: TInput): PromptBundle;
@@ -437,16 +431,16 @@ Prompt、约束序列化、Cleaner、Parser、Provider映射、Schema或模型�
 
 ## 17. 建议质量基线
 
-| 任务 | 最低要求 |
-|---|---|
-| T0 | Schema 100%；必选Beat≥95%；禁止事件泄露≤2%；Skeleton正文Apply=0 |
-| T1 | 三路径可用；必须事件≥90%；明显断裂≤5%；专名错误≤2% |
-| 快速改写 | 指令完成≥90%；新增剧情事实≤2%；未持久化展示结果=0 |
-| 融合 | 来源映射完整=100%；明显重复与顺序错误≤5% |
+| 任务     | 最低要求                                                           |
+| -------- | ------------------------------------------------------------------ |
+| T0       | Schema 100%；必选Beat≥95%；禁止事件泄露≤2%；Skeleton正文Apply=0    |
+| T1       | 三路径可用；必须事件≥90%；明显断裂≤5%；专名错误≤2%                 |
+| 快速改写 | 指令完成≥90%；新增剧情事实≤2%；未持久化展示结果=0                  |
+| 融合     | 来源映射完整=100%；明显重复与顺序错误≤5%                           |
 | 状态提取 | 高置信EntityState提案Precision≥95%；证据有效=100%；Canon直接提案=0 |
-| 弧光提取 | 高置信ArcMilestone提案Precision≥90%；未确认写入=0 |
-| 语义校验 | 高风险问题有证据=100%；无依据高风险=0；pending作为事实=0 |
-| 节奏建议 | 超范围触发=0；关闭后触发=0；非人工变更计入写作统计=0 |
+| 弧光提取 | 高置信ArcMilestone提案Precision≥90%；未确认写入=0                  |
+| 语义校验 | 高风险问题有证据=100%；无依据高风险=0；pending作为事实=0           |
+| 节奏建议 | 超范围触发=0；关闭后触发=0；非人工变更计入写作统计=0               |
 
 模型未达到时标记`limited`或`unverified`，不降低代码硬保证。
 
@@ -501,3 +495,11 @@ evals/reports/<provider>/<model>/<task>/<prompt-version>/
 10. 同步任务卡、追踪矩阵和受影响专项文档。
 
 禁止在UI拼接Prompt、按模型名偷偷改变业务语义、隐藏失败Fixture、建立第二套Prompt体系或用AI自评分作为唯一结论。
+
+## 模型试写历史（项目迁移 0044）
+
+- 六个合成场景的试写回执保存在当前作品的 `model_evaluation_runs`，不保存连接配置、凭据或额外的作品原文。每段样本沿用既有 1200 字符上限。
+- 项目级 `ai.listRuns` 可选返回最近 100 次 `modelEvaluations`；章节、情节范围的列表不混入项目试写。`ai.evaluateModel` 的 `read` 按作品与试写编号读取准确回执。查看历史不触发模型调用。
+- 完成回执与 `model_support_profiles` 在同一事务提交。回执写失败时能力档案也回滚；失败或取消的试写不覆盖上次完整档案。
+- 项目关闭前取消会先排入回执写队列，再排空数据库。进程异常退出留下的运行中记录显示为未完成并保留已收到片段，不自动恢复收费请求。
+- 旧版本没有保存的详细报告不补造。恢复副本重映射回执所属作品，保留原身份校验值；历史回执只供查看，不充当当前连接的能力验证。

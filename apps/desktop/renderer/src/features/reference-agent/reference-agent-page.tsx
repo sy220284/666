@@ -1,11 +1,16 @@
 import type { ProjectWorkspaceSummary, ProviderSummary, TaskSnapshot } from '@worldforge/contracts';
 
+import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { WorkbenchIcon } from '../../components/workbench-icon.js';
 import type { AiReadiness } from '../../runtime/ai-readiness.js';
 import type { CapabilityMatrix } from '../../runtime/capability-matrix.js';
 import { buildReferenceAgentRoles, type ReferenceAgentRoleId } from './reference-agent-model.js';
+import type { ReferenceTaskTarget } from './reference-task-model.js';
+import { useReferenceAgentTasks } from './use-reference-agent-tasks.js';
 
 export interface ReferenceAgentPageProps {
+  readonly bridge: RendererBridgeAdapter;
+  readonly onOpenTask: (target: ReferenceTaskTarget) => void;
   readonly project: ProjectWorkspaceSummary | null;
   readonly providers: readonly ProviderSummary[];
   readonly tasks: readonly TaskSnapshot[];
@@ -17,8 +22,18 @@ export interface ReferenceAgentPageProps {
 }
 
 export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
-  const roles = buildReferenceAgentRoles(props);
-  const activeCount = props.tasks.filter(
+  const readable =
+    props.project !== null &&
+    props.capabilities.project.projectReadable &&
+    props.capabilities.application.coreAvailable;
+  const queue = useReferenceAgentTasks({
+    bridge: props.bridge,
+    projectId: props.project?.projectId ?? null,
+    enabled: readable,
+    tasks: props.tasks,
+  });
+  const roles = buildReferenceAgentRoles({ ...props, records: queue.records });
+  const activeCount = queue.records.filter(
     (task) =>
       props.project !== null &&
       task.projectId === props.project.projectId &&
@@ -79,6 +94,20 @@ export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
           </button>
         </div>
       )}
+      {queue.failure && (
+        <div className="reference-task-feedback" role="alert">
+          {queue.failure}
+          <button
+            className="quiet-button"
+            type="button"
+            disabled={queue.loading}
+            onClick={() => void queue.refresh()}
+          >
+            重新读取
+          </button>
+        </div>
+      )}
+      {queue.loading && queue.records.length === 0 && <p role="status">正在读取创作进度…</p>}
       <div className="reference-agent-grid">
         {roles.map((role) => (
           <article
@@ -100,6 +129,53 @@ export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
               </span>
             </div>
             <p>{role.summary}</p>
+            <p>交付：{role.outputLabel}</p>
+            {role.currentTask && (
+              <div className="reference-agent-role__task" aria-label={`${role.name}当前任务`}>
+                <p>
+                  {role.currentTask.statusLabel}：{role.currentTask.label} ·{' '}
+                  {role.currentTask.stageLabel}
+                </p>
+                <button
+                  className="quiet-button"
+                  type="button"
+                  onClick={() => props.onNavigate('tasks')}
+                >
+                  查看进展
+                </button>
+              </div>
+            )}
+            {role.latestTask && (
+              <div className="reference-agent-role__task" aria-label={`${role.name}最近任务`}>
+                <p>
+                  最近：{role.latestTask.label} · {role.latestTask.statusLabel}
+                </p>
+                {role.latestTask.errorLabel && <p>{role.latestTask.errorLabel}</p>}
+                <button
+                  className="quiet-button"
+                  type="button"
+                  onClick={() => {
+                    const task = role.latestTask;
+                    if (
+                      task?.target &&
+                      (task.target.resultRefs.length === 1 ||
+                        (task.target.resultRefs.length === 0 && task.partialAvailable))
+                    )
+                      props.onOpenTask(task.target);
+                    else props.onNavigate('tasks');
+                  }}
+                >
+                  {role.latestTask.target &&
+                  (role.latestTask.target.resultRefs.length === 1 ||
+                    (role.latestTask.target.resultRefs.length === 0 &&
+                      role.latestTask.partialAvailable))
+                    ? role.latestTask.status === 'succeeded'
+                      ? '查看结果'
+                      : '查看保留结果'
+                    : '查看任务'}
+                </button>
+              </div>
+            )}
             <button
               className="quiet-button"
               type="button"

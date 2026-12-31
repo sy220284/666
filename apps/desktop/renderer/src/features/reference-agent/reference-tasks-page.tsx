@@ -70,6 +70,7 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
     tasks: props.tasks,
     runs: queue.runs,
     observed: queue.observed,
+    modelEvaluations: queue.modelEvaluations,
   });
   const visible = records.filter((record) => referenceTaskMatchesFilter(record, filter, query));
   const search = useRef<HTMLInputElement>(null);
@@ -195,7 +196,7 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
           />
         ))}
       </ul>
-      <p className="reference-task-footnote">当前任务与生成记录</p>
+      <p className="reference-task-footnote">当前任务、生成记录与最近100次模型试写</p>
     </section>
   );
 }
@@ -230,7 +231,9 @@ function ReferenceTaskRow({
     'idea_card',
     'journal_entry',
   ]);
+  const hasInlineReceipt = Boolean(record.memoryRecall || record.modelEvaluation);
   const unknownResult =
+    !hasInlineReceipt &&
     record.resultCount > 0 &&
     (!record.target?.resultRefs.length ||
       record.target.resultRefs.some((ref) => !knownTypes.has(ref.resultType)));
@@ -272,6 +275,25 @@ function ReferenceTaskRow({
             chapterId={record.chapterId}
             runId={record.runId}
           />
+        ) : null}
+        {record.modelEvaluation ? (
+          <details className="reference-task-details">
+            <summary>查看试写结果（{record.modelEvaluation.samples.length}/6）</summary>
+            <p>这是当次模型试写的历史记录，不代表当前连接已通过验证。</p>
+            {record.modelEvaluation.samples.length === 0 ? <p>本次没有收到完整试写片段。</p> : null}
+            {record.modelEvaluation.samples.map((sample) => (
+              <section key={sample.id}>
+                <h3>{sample.label}</h3>
+                <p>
+                  {sample.contentValid ? '格式与约定检查通过' : '需要检查'} · {sample.characters} 字
+                </p>
+                {sample.excerpt ? <p>{sample.excerpt}</p> : null}
+                {sample.issues.map((issue, index) => (
+                  <p key={`${sample.id}-${index}`}>{issue}</p>
+                ))}
+              </section>
+            ))}
+          </details>
         ) : null}
         {record.errorLabel && <p className="reference-task-error">{record.errorLabel}</p>}
         <details className="reference-task-details">
@@ -315,7 +337,7 @@ function ReferenceTaskRow({
             {pending ? '正在取消…' : '取消任务'}
           </button>
         )}
-        {unknownResult || (!record.target && record.resultCount > 0) ? (
+        {!hasInlineReceipt && (unknownResult || (!record.target && record.resultCount > 0)) ? (
           <span>结果已记录，暂无查看入口。</span>
         ) : null}
         {record.target && !unknownResult && (

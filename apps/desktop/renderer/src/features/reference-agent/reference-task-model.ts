@@ -1,4 +1,9 @@
-import type { GenerationResultRef, GenerationRun, TaskSnapshot } from '@worldforge/contracts';
+import type {
+  GenerationResultRef,
+  GenerationRun,
+  ModelEvaluationReport,
+  TaskSnapshot,
+} from '@worldforge/contracts';
 
 import { authorErrorMessage } from '../../presentation/author-error-message.js';
 import { authorStageLabel, authorTaskLabel } from '../../shell/task-bar-model.js';
@@ -39,6 +44,7 @@ export interface ReferenceTaskRecord {
   readonly cancellable: boolean;
   readonly model: string | null;
   readonly memoryRecall?: boolean;
+  readonly modelEvaluation?: ModelEvaluationReport;
 }
 
 const GENERATION_LABELS: Readonly<Record<string, string>> = {
@@ -159,6 +165,39 @@ function fromRun(run: GenerationRun): ReferenceTaskRecord {
   };
 }
 
+function fromEvaluation(report: ModelEvaluationReport): ReferenceTaskRecord {
+  const status =
+    report.state === 'completed'
+      ? 'succeeded'
+      : report.state === 'saving'
+        ? 'running'
+        : report.state;
+  return {
+    taskId: report.evaluationId,
+    taskType: 'model_evaluation',
+    projectId: report.projectId,
+    runId: null,
+    chapterId: null,
+    label: '模型试写',
+    status,
+    statusLabel: STATUS_LABELS[status],
+    stageLabel: report.state === 'saving' ? '保存试写结果' : STATUS_LABELS[status],
+    startedAt: report.startedAt,
+    elapsedMs: report.finishedAt
+      ? Math.max(0, Date.parse(report.finishedAt) - Date.parse(report.startedAt))
+      : null,
+    errorCode: report.errorCode ?? null,
+    errorLabel: report.errorCode ? authorErrorMessage(report.errorCode).title : null,
+    receivedChars: null,
+    resultCount: report.samples.length,
+    partialAvailable: false,
+    target: null,
+    cancellable: report.state === 'running',
+    model: report.model,
+    modelEvaluation: report,
+  };
+}
+
 function fromSnapshot(snapshot: TaskSnapshot, prior?: ReferenceTaskRecord): ReferenceTaskRecord {
   // A terminal persisted record must never be regressed by an older active-list response.
   if (prior && !active(prior.status) && active(snapshot.status)) return prior;
@@ -181,13 +220,14 @@ function fromSnapshot(snapshot: TaskSnapshot, prior?: ReferenceTaskRecord): Refe
       ? prior.label
       : (GENERATION_LABELS[snapshot.taskType] ?? authorTaskLabel(snapshot.taskType)),
     ...(prior?.memoryRecall ? { memoryRecall: true } : {}),
+    ...(prior?.modelEvaluation ? { modelEvaluation: prior.modelEvaluation } : {}),
     status: snapshot.status,
     statusLabel: STATUS_LABELS[snapshot.status],
     stageLabel: active(snapshot.status)
       ? (STAGES[snapshot.stage] ?? authorStageLabel(snapshot.stage))
       : STATUS_LABELS[snapshot.status],
     startedAt: snapshot.startedAt,
-    elapsedMs: snapshot.elapsedMs,
+    elapsedMs: prior && !active(prior.status) ? prior.elapsedMs : snapshot.elapsedMs,
     errorCode: snapshot.errorCode ?? prior?.errorCode ?? null,
     errorLabel: snapshot.errorCode
       ? authorErrorMessage(snapshot.errorCode).title
@@ -220,10 +260,15 @@ export function buildReferenceTaskRecords(input: {
   readonly tasks: readonly TaskSnapshot[];
   readonly runs: readonly GenerationRun[];
   readonly observed: readonly TaskSnapshot[];
+  readonly modelEvaluations?: readonly ModelEvaluationReport[];
 }): readonly ReferenceTaskRecord[] {
   const records = new Map<string, ReferenceTaskRecord>();
   for (const run of input.runs) {
     if (run.projectId === input.projectId) records.set(run.taskId, fromRun(run));
+  }
+  for (const report of input.modelEvaluations ?? []) {
+    if (report.projectId === input.projectId)
+      records.set(report.evaluationId, fromEvaluation(report));
   }
   const snapshots = new Map<string, TaskSnapshot>();
   for (const snapshot of [...input.tasks, ...input.observed]) {

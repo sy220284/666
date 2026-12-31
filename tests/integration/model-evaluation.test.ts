@@ -104,6 +104,52 @@ async function fixture() {
 }
 
 describe('author-triggered model adaptation', () => {
+  it('keeps the exact completed report after closing and reopening the project without another model call', async () => {
+    const f = await fixture();
+    try {
+      const report = f.service.execute(randomUUID(), start(f.project.projectId), provider, null);
+      const input = {
+        action: 'read' as const,
+        projectId: f.project.projectId,
+        evaluationId: report.evaluationId,
+      };
+      await vi.waitFor(() =>
+        expect(f.service.execute(randomUUID(), input, null, null).state).toBe('completed'),
+      );
+      const completed = f.service.execute(randomUUID(), input, null, null);
+      await f.harness.workspace.shutdown();
+      await f.harness.workspace.open(randomUUID(), { workspacePath: f.project.workspacePath });
+      const fresh = new ModelEvaluationService(f.harness.workspace, f.runs, new TaskProtocol());
+      expect(fresh.execute(randomUUID(), input, null, null)).toEqual(completed);
+      expect(
+        fresh.execute(report.evaluationId, start(f.project.projectId), provider, null),
+      ).toEqual(completed);
+      const container = createUtilityGenerationServiceContainer(
+        f.harness.workspace,
+        new TaskProtocol(),
+      );
+      const history = await executeGenerationOperation(
+        container.generationServices,
+        randomUUID(),
+        CoreGenerationOperationSchema.parse({
+          operation: 'ai.listRuns',
+          input: { projectId: f.project.projectId },
+        }),
+      );
+      expect(history).toMatchObject({
+        ok: true,
+        operation: 'ai.listRuns',
+        data: { modelEvaluations: [completed] },
+      });
+      expect(transport.requests).toHaveLength(6);
+      expect(() =>
+        fresh.execute(randomUUID(), { ...input, projectId: randomUUID() }, null, null),
+      ).toThrow();
+    } finally {
+      await closeCandidateApplyHarness(f.harness);
+    }
+  });
+
   it('publishes the non-cancellable save stage until the profile transaction completes', async () => {
     const f = await fixture();
     let release!: () => void;
@@ -349,6 +395,59 @@ describe('author-triggered model adaptation', () => {
       await closeCandidateApplyHarness(f.harness);
     }
   });
+
+  it('rolls back profile changes if the completed receipt cannot be saved', async () => {
+    const f = await fixture();
+    const read = (evaluationId: string) =>
+      f.service.execute(
+        randomUUID(),
+        { action: 'read', projectId: f.project.projectId, evaluationId },
+        null,
+        null,
+      );
+    try {
+      const initial = f.service.execute(randomUUID(), start(f.project.projectId), provider, null);
+      await vi.waitFor(() => expect(read(initial.evaluationId).state).toBe('completed'));
+      const profile = read(initial.evaluationId).profile;
+      await f.harness.workspace.writeProject(
+        randomUUID(),
+        f.project.projectId,
+        (db) =>
+          db.exec(`
+        CREATE TRIGGER reject_completed_trial BEFORE UPDATE OF report_json ON model_evaluation_runs
+        WHEN json_extract(NEW.report_json, '$.state') = 'completed'
+        BEGIN SELECT RAISE(ABORT, 'RECEIPT_WRITE_DENIED'); END;
+      `),
+        { operation: 'test.fail-completed-trial' },
+      );
+      const retry = f.service.execute(randomUUID(), start(f.project.projectId), provider, null);
+      await vi.waitFor(() => expect(read(retry.evaluationId).state).toBe('failed'));
+      expect(
+        f.runs.getModelSupport({
+          projectId: f.project.projectId,
+          providerId: provider.id,
+          model: provider.model,
+          taskType: 'chapter',
+          promptId: 'worldforge.chapter',
+          promptVersion: 2,
+          providerUpdatedAt: provider.updatedAt,
+        }),
+      ).toEqual(profile);
+      expect(
+        new ModelEvaluationService(f.harness.workspace, f.runs, new TaskProtocol()).execute(
+          randomUUID(),
+          { action: 'read', projectId: f.project.projectId, evaluationId: retry.evaluationId },
+          null,
+          null,
+        ),
+      ).toMatchObject({ state: 'failed', samples: read(retry.evaluationId).samples });
+      expect(read(retry.evaluationId).profile).toBeUndefined();
+    } finally {
+      await f.tasks.beginDrain();
+      f.tasks.close();
+      await closeCandidateApplyHarness(f.harness);
+    }
+  });
   it('records an invalid sample without enabling structured prose', async () => {
     const f = await fixture();
     transport.invalidAt = 3;
@@ -402,7 +501,17 @@ describe('author-triggered model adaptation', () => {
         null,
       );
       expect(cancelled.state).toBe('cancelled');
-      await new Promise((r) => setTimeout(r, 10));
+      await f.harness.workspace.shutdown();
+      await f.harness.workspace.open(randomUUID(), { workspacePath: f.project.workspacePath });
+      const fresh = new ModelEvaluationService(f.harness.workspace, f.runs, new TaskProtocol());
+      expect(
+        fresh.execute(
+          randomUUID(),
+          { action: 'read', projectId: f.project.projectId, evaluationId: report.evaluationId },
+          null,
+          null,
+        ).state,
+      ).toBe('cancelled');
       expect(
         f.runs.getModelSupport({
           projectId: f.project.projectId,
@@ -464,6 +573,15 @@ describe('author-triggered model adaptation', () => {
         const retry = f.service.execute(randomUUID(), start(f.project.projectId), provider, null);
         await vi.waitFor(() => expect(read(retry.evaluationId).state).toBe('failed'));
         expect(read(retry.evaluationId).samples).toHaveLength(1);
+        const fresh = new ModelEvaluationService(f.harness.workspace, f.runs, new TaskProtocol());
+        expect(
+          fresh.execute(
+            randomUUID(),
+            { action: 'read', projectId: f.project.projectId, evaluationId: retry.evaluationId },
+            null,
+            null,
+          ),
+        ).toEqual(read(retry.evaluationId));
         expect(
           f.runs.getModelSupport({
             projectId: f.project.projectId,
@@ -489,7 +607,7 @@ describe('author-triggered model adaptation', () => {
     vi.useFakeTimers();
     try {
       const report = f.service.execute(randomUUID(), start(f.project.projectId), provider, null);
-      expect(transport.requests).toHaveLength(1);
+      await vi.waitFor(() => expect(transport.requests).toHaveLength(1));
       await vi.advanceTimersByTimeAsync(180001);
       const result = f.service.execute(
         randomUUID(),

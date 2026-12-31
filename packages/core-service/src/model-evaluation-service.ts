@@ -16,6 +16,7 @@ import type { GenerationTaskProtocol } from './generation-runtime.js';
 import type { RunningTask } from './task-protocol.js';
 import { createProviderAdapter } from './provider-adapter-runtime.js';
 import type { ProjectWorkspaceService } from './project-workspace.js';
+import { ModelEvaluationHistory } from './model-evaluation-history.js';
 import { MODEL_EVALUATION_FIXTURES, modelEvaluationRequest } from './model-evaluation-fixtures.js';
 
 interface EvaluationSession {
@@ -23,19 +24,23 @@ interface EvaluationSession {
   readonly controller: AbortController;
   readonly task: RunningTask;
   readonly identity: string;
+  persistence: Promise<void>;
 }
 function reject(code: ErrorCode): never {
   throw Object.assign(new Error(code), { code });
 }
 
-/** Session samples are short-lived; only completed aggregate evidence enters project.sqlite. */
+/** Synthetic trial receipts and aggregate evidence stay in the local project database. */
 export class ModelEvaluationService {
   readonly #sessions = new Map<string, EvaluationSession>();
+  readonly #history: ModelEvaluationHistory;
   constructor(
     private readonly workspace: ProjectWorkspaceService,
     private readonly runs: GenerationRunService,
     private readonly tasks: GenerationTaskProtocol,
-  ) {}
+  ) {
+    this.#history = new ModelEvaluationHistory(workspace);
+  }
 
   execute(
     requestId: string,
@@ -44,17 +49,18 @@ export class ModelEvaluationService {
     credential: string | null,
   ): ModelEvaluationReport {
     const input = ModelEvaluationInputSchema.parse(raw);
+    this.workspace.assertActiveProject(input.projectId);
     if (input.action !== 'start') {
       const session = this.#sessions.get(input.evaluationId);
-      if (!session || session.report.projectId !== input.projectId) reject('COMMON_NOT_FOUND_002');
+      if (!session) {
+        const saved = this.#history.get(input.projectId, input.evaluationId);
+        if (!saved) reject('COMMON_NOT_FOUND_002');
+        return interruptedReport(saved);
+      }
+      if (session.report.projectId !== input.projectId) reject('COMMON_NOT_FOUND_002');
       if (input.action === 'cancel' && session.report.state === 'running') {
         this.tasks.cancel(session.task.taskId, input.projectId);
         session.controller.abort();
-        session.report = {
-          ...session.report,
-          state: 'cancelled',
-          finishedAt: new Date().toISOString(),
-        };
       }
       return ModelEvaluationReportSchema.parse(session.report);
     }
@@ -73,6 +79,8 @@ export class ModelEvaluationService {
       if (existing.identity !== identity) reject('COMMON_CONFLICT_003');
       return ModelEvaluationReportSchema.parse(existing.report);
     }
+    const saved = this.#history.get(input.projectId, requestId, identity);
+    if (saved) return interruptedReport(saved);
     const active = this.workspace.activeProject;
     if (!active || active.projectId !== input.projectId) reject('COMMON_NOT_FOUND_002');
     if (active.databaseMode !== 'read-write') reject('PROJECT_READ_ONLY_005');
@@ -86,11 +94,13 @@ export class ModelEvaluationService {
     const session: EvaluationSession = {
       controller: new AbortController(),
       task: this.tasks.startTask({
+        taskId: requestId,
         taskType: 'model_evaluation',
         projectId: input.projectId,
         initialStage: 'preparing',
       }),
       identity,
+      persistence: Promise.resolve(),
       report: {
         evaluationId: requestId,
         projectId: input.projectId,
@@ -107,6 +117,24 @@ export class ModelEvaluationService {
       },
     };
     this.#sessions.set(requestId, session);
+    // Enqueue cancellation before TaskProtocol announces its terminal state. Closing a
+    // project then drains this write, even when cancellation came from the global task bar.
+    session.task.signal.addEventListener(
+      'abort',
+      () => {
+        session.report = {
+          ...session.report,
+          state: 'cancelled',
+          finishedAt: new Date().toISOString(),
+        };
+        session.persistence = this.#history
+          .save(session.report, session.identity)
+          .catch((error: unknown) => {
+            session.report = { ...session.report, errorCode: evaluationError(error) };
+          });
+      },
+      { once: true },
+    );
     while (this.#sessions.size > 8) {
       const oldest = [...this.#sessions].find(
         ([, value]) => value.report.state !== 'running' && value.report.state !== 'saving',
@@ -119,6 +147,21 @@ export class ModelEvaluationService {
     return ModelEvaluationReportSchema.parse(session.report);
   }
 
+  list(projectId: string): ModelEvaluationReport[] {
+    const records = new Map(
+      this.#history
+        .list(projectId)
+        .map((report) => [report.evaluationId, interruptedReport(report)]),
+    );
+    for (const session of this.#sessions.values()) {
+      if (session.report.projectId === projectId)
+        records.set(session.report.evaluationId, session.report);
+    }
+    return [...records.values()]
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+      .slice(0, 100);
+  }
+
   async #run(
     session: EvaluationSession,
     provider: ProviderConfig,
@@ -127,6 +170,8 @@ export class ModelEvaluationService {
     const signal = AbortSignal.any([session.controller.signal, session.task.signal]);
     const timeout = setTimeout(() => session.controller.abort('timeout'), 180_000);
     try {
+      await this.#history.save(session.report, session.identity);
+      signal.throwIfAborted();
       const adapter = createProviderAdapter(
         { ...provider, timeoutMs: Math.min(provider.timeoutMs, 30_000) },
         credential,
@@ -155,6 +200,7 @@ export class ModelEvaluationService {
         if (!completed) reject('AI_STREAM_INTERRUPTED_009');
         const sample = inspectSample(fixture, text, truncated);
         session.report = { ...session.report, samples: [...session.report.samples, sample] };
+        await this.#history.save(session.report, session.identity);
         session.task.reportProgress(index + 1, MODEL_EVALUATION_FIXTURES.length);
       }
       signal.throwIfAborted();
@@ -187,33 +233,38 @@ export class ModelEvaluationService {
       // Cancellation stops new model calls; once saving begins the atomic profile write completes.
       session.task.setStage('persisting', '正在保存试写结果', { cancellable: false });
       session.report = { ...session.report, state: 'saving' };
+      await this.#history.save(session.report, session.identity);
+      const completed: ModelEvaluationReport = {
+        ...session.report,
+        state: 'completed',
+        profile,
+        finishedAt: new Date().toISOString(),
+      };
       const saved = await this.runs.upsertModelSupport(
         randomUUID(),
         session.report.projectId,
         profile,
+        { report: completed, identity: session.identity },
       );
-      session.report = {
-        ...session.report,
-        state: 'completed',
-        profile: saved,
-        finishedAt: new Date().toISOString(),
-      };
+      session.report = { ...completed, profile: saved };
       session.task.complete();
     } catch (error) {
       if (session.task.signal.aborted) {
-        session.report = {
-          ...session.report,
-          state: 'cancelled',
-          finishedAt: new Date().toISOString(),
-        };
-      } else if (session.report.state !== 'cancelled') {
-        session.report = {
+        await session.persistence;
+      } else {
+        let failed: ModelEvaluationReport = {
           ...session.report,
           state: 'failed',
           finishedAt: new Date().toISOString(),
           errorCode: signal.aborted ? 'AI_REQUEST_TIMEOUT_006' : evaluationError(error),
         };
-        session.task.fail(session.report.errorCode ?? 'COMMON_INTERNAL_999', false);
+        try {
+          await this.#history.save(failed, session.identity);
+        } catch (storageError) {
+          failed = { ...failed, errorCode: evaluationError(storageError) };
+        }
+        session.report = failed;
+        session.task.fail(failed.errorCode ?? 'COMMON_INTERNAL_999', false);
       }
     } finally {
       clearTimeout(timeout);
@@ -257,4 +308,11 @@ function evaluationError(error: unknown): ErrorCode {
     error && typeof error === 'object' && 'code' in error ? error.code : null,
   );
   return result.success ? result.data : 'COMMON_INTERNAL_999';
+}
+
+/** A previous process cannot still be running. Preserve its last samples, never resume calls. */
+function interruptedReport(report: ModelEvaluationReport): ModelEvaluationReport {
+  return report.state === 'running' || report.state === 'saving'
+    ? { ...report, state: 'failed', errorCode: 'AI_STREAM_INTERRUPTED_009' }
+    : report;
 }

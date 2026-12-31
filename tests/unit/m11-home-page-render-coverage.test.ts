@@ -314,14 +314,14 @@ describe('原图首页构成', () => {
       '新建创作',
       '进行中',
       '待处理',
-      '本周产出',
-      '内容质量',
+      '本周手写',
+      '检查状态',
     ])
       expect(html).toContain(label);
     expect(html.match(/data-home-workflow=/g)).toHaveLength(5);
     expect(html.match(/data-home-agent=/g)).toHaveLength(6);
     expect(html.match(/data-home-quick-entry=/g)).toHaveLength(8);
-    expect(html).toContain('待评估');
+    expect(html).toContain('未获取');
     expect(html).not.toContain('98%');
     expect(html).not.toContain('叙天录');
     expect(html).not.toContain('海图志');
@@ -338,11 +338,11 @@ describe('首页实际作品概况', () => {
     expect(html).toMatch(/data-home-stat="pending"[^]*?<dd>[^]*?3<\/dd>/);
     expect(html).toContain('2400<small>字</small>');
     expect(html).toContain('待修正');
-    expect(html).not.toContain('待评估');
+    expect(html).not.toContain('未获取');
   });
   it('尚未加载的字数不伪装为零产出', () => {
     const html = renderHome({
-      referenceMetrics: { pending: null, weeklyOutputs: null, qualityLabel: '待评估' },
+      referenceMetrics: { pending: null, weeklyOutputs: null, qualityLabel: '未获取' },
     });
     expect(html).toMatch(/data-home-stat="weekly"[^]*?<dd>[^]*?—<\/dd>/);
     expect(html).not.toContain('<small>字</small>');

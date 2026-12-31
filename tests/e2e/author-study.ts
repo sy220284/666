@@ -187,25 +187,40 @@ export async function capturePlanning(page: Page, capture: Capture) {
     await expect(page.locator('[data-canon-entity-mode]')).toContainText(name);
   }
   await capture('characters-light');
-  await page.locator('[data-open-continuity]').click();
+  // The project menu provides cross-workspace shortcuts; within canon, use its own tabs.
+  const projectContext = page.locator('[data-react-project-context]');
+  await expect(projectContext.locator('[data-open-continuity]')).toHaveCount(1);
+  await expect(projectContext.locator('[data-open-narrative-planning]')).toHaveCount(1);
+  const canonTabs = page.getByRole('navigation', { name: '设定工作台分区' });
+  const continuityTab = canonTabs.getByRole('button', { name: '动态状态与时间线', exact: true });
+  await continuityTab.click();
+  await expect(continuityTab).toHaveAttribute('aria-current', 'page');
   const event = page.locator('[data-timeline-event-editor="new"]');
   await event.locator('[name="title"]').fill('旧渡船重现');
   await event.locator('[name="startValue"]').fill('子夜');
-  await event.locator('[name="chapterId"]').selectOption({ index: 1 });
+  await event.locator('[name="chapterId"]').selectOption({ label: '第一卷 / 第一章' });
   await expect(event.locator('[name="participantIds"] option')).toHaveCount(2);
-  await event.locator('[name="participantIds"]').selectOption([{ index: 0 }, { index: 1 }]);
+  await event
+    .locator('[name="participantIds"]')
+    .selectOption([{ label: '林照' }, { label: '林舟' }]);
   await event.locator('[type="submit"]').click();
   await expect(page.locator('[data-continuity-relationship-editor]')).toContainText('事件已创建');
   await capture('continuity-light');
-  await page.locator('[data-open-narrative-planning]').click();
+  const narrativeTab = canonTabs.getByRole('button', { name: '伏笔与弧光', exact: true });
+  await narrativeTab.click();
+  await expect(narrativeTab).toHaveAttribute('aria-current', 'page');
   const thread = page.locator('[data-narrative-relationship-editor] form').first();
   await thread.locator('[name="title"]').fill('未来的回程票');
   await thread.locator('[name="description"]').fill('信封上的朱砂印与停航前的最后一班船相同。');
-  await thread.locator('[name="plantChapterIds"]').selectOption({ index: 0 });
-  await thread.locator('[name="revealByChapterId"]').selectOption({ index: 4 });
+  await thread.locator('[name="plantChapterIds"]').selectOption({ label: '第一卷 / 第一章' });
+  await thread
+    .locator('[name="revealByChapterId"]')
+    .selectOption({ label: '第一卷 / 第四章 来年的信' });
   await thread.locator('[type="submit"]').click();
   await expect(page.locator('[data-narrative-relationship-editor]')).toContainText('伏笔已保存');
-  await page.locator('[data-open-story-knowledge]').click();
+  const knowledgeTab = canonTabs.getByRole('button', { name: '故事知识', exact: true });
+  await knowledgeTab.click();
+  await expect(knowledgeTab).toHaveAttribute('aria-current', 'page');
   await page.locator('[data-story-knowledge-view="foreshadowing"]').click();
   await expect(page.locator('[data-story-foreshadowing-lane]')).toContainText('未来的回程票');
   await capture('foreshadowing-light');

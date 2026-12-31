@@ -70,6 +70,7 @@ const PROJECT_CLONE_POLICY = new Map<string, ProjectCloneAction>([
   ['generation_research_ref_sets', 'clone-remap'],
   ['generation_research_refs', 'clone-remap'],
   ['model_support_profiles', 'preserve'],
+  ['model_evaluation_runs', 'clone-remap'],
   ['candidate_skeleton_revisions', 'preserve'],
   ['generation_input_sources', 'preserve'],
   ['candidate_source_mappings', 'preserve'],

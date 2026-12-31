@@ -633,3 +633,7 @@ story_digests(
 - 摘要是可清空重建投影；项目克隆会清空该表，恢复后的副本按需重建。
 - Schema 34不创建向量、Embedding、平行搜索、平行上下文或第二套Provider表。
 - 升级完成后`projects.schema_version=34`。
+
+### 模型试写回执（0044）
+
+`model_evaluation_runs` 按 `evaluation_id` 唯一保存项目级合成试写报告，字段为 `project_id`、`identity_hash`、`report_json`、`started_at` 与 `updated_at`。回执 JSON 使用 `ModelEvaluationReportSchema` 校验；身份值只存校验摘要，不存连接配置或凭据。完成回执与能力档案原子提交。历史项目升级不生成既不存在的试写记录，恢复副本按项目重新归属。

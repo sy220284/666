@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { AppSettings, AppSettingsUpdate, WorkflowStageId } from '@worldforge/contracts';
 
+import {
+  ReferenceWorkflowProgress,
+  type ReferenceWorkflowProgressSource,
+} from './reference-workflow-progress.js';
+
 import { WorkbenchIcon } from '../../components/workbench-icon.js';
 import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 import {
@@ -23,6 +28,7 @@ export interface ReferenceSkillsPageProps extends ReferenceSkillActions, Referen
 }
 
 export interface ReferenceWorkflowPageProps extends ReferenceSkillsPageProps {
+  readonly progress?: ReferenceWorkflowProgressSource;
   readonly settings: AppSettings;
   readonly onSaveSettings: (update: AppSettingsUpdate) => Promise<boolean>;
 }
@@ -337,17 +343,27 @@ function WorkflowEditor(props: ReferenceWorkflowPageProps & { readonly projectId
             <WorkbenchIcon name="plan" />
             <h2 id="reference-workflow-preview-title">你的创作流程</h2>
           </div>
-          <ol>
-            {selected.map((stage, index) => (
-              <li key={stage.id}>
-                <span>{index + 1}</span>
-                <WorkbenchIcon name={stage.icon} />
-                <strong>{stage.title}</strong>
-              </li>
-            ))}
-          </ol>
-          <p>完成复盘后，再选择版本导出。</p>
-          {!dirty && !saving ? (
+          {props.progress ? (
+            <ReferenceWorkflowProgress
+              key={`${props.projectId}:${props.progress.chapterId ?? ''}`}
+              {...props}
+              {...props.progress}
+              stages={confirmedStages}
+              disabled={dirty || saving || props.pending}
+            />
+          ) : (
+            <ol>
+              {selected.map((stage, index) => (
+                <li key={stage.id}>
+                  <span>{index + 1}</span>
+                  <WorkbenchIcon name={stage.icon} />
+                  <strong>{stage.title}</strong>
+                </li>
+              ))}
+            </ol>
+          )}
+          {!props.progress ? <p>完成复盘后，再选择版本导出。</p> : null}
+          {!dirty && !saving && !props.progress ? (
             <div className="reference-workflow-launch">
               {selected.map((stage) => {
                 const skill: ReferenceSkill = {
@@ -375,9 +391,9 @@ function WorkflowEditor(props: ReferenceWorkflowPageProps & { readonly projectId
                 );
               })}
             </div>
-          ) : (
+          ) : dirty || saving ? (
             <p className="reference-workflow-draft-notice">保存后即可按此流程打开工具。</p>
-          )}
+          ) : null}
         </aside>
       </div>
       <footer className="reference-workflow-actions">

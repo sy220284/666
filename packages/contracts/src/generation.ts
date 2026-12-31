@@ -460,6 +460,7 @@ export const GenerationRunSchema = z.strictObject({
 
 export const GenerationRunListSchema = z.strictObject({
   runs: z.array(GenerationRunSchema).max(10_000),
+  modelEvaluations: z.array(ModelEvaluationReportSchema).max(100).optional(),
 });
 
 export const GenerationGetRunInputSchema = z.strictObject({

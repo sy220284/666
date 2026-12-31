@@ -7,6 +7,7 @@ import {
   type ReferenceProjectReadGateProps,
 } from '../../apps/desktop/renderer/src/app/reference-project-read-gate.js';
 import {
+  ReferenceWorkflowPage,
   ReferenceSkillsPage,
   type ReferenceSkillsPageProps,
 } from '../../apps/desktop/renderer/src/features/reference-skills/reference-skills-page.js';
@@ -32,7 +33,7 @@ async function flush(): Promise<void> {
 }
 
 describe('reference shell readiness and safe destinations', () => {
-  for (const route of ['materials', 'knowledge'] as const) {
+  for (const route of ['materials', 'knowledge', 'workflow'] as const) {
     it(`${route} routes through the project-read gate and advanced connection settings`, () => {
       const input = createAppShellPagesFixture({
         route,
@@ -74,6 +75,23 @@ describe('reference shell readiness and safe destinations', () => {
       }
     });
   }
+
+  it('keeps workflow empty chooser and readable project progress', () => {
+    for (const project of [null, createShellProjectFixture({ databaseMode: 'read-only' })]) {
+      const input = createAppShellPagesFixture({ route: 'workflow', activeProject: project });
+      const gate = elements(renderAppShellPagesFixture(input)).find(
+        (element) => element.type === ReferenceProjectReadGate,
+      );
+      expect(gate).toBeDefined();
+      const props = contractInput<ReferenceProjectReadGateProps>(gate!.props);
+      const page = elements(ReferenceProjectReadGate(props)).find(
+        (element) => element.type === ReferenceWorkflowPage,
+      );
+      expect(page).toBeDefined();
+      expect(Boolean(page!.props.progress)).toBe(Boolean(project));
+      expect(page!.props.projectId).toBe(project?.projectId ?? null);
+    }
+  });
 
   it('persists beginner mode only after an accepted transition from structure', async () => {
     for (const accepted of [false, true]) {

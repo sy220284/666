@@ -2,33 +2,33 @@
   "schemaVersion": 1,
   "platform": "linux",
   "source": {
-    "verifiedHead": "15741e86c49117b99ca133564efe2f2de95e3050",
-    "qualityRunId": 52950981948,
-    "artifactId": 18324184457,
-    "artifactDigest": "sha256:809ebf0b451d0acf107b0fdbb6c91aef2a1d3c23c7d8cf65357254b712f712d9"
+    "verifiedHead": "2af0092994404d727948cb76952565d5a8e0fd9c",
+    "qualityRunId": 52978305439,
+    "artifactId": 18336077813,
+    "artifactDigest": "sha256:06bc33114cc21af4d4e04ba8c0a1dcbc6d3bfc69866b4b7b1f421aa78bfab7fd"
   },
   "stabilityWitness": {
-    "verifiedHead": "e2e2de0a9f219c1e9fee90e62f9860bb580b2092",
-    "qualityRunId": 52954526799,
-    "artifactId": 18325747847,
-    "artifactDigest": "sha256:d629060db52f6d371ef51ed80fce2d2ca1da0edd2da0de996207da78eb0d4d84"
+    "verifiedHead": "1738e188d48129640626e8b3863f076835995cad",
+    "qualityRunId": 52982462736,
+    "artifactId": 18337851727,
+    "artifactDigest": "sha256:e51169cde04db2a88fdfab33eafa5976a617e5bfdd19adf7cfa403053856fcbf"
   },
   "baselines": [
     {
       "snapshotName": "workbench-light-2560x1440.png",
-      "sha256": "bacc371af689206a108e18d6dfec28a33815d5576a1a02ea5f1489e3abc48f6d",
+      "sha256": "0986f913a768ef03011ab19c8df49a1bb915abfeb0c07453084624a344cfa77c",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "workbench-dark-2560x1440.png",
-      "sha256": "7b9a18968616288aa3570f7c62959cd87490e328a8cbe186981515406e40312b",
+      "sha256": "26be4cfe96e8c152459426e0fd187dab1e1fae6ec5a61bb100cd9204cc08f6f0",
       "width": 2560,
       "height": 1440
     },
     {
       "snapshotName": "workbench-eye-care-2560x1440.png",
-      "sha256": "33aabce3e8279c13a0d735b0574915ea0f0984fc7d3ef818b6deb4f163349a21",
+      "sha256": "760fc81e185398d799eceb1d3fb46ecc432b49ec25f10884caf19c6c16a86f5b",
       "width": 2560,
       "height": 1440
     },

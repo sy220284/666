@@ -95,7 +95,7 @@ export function SettingsPage(props: SettingsPageProps) {
 
   return (
     <section className="react-settings-page" data-react-settings data-settings-dialog>
-      <header className="react-page-header">
+      <header className="react-page-header" data-study-banner>
         <div>
           <p className="eyebrow">本地应用设置</p>
           <h1>设置</h1>
@@ -420,6 +420,10 @@ function AppearanceSettings(props: SettingsPageProps) {
   };
 
   const variants = ['light', 'dark', 'eye-care', 'high-contrast'] as const;
+  const chooseVariant = (themeVariant: AppSettings['themeVariant']) => {
+    markDirty();
+    setSettings({ ...settings, themeVariant });
+  };
 
   return (
     <form
@@ -441,18 +445,26 @@ function AppearanceSettings(props: SettingsPageProps) {
           <p>暖纸、深墨与朱红。让文字留在视线的中心。</p>
         </div>
       </div>
+      <div className="study-themes" role="group" aria-label="显示模式预览">
+        {variants.map((variant) => (
+          <button
+            type="button"
+            key={variant}
+            data-study-theme={variant}
+            aria-pressed={settings.themeVariant === variant}
+            onClick={() => chooseVariant(variant)}
+          >
+            <span aria-hidden="true" />
+            {variantLabel(variant)}
+          </button>
+        ))}
+      </div>
       <label>
         <span>显示模式</span>
         <select
           data-theme-variant
           value={settings.themeVariant}
-          onChange={(event) => {
-            markDirty();
-            setSettings({
-              ...settings,
-              themeVariant: event.target.value as AppSettings['themeVariant'],
-            });
-          }}
+          onChange={(event) => chooseVariant(event.target.value as AppSettings['themeVariant'])}
         >
           {variants.map((variant) => (
             <option key={variant} value={variant}>

@@ -88,13 +88,14 @@ export function ReferenceProjectsPage(props: ReferenceProjectsPageProps) {
       data-reference-projects
       aria-labelledby="reference-projects-title"
     >
-      <header className="reference-projects__heading">
+      <header className="reference-projects__heading" data-study-banner>
         <div>
           <span className="reference-projects__eyebrow">WorldForge</span>
           <h1 id="reference-projects-title">
             <WorkbenchIcon name="folder" />
             创作项目
           </h1>
+          <p>按分类整理作品，回到上次写作的地方。</p>
         </div>
         <div className="reference-projects__heading-actions">
           <button

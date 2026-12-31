@@ -79,10 +79,55 @@ async function closeGracefully(application: ElectronApplication): Promise<void> 
   await closed;
 }
 
-async function captureScreenshot(page: Page, viewport: ViewportProfile) {
+async function captureStudyPages(page: Page, viewport: ViewportProfile) {
+  await openPrimaryNavigation(page, 'settings');
+  await page.locator('[data-settings-navigation="appearance"]').click();
+  await page.locator('[data-study-theme="light"]').click();
+  await expect(page.locator('[data-theme-variant]')).toHaveValue('light');
+  await page.locator('[data-save-settings]').click();
+  await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', 'light');
+  for (const id of [
+    'settings',
+    'projects',
+    'agents',
+    'skills',
+    'tasks',
+    'materials',
+    'knowledge',
+    'scenes',
+  ]) {
+    if (id === 'scenes') await page.locator('[data-reference-author-entry="scenes"]').click();
+    else if (id !== 'settings') await openPrimaryNavigation(page, id);
+    if (id === 'scenes' || id === 'knowledge' || id === 'materials')
+      await expect(page.locator(`[data-reference-assets-page="${id}"]`)).toBeVisible();
+    else await expect(page.locator('[data-react-shell]')).toHaveAttribute('data-shell-route', id);
+    const banner = page.locator('[data-study-banner]');
+    await expect(banner).toBeVisible();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      const images = ['worldforge-autumn-study.webp', 'study-roles.webp'].map((name) => {
+        const img = new Image();
+        img.src = './assets/' + name;
+        return img.decode();
+      });
+      await Promise.all(images);
+    });
+    expect(await banner.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    if (id === 'agents') await expect(page.locator('.reference-agent-emblem')).toHaveCount(6);
+    if (id === 'tasks')
+      await expect(page.getByRole('searchbox', { name: '搜索任务' })).toBeVisible();
+    await captureScreenshot(page, viewport, `${id}-light`);
+  }
+}
+
+async function captureScreenshot(
+  page: Page,
+  viewport: ViewportProfile,
+  surface = 'workbench-dark',
+) {
   const directory = path.join(evidenceDirectory(), 'screenshots', platformId());
   await mkdir(directory, { recursive: true });
-  const filename = `${viewport.id}-workbench-dark.png`;
+  const filename = `${viewport.id}-${surface}.png`;
   const screenshotPath = path.join(directory, filename);
   await page.screenshot({
     path: screenshotPath,
@@ -179,6 +224,7 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
 
     const screenshot = await captureScreenshot(page, viewport);
     assertions.push('screenshot-captured');
+    if (viewport.id === 'baseline-qhd') await captureStudyPages(page, viewport);
 
     await closeGracefully(application);
     closed = true;

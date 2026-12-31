@@ -42,7 +42,7 @@ export function ReferenceAssetsFrame({
 }) {
   return (
     <section className="reference-assets-page" data-reference-assets-page={destination}>
-      <header className="reference-assets-heading">
+      <header className="reference-assets-heading" data-study-banner>
         <div>
           <p className="eyebrow">{project?.name ?? '创世工坊'}</p>
           <h1>{title}</h1>

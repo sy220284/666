@@ -35,7 +35,7 @@ export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
       aria-labelledby="reference-agent-heading"
       data-reference-agent-page
     >
-      <header className="reference-agent-heading">
+      <header className="reference-agent-heading" data-study-banner>
         <div>
           <span className="reference-agent-eyebrow">作者导演 · 分工协作</span>
           <h1 id="reference-agent-heading">AI Agent 团队</h1>

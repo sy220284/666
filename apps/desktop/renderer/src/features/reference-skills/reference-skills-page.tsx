@@ -41,7 +41,7 @@ export function ReferenceSkillsPage(props: ReferenceSkillsPageProps) {
   const skills = filterReferenceSkills(category, query);
   return (
     <section className="reference-skills-page" aria-labelledby="reference-skills-title">
-      <header className="reference-skills-heading">
+      <header className="reference-skills-heading" data-study-banner>
         <div>
           <p className="reference-skills-eyebrow">创作工具</p>
           <h1 id="reference-skills-title">技能中心</h1>

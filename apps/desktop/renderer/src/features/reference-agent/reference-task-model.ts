@@ -251,7 +251,16 @@ export function buildReferenceTaskRecords(input: {
 export function referenceTaskMatchesFilter(
   record: ReferenceTaskRecord,
   filter: ReferenceTaskFilter,
+  query = '',
 ): boolean {
+  const needle = query.normalize('NFKC').trim().toLowerCase();
+  if (
+    needle &&
+    ![record.label, record.statusLabel, record.stageLabel, record.model, record.errorLabel].some(
+      (field) => field?.normalize('NFKC').toLowerCase().includes(needle),
+    )
+  )
+    return false;
   if (filter === 'active') return active(record.status);
   if (filter === 'succeeded') return record.status === 'succeeded';
   if (filter === 'attention')

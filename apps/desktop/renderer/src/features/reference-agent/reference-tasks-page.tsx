@@ -38,6 +38,7 @@ const FILTERS: readonly { readonly id: ReferenceTaskFilter; readonly label: stri
 
 export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
   const projectId = props.project?.projectId ?? null;
+  const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ReferenceTaskFilter>('all');
   const [view, setView] = useState<{
     readonly projectId: string | null;
@@ -69,7 +70,7 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
     runs: queue.runs,
     observed: queue.observed,
   });
-  const visible = records.filter((record) => referenceTaskMatchesFilter(record, filter));
+  const visible = records.filter((record) => referenceTaskMatchesFilter(record, filter, query));
   const running = records.filter((record) => record.status === 'running').length;
   const queued = records.filter((record) => record.status === 'queued').length;
   const attention = records.filter((record) =>
@@ -82,7 +83,7 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
       aria-labelledby="reference-task-heading"
       data-reference-tasks-page
     >
-      <header className="reference-agent-heading">
+      <header className="reference-agent-heading" data-study-banner>
         <div>
           <span className="reference-agent-eyebrow">创作进度</span>
           <h1 id="reference-task-heading">任务队列</h1>
@@ -115,6 +116,16 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
         </span>
       </div>
       <div className="reference-task-filters" aria-label="筛选任务">
+        <label className="study-task-search">
+          <WorkbenchIcon name="search" />
+          <input
+            aria-label="搜索任务"
+            placeholder="搜索任务、模型或状态"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+          />
+        </label>
         {FILTERS.map((item) => (
           <button
             className="quiet-button"
@@ -150,7 +161,14 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
       {coreAvailable && !queue.failure && !queue.loading && visible.length === 0 && (
         <div className="reference-task-empty">
           <WorkbenchIcon name="tasks" />
-          <h2>{filter === 'all' ? '暂无任务' : '没有这类任务'}</h2>
+          <h2>
+            {query.trim() ? '未找到匹配任务' : filter === 'all' ? '暂无任务' : '没有这类任务'}
+          </h2>
+          {query.trim() && (
+            <button type="button" className="quiet-button" onClick={() => setQuery('')}>
+              清空搜索
+            </button>
+          )}
           {!props.project && (
             <button
               className="primary-button"

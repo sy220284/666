@@ -290,6 +290,15 @@ describe('任务队列：实时任务与已保存记录', () => {
       records.filter((record) => referenceTaskMatchesFilter(record, 'succeeded')),
     ).toHaveLength(0);
     expect(records.find((record) => record.taskId === 'waiting')?.elapsedMs).toBeNull();
+    expect(
+      records.filter((r) => referenceTaskMatchesFilter(r, 'attention', '  智能连接  ')),
+    ).toEqual([failed]);
+    expect(records.filter((r) => referenceTaskMatchesFilter(r, 'active', '智能连接'))).toHaveLength(
+      0,
+    );
+    expect(
+      records.filter((r) => referenceTaskMatchesFilter(r, 'all', '不存在的项目')),
+    ).toHaveLength(0);
     expect(referenceTaskElapsed(null)).toBe('—');
     expect(referenceTaskElapsed(61234)).toBe('1分1秒');
     expect(referenceTaskElapsed(-1)).toBe('0秒');

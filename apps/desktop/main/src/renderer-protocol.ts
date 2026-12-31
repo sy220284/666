@@ -28,6 +28,7 @@ const bundledWebpAssets = new Set([
   'assets/worldforge-reference-rail.webp',
   'assets/worldforge-reference-flame.webp',
   'assets/worldforge-reference-avatar.webp',
+  'assets/study-roles.webp',
 ]);
 
 const contentTypes = new Map([

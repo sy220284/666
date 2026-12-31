@@ -13,7 +13,6 @@ function deleteTarget(connection: DatabaseSync, target: SearchIndexTarget): void
 }
 
 function indexDraft(connection: DatabaseSync, projectId: string, draftId: string): void {
-  deleteTarget(connection, { targetType: 'draft', targetId: draftId, operation: 'delete' });
   const rows = connection
     .prepare(
       `SELECT draft.id AS draftId, block.logical_block_id AS logicalBlockId,
@@ -45,7 +44,6 @@ function indexDraft(connection: DatabaseSync, projectId: string, draftId: string
 }
 
 function indexVersion(connection: DatabaseSync, projectId: string, versionId: string): void {
-  deleteTarget(connection, { targetType: 'version', targetId: versionId, operation: 'delete' });
   const rows = connection
     .prepare(
       `SELECT version.id AS versionId, block.logical_block_id AS logicalBlockId,
@@ -77,7 +75,6 @@ function indexVersion(connection: DatabaseSync, projectId: string, versionId: st
 }
 
 function indexEntity(connection: DatabaseSync, projectId: string, entityId: string): void {
-  deleteTarget(connection, { targetType: 'entity', targetId: entityId, operation: 'delete' });
   const row = connection
     .prepare(
       `SELECT id, entity_type, status, name, aliases_json, summary
@@ -121,7 +118,6 @@ function indexEntity(connection: DatabaseSync, projectId: string, entityId: stri
 }
 
 function indexResearch(connection: DatabaseSync, projectId: string, noteId: string): void {
-  deleteTarget(connection, { targetType: 'research', targetId: noteId, operation: 'delete' });
   const row = connection
     .prepare(
       `SELECT id, status, title, body, tags_json AS tagsJson, source_type AS sourceType,
@@ -153,10 +149,13 @@ export function indexTarget(
   connection: DatabaseSync,
   projectId: string,
   target: SearchIndexTarget,
+  mode: 'incremental' | 'rebuild' = 'incremental',
 ): void {
-  if (target.operation === 'delete') {
-    deleteTarget(connection, target);
-  } else if (target.targetType === 'draft') {
+  // A rebuild clears all four FTS tables once and visits each primary key once.
+  // Deleting by an unindexed ID for every row would rescan the growing index.
+  if (mode === 'incremental' || target.operation === 'delete') deleteTarget(connection, target);
+  if (target.operation === 'delete') return;
+  if (target.targetType === 'draft') {
     indexDraft(connection, projectId, target.targetId);
   } else if (target.targetType === 'version') {
     indexVersion(connection, projectId, target.targetId);

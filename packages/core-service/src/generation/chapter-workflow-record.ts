@@ -156,6 +156,25 @@ export function assertChapterWorkflowSequence(
       current.revision !== input.baseDraftRevision
     )
       fail('Chapter queue scope changed.');
+    if (queue.retryOf) {
+      const failed = database
+        .prepare(
+          "SELECT id FROM generation_runs WHERE id=? AND project_id=? AND chapter_id=? AND run_type='chapter' AND status IN ('failed','cancelled')",
+        )
+        .get(queue.retryOf, input.projectId, input.chapterId);
+      const original = failed && readChapterWorkflow(database, queue.retryOf);
+      if (!original?.queue || original.workflowId === record.workflowId)
+        fail('Retry requires a failed queue generation in this chapter.');
+      if (
+        record.phase === 'chapter' &&
+        database
+          .prepare(
+            `SELECT 1 FROM generation_input_sources WHERE source_type='scope' AND json_extract(metadata_json,'$.__chapterWorkflow.queue.retryOf')=? LIMIT 1`,
+          )
+          .get(queue.retryOf)
+      )
+        fail('This call already has a retry. Check its result first.');
+    }
     const chapters = database
       .prepare(
         `SELECT c.id,c.final_version_id AS finalized,c.active_draft_id AS draft,d.revision FROM chapters c JOIN volumes v ON v.id=c.volume_id LEFT JOIN drafts d ON d.id=c.active_draft_id

@@ -73,6 +73,16 @@ describe('跨章生成与复审', () => {
     await execute(new AbortController().signal, vi.fn());
     expect(h.requests).toHaveLength(4);
   });
+  it('单章重跑使用独立范围且禁止携带前文', () => {
+    const { queue } = setup();
+    const schema = ChapterWorkflowRecordSchema.shape.queue.unwrap();
+    const single = { ...queue, entries: queue.entries.slice(0, 1) };
+    expect(schema.safeParse(single).success).toBe(false);
+    const retry = { ...single, retryOf: randomUUID() };
+    expect(schema.safeParse(retry).success).toBe(true);
+    expect(schema.safeParse({ ...retry, carryPrevious: true }).success).toBe(false);
+    expect(schema.safeParse({ ...queue, retryOf: retry.retryOf }).success).toBe(false);
+  });
   it('跳过指定章不会产生请求', async () => {
     const { h, queue, execute } = setup();
     queue.skipChapterId = queue.entries[1]!.chapterId;

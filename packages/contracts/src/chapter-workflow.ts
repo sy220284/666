@@ -3,6 +3,7 @@ import { DraftEntityIdSchema } from './draft.js';
 
 export const ChapterQueueSchema = z
   .strictObject({
+    retryOf: DraftEntityIdSchema.optional(),
     carryPrevious: z.boolean().optional(),
     skipChapterId: DraftEntityIdSchema.optional(),
     pauseBetween: z.boolean().optional(),
@@ -21,11 +22,14 @@ export const ChapterQueueSchema = z
             .max(64),
         }),
       )
-      .min(2)
+      .min(1)
       .max(5),
   })
   .refine(
     (q) =>
+      (q.retryOf
+        ? q.entries.length === 1 && !q.carryPrevious && !q.pauseBetween
+        : q.entries.length >= 2) &&
       (!q.skipChapterId || q.entries.slice(1).some((e) => e.chapterId === q.skipChapterId)) &&
       new Set(q.entries.map((e) => e.workflowId)).size === q.entries.length &&
       new Set(q.entries.map((e) => e.chapterId)).size === q.entries.length,

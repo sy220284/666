@@ -461,6 +461,26 @@ describe('作者触发的有限创作编排真实服务闭环', () => {
       await container.candidates.discard(randomUUID(), queued[0]!);
       expect(freshness()).toBe('stale');
       await container.candidates.discard(randomUUID(), queued[1]!);
+      const interrupted = await prepareQueue(queueInput, 2, summary);
+      const successResponse = scripted.respond;
+      scripted.respond = () => ({ invalid: true });
+      await runQueue(queueInput, interrupted, new AbortController().signal, () => {});
+      const failed = runs
+        .list({ projectId, chapterId })
+        .runs.find(
+          (r) => r.chapterWorkflow?.workflowId === interrupted.queue.entries[0]!.workflowId,
+        )!;
+      expect(failed.status).toBe('failed');
+      const standalone = await prepareQueue(queueInput, 1, summary, undefined, failed.runId);
+      remaining.push(standalone.queue.entries[0]!);
+      scripted.respond = successResponse;
+      scripted.requests.length = 0;
+      await runQueue(queueInput, standalone, new AbortController().signal, (m) => messages.push(m));
+      expect(messages.at(-1), JSON.stringify({ messages, failures })).toContain('队列复审完成');
+      expect(scripted.requests).toHaveLength(2);
+      const duplicate = await prepareQueue(queueInput, 1, summary, undefined, failed.runId);
+      await runQueue(queueInput, duplicate, new AbortController().signal, () => {});
+      expect(scripted.requests).toHaveLength(2);
       expect((await harness.drafts.open(randomUUID(), { projectId, chapterId })).blocks).toEqual(
         draft.blocks,
       );

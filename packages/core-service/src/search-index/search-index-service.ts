@@ -199,7 +199,7 @@ export class SearchIndexService {
       for (const target of targets) {
         try {
           this.#faultInjector?.(target);
-          indexTarget(connection, projectId, target);
+          indexTarget(connection, projectId, target, 'rebuild');
           counts[target.targetType] += 1;
         } catch (error) {
           failedCount += 1;

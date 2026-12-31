@@ -17,6 +17,7 @@ export async function prepareQueue(
   count: number,
   provider: ProviderSummary,
   prior?: GenerationRun,
+  retryOf?: string,
 ): Promise<Plan> {
   const { bridge, projectId, chapterId } = props;
   const receipt = prior?.chapterWorkflow;
@@ -75,6 +76,7 @@ export async function prepareQueue(
   }
   const queue = ChapterWorkflowRecordSchema.shape.queue.unwrap().parse(
     saved ?? {
+      ...(retryOf ? { retryOf } : {}),
       entries,
       targetCharacters: props.intent.targetCharacters,
       targetLanguage: props.intent.targetLanguage,
@@ -197,7 +199,7 @@ export function QueuePanel({
       }
     };
   }, []);
-  const operate = async (action: 'preview' | 'resume' | 'run') => {
+  const operate = async (action: 'preview' | 'resume' | 'run' | 'retry') => {
     if (active.current || input.disabled) return;
     const controller = new AbortController();
     active.current = controller;
@@ -232,10 +234,17 @@ export function QueuePanel({
         const saved = action === 'resume' ? prior : undefined;
         const provider = input.providers.find((p) => p.id === (saved?.providerId ?? providerId));
         if (!provider?.credentialConfigured) throw new QueueNotice('请选择可用连接。');
-        const next = await prepareQueue(input, count, provider, saved);
+        const next =
+          action === 'retry' && prior
+            ? await prepareQueue(input, 1, provider, undefined, prior.runId)
+            : await prepareQueue(input, count, provider, saved);
         if (!signal.aborted) {
           setPlan(next);
-          setMessage('请确认下列范围和调用上限。');
+          setMessage(
+            next.queue.retryOf
+              ? '仅重跑本章，按当前场景重新生成和复审，另计费。原队列保持停止，原有建议稿保留。'
+              : '请确认下列范围和调用上限。',
+          );
         }
       }
     } catch (error) {
@@ -303,12 +312,23 @@ export function QueuePanel({
             {records.map((r) => (
               <option key={r.runId} value={r.runId}>
                 {new Date(r.createdAt).toLocaleString('zh-CN')} ·{' '}
-                {r.chapterWorkflow?.queue?.entries.length} 章 · {r.actualModel}
+                {r.chapterWorkflow?.queue?.entries.length} 章 · {r.actualModel}{' '}
+                {r.status === 'failed' ? '本章失败' : r.status === 'cancelled' ? '本章取消' : ''}
               </option>
             ))}
           </select>
         </label>
       )}
+      {prior?.chapterWorkflow?.phase === 'chapter' &&
+        (prior.status === 'failed' || prior.status === 'cancelled') && (
+          <button
+            type="button"
+            disabled={busy || input.disabled || !providerId}
+            onClick={() => void operate('retry')}
+          >
+            预览单章重跑
+          </button>
+        )}
       {prior?.chapterWorkflow?.queue && (
         <button
           type="button"
@@ -329,7 +349,7 @@ export function QueuePanel({
           <label>
             <input
               type="checkbox"
-              disabled={plan.resumed}
+              disabled={plan.resumed || !!plan.queue.retryOf}
               checked={!!plan.queue.carryPrevious}
               onChange={(e) => update({ carryPrevious: e.currentTarget.checked })}
             />
@@ -339,7 +359,7 @@ export function QueuePanel({
           <label>
             <input
               type="checkbox"
-              disabled={plan.resumed}
+              disabled={plan.resumed || !!plan.queue.retryOf}
               checked={!!plan.queue.pauseBetween}
               onChange={(e) => update({ pauseBetween: e.currentTarget.checked })}
             />
@@ -348,7 +368,7 @@ export function QueuePanel({
           <label>
             跳过一章
             <select
-              disabled={plan.resumed}
+              disabled={plan.resumed || !!plan.queue.retryOf}
               value={plan.queue.skipChapterId ?? ''}
               onChange={(e) => update({ skipChapterId: e.currentTarget.value || undefined })}
             >

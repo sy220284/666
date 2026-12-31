@@ -1,3 +1,4 @@
+import { createWorldforgeEditorSchema } from '../../packages/editor-core/src/index.js';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -8,6 +9,7 @@ import {
 describe('writing save request contract', () => {
   it('carries an immutable request context into metadata synchronization', () => {
     const editor = {} as Parameters<typeof createDraftSaveContext>[0]['editor'];
+    const schema = createWorldforgeEditorSchema();
     const context = createDraftSaveContext({
       projectId: 'project-1',
       chapterId: 'chapter-1',
@@ -15,7 +17,7 @@ describe('writing save request contract', () => {
       baseRevision: 3,
       editor,
       editorGeneration: 7,
-      documentFingerprint: '{"type":"doc"}',
+      requestDocument: schema.node('chapterDocument', null, [schema.node('paragraph')]),
       requestSnapshot: [
         {
           clientBlockId: 'client-1',

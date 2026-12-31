@@ -76,6 +76,16 @@ function editorFor(blocks: readonly DraftSnapshotEditorBlock[]) {
 }
 
 describe('request-bound persisted metadata synchronization', () => {
+  it('returns matched success without dispatching an unchanged metadata transaction', () => {
+    const request = [saved('client-a', null, '正文')];
+    const target = editorFor(request);
+    const server = [persisted('server-a', '正文', 'client-a')];
+    expect(synchronizePersistedBlockMetadata(target.editor, server, request)).toBe(true);
+    const unchangedState = target.state();
+    expect(synchronizePersistedBlockMetadata(target.editor, server, request)).toBe(true);
+    expect(target.state()).toBe(unchangedState);
+  });
+
   it('maps duplicate reordered text by the exact request client identity', () => {
     const request = [saved('client-a', null, '相同'), saved('client-b', null, '相同')];
     const target = editorFor([saved('client-b', null, '相同'), saved('client-a', null, '相同')]);

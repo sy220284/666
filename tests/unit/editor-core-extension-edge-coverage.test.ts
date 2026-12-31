@@ -8,11 +8,11 @@ import {
   createWorldforgeEditorExtensions,
   createWorldforgeEditorSchema,
   documentToTiptapJson,
-  synchronizePersistedBlockMetadata,
   assertEditorNodeMetadata,
   tiptapJsonToDraftSnapshot,
   type PersistedEditorBlock,
 } from '../../packages/editor-core/src/draft-document.js';
+import { synchronizePersistedBlockMetadata } from '../../packages/editor-core/src/persisted-metadata-sync.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 
 interface AttributeDefinition {
@@ -302,8 +302,8 @@ describe('editor core extension edge coverage', () => {
       locked: false,
       contentHash: null,
     };
-    expect(synchronizePersistedBlockMetadata(editor, [persisted])).toBe(true);
-    expect(state.doc.firstChild?.attrs.headingLevel).toBe(2);
+    expect(synchronizePersistedBlockMetadata(editor, [persisted], [])).toBe(true);
+    expect(state.doc.firstChild?.attrs.headingLevel).toBe(4);
 
     expect(
       documentToTiptapJson([

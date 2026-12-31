@@ -9,6 +9,7 @@ const groups = [
     'project-planning.spec.ts',
     'candidate-preview.spec.ts',
     'm8-07-chinese-experience.spec.ts',
+    'long-chapter-performance.spec.ts',
     'scene-beat.spec.ts',
     'daily-writing-ui-refinement.spec.ts',
     'state-proposal-valid-until.spec.ts',

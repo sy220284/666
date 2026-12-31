@@ -2,7 +2,7 @@ import { useCallback, useState, type MutableRefObject } from 'react';
 
 import type { Chapter } from '@worldforge/contracts';
 import {
-  calculateWritingStatistics,
+  calculateDocumentWritingStatistics,
   selectedWorldforgeBlockLocked,
   type Editor,
 } from '@worldforge/editor-core';
@@ -35,11 +35,7 @@ export function useWritingMetrics(
       return;
     }
     setStatistics(
-      calculateWritingStatistics(
-        instance.getText({ blockSeparator: '\n' }),
-        instance.state.doc.childCount,
-        activeChapter.current?.targetWordMax,
-      ),
+      calculateDocumentWritingStatistics(instance.state.doc, activeChapter.current?.targetWordMax),
     );
   }, [activeChapter, editor]);
   const clearStatistics = useCallback(() => setStatistics(EMPTY_STATISTICS), []);

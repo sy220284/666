@@ -333,12 +333,10 @@ export interface WorldforgeBridge {
       input: GenerationStartInput,
     ) => Promise<CommandResult<{ readonly run: GenerationRun; readonly taskId: string }>>;
     readonly getRun: (projectId: string, runId: string) => Promise<CommandResult<GenerationRun>>;
-    readonly listRuns: (
-      input: GenerationListRunsInput,
-    ) => Promise<
+    readonly listRuns: (input: GenerationListRunsInput) => Promise<
       CommandResult<{
         readonly runs: readonly GenerationRun[];
-        readonly modelEvaluations?: readonly ModelEvaluationReport[];
+        readonly modelEvaluations?: readonly ModelEvaluationReport[] | undefined;
       }>
     >;
     readonly cancel: (input: GenerationCancelInput) => Promise<CommandResult<GenerationRun>>;

@@ -87,7 +87,7 @@ test('统一工作台无障碍覆盖首页、弹窗焦点、写作及护眼与�
       await expect(page.locator('[data-settings-dialog]')).toBeVisible();
       await page.locator('[data-settings-navigation="appearance"]').click();
       await expect(page.locator('[data-theme-id]')).toHaveCount(0);
-      await page.locator('[data-theme-variant]').selectOption(variant);
+      await page.locator(`[data-study-theme="${variant}"]`).click();
       await page.locator('input[data-theme-seal-text="true"]').fill('落笔生花');
       await page.locator('[data-reduce-motion]').check();
       await page.locator('[data-save-appearance]').click();

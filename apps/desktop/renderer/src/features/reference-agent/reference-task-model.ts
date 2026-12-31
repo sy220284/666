@@ -5,7 +5,7 @@ import { authorStageLabel, authorTaskLabel } from '../../shell/task-bar-model.js
 
 export type ReferenceTaskRoute =
   'planning' | 'candidates' | 'checks' | 'canon' | 'journal' | 'recovery' | 'research' | 'versions';
-export type ReferenceTaskFilter = 'all' | 'active' | 'succeeded' | 'attention';
+export type ReferenceTaskFilter = 'all' | 'running' | 'queued' | 'succeeded' | 'attention';
 
 export interface ReferenceTaskTarget {
   readonly projectId: string | null;
@@ -261,8 +261,8 @@ export function referenceTaskMatchesFilter(
     )
   )
     return false;
-  if (filter === 'active') return active(record.status);
-  if (filter === 'succeeded') return record.status === 'succeeded';
+  if (filter === 'running' || filter === 'queued' || filter === 'succeeded')
+    return record.status === filter;
   if (filter === 'attention')
     return record.status === 'failed' || record.status === 'cancelled' || record.partialAvailable;
   return true;

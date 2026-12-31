@@ -97,28 +97,6 @@ export function ReferenceProjectsPage(props: ReferenceProjectsPageProps) {
           </h1>
           <p>按分类整理作品，回到上次写作的地方。</p>
         </div>
-        <div className="reference-projects__heading-actions">
-          <button
-            className="quiet-button"
-            type="button"
-            disabled={pending || sessionOpen}
-            title={sessionOpen ? '请先关闭当前作品' : undefined}
-            onClick={() => props.onOpenSelected(false)}
-          >
-            <WorkbenchIcon name="folder" />
-            打开作品
-          </button>
-          <button
-            className="primary-button"
-            type="button"
-            disabled={pending || sessionOpen}
-            title={sessionOpen ? '请先关闭当前作品' : undefined}
-            onClick={props.onNewProject}
-          >
-            <WorkbenchIcon name="plus" />
-            新建创作
-          </button>
-        </div>
       </header>
       <div className="reference-projects__toolbar">
         <nav className="reference-projects__filters" aria-label="作品分类">
@@ -145,6 +123,28 @@ export function ReferenceProjectsPage(props: ReferenceProjectsPageProps) {
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
+        <div className="reference-projects__heading-actions">
+          <button
+            className="quiet-button"
+            type="button"
+            disabled={pending || sessionOpen}
+            title={sessionOpen ? '请先关闭当前作品' : undefined}
+            onClick={() => props.onOpenSelected(false)}
+          >
+            <WorkbenchIcon name="folder" />
+            打开作品
+          </button>
+          <button
+            className="primary-button"
+            type="button"
+            disabled={pending || sessionOpen}
+            title={sessionOpen ? '请先关闭当前作品' : undefined}
+            onClick={props.onNewProject}
+          >
+            <WorkbenchIcon name="plus" />
+            新建创作
+          </button>
+        </div>
       </div>
       {props.message || categoryMessage ? (
         <p className="reference-projects__message" role="status" aria-live="polite">

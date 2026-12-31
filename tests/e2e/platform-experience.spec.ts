@@ -83,7 +83,7 @@ async function captureStudyPages(page: Page, viewport: ViewportProfile) {
   await openPrimaryNavigation(page, 'settings');
   await page.locator('[data-settings-navigation="appearance"]').click();
   await page.locator('[data-study-theme="light"]').click();
-  await expect(page.locator('[data-theme-variant]')).toHaveValue('light');
+  await expect(page.locator('[data-study-theme="light"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-save-settings]').click();
   await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', 'light');
   for (const id of [
@@ -114,8 +114,32 @@ async function captureStudyPages(page: Page, viewport: ViewportProfile) {
     });
     expect(await banner.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
     if (id === 'agents') await expect(page.locator('.reference-agent-emblem')).toHaveCount(6);
-    if (id === 'tasks')
-      await expect(page.getByRole('searchbox', { name: '搜索任务' })).toBeVisible();
+    if (id === 'tasks') {
+      const search = page.getByRole('searchbox', { name: '搜索任务' });
+      const controls = page.locator('.reference-task-filters');
+      await expect(controls.locator('.study-count')).toHaveCount(5);
+      await controls.getByRole('button', { name: /等待中/ }).click();
+      await search.fill('无匹配任务-验收');
+      await page.getByRole('button', { name: '清除筛选' }).click();
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue('');
+      await expect(controls.getByRole('button', { name: /全部/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    }
+    if (id === 'materials' || id === 'knowledge') {
+      await expect(page.locator('[data-reference-assets-page] h1')).toHaveCount(1);
+    }
+    if (id === 'settings') {
+      const samples = page.locator('.study-sample');
+      await expect(samples).toHaveCount(4);
+      expect(
+        await samples.evaluateAll(
+          (nodes) => new Set(nodes.map((n) => getComputedStyle(n).backgroundColor)).size,
+        ),
+      ).toBe(4);
+    }
     await captureScreenshot(page, viewport, `${id}-light`);
   }
 }
@@ -214,7 +238,7 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
     await expect(page.locator('[data-settings-dialog]')).toBeVisible();
     await page.locator('[data-settings-navigation="appearance"]').click();
     await expect(page.locator('[data-theme-id]')).toHaveCount(0);
-    await page.locator('[data-theme-variant]').selectOption('dark');
+    await page.locator('[data-study-theme="dark"]').click();
     await page.locator('[data-save-settings]').click();
     await expect(page.locator('body')).toHaveAttribute('data-theme', 'theme-a');
     await expect(page.locator('body')).toHaveAttribute('data-visual-theme-variant', 'dark');

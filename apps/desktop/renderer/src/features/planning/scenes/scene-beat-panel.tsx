@@ -238,7 +238,10 @@ export function SceneBeatPanel({
               if (source) void moveWithinChapter(source, beat.id);
             }}
           >
-            <div>
+            <div className="scene-beat-heading">
+              <span className="scene-beat-number" aria-label={'第' + (index + 1) + '场'}>
+                {String(index + 1).padStart(2, '0')}
+              </span>
               <strong>{beat.title}</strong>
               <span>
                 {authorSceneBeatTypeLabel(beat.beatType)} · {beat.wordTargetPercent}%

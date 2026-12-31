@@ -54,6 +54,7 @@ function ReferenceMaterialsContent(
   const [selectedNoteId, setSelectedNoteId] = useState(props.selectedNoteId ?? null);
   return (
     <ResearchWorkbench
+      embedded
       bridge={props.bridge}
       projectId={props.project.projectId}
       readOnly={props.project.databaseMode !== 'read-write'}
@@ -125,6 +126,8 @@ function ReferenceKnowledgeOverview(
   const [chapterId, setChapterId] = useState(props.selectedChapterId ?? '');
   const characters =
     entities.data?.entities.filter((entity) => entity.entityType === 'character') ?? [];
+  const offerCharacter =
+    entities.data && !characters.length && props.project.databaseMode === 'read-write';
   const selectedEntity =
     characters.find((entity) => entity.id === entityId) ?? characters[0] ?? null;
   const chapters = structure.data?.volumes.flatMap((volume) => volume.chapters) ?? [];
@@ -164,14 +167,17 @@ function ReferenceKnowledgeOverview(
         <button
           type="button"
           className="quiet-button"
-          onClick={() => props.onNavigateReference('settings-management')}
+          onClick={() =>
+            props.onNavigateReference(offerCharacter ? 'characters' : 'settings-management')
+          }
         >
-          管理设定
+          {offerCharacter ? '前往角色库添加人物' : '管理设定'}
         </button>
         <ReferenceResourceFeedback resource={entities} label="人物" />
         <ReferenceResourceFeedback resource={structure} label="章节" />
       </div>
       <StoryKnowledgePanel
+        embedded
         bridge={props.bridge}
         projectId={props.project.projectId}
         readOnly={props.project.databaseMode !== 'read-write'}

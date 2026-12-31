@@ -161,7 +161,7 @@ describe('素材与知识页真实入口', () => {
     );
     expect(observed.calls.at(-1)).toMatchObject({
       name: 'research',
-      props: { projectId: project.projectId, selectedNoteId: 'note-1' },
+      props: { embedded: true, projectId: project.projectId, selectedNoteId: 'note-1' },
     });
   });
   it.each([
@@ -218,7 +218,7 @@ describe('素材与知识页真实入口', () => {
     expect(html).toContain('全书');
     expect(observed.calls.at(-1)).toMatchObject({
       name: 'knowledge',
-      props: { projectId: project.projectId, selectedChapterId: 'chapter-1' },
+      props: { embedded: true, projectId: project.projectId, selectedChapterId: 'chapter-1' },
     });
   });
 });

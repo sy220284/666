@@ -126,7 +126,7 @@ async function applyTheme(
   await expect(page.locator('[data-settings-dialog]')).toBeVisible();
   await page.locator('[data-settings-navigation="appearance"]').click();
   await expect(page.locator('[data-theme-id]')).toHaveCount(0);
-  await page.locator('[data-theme-variant]').selectOption(variant);
+  await page.locator(`[data-study-theme="${variant}"]`).click();
   if (sealText !== null) {
     await page.locator('input[data-theme-seal-text="true"]').fill(sealText);
   }

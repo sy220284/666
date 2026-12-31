@@ -1,3 +1,100 @@
+/* Align destinations inside the shared shell, without changing the writing canvas. */
+:is(
+  .reference-agent-page,
+  .reference-projects,
+  .reference-assets-page,
+  .reference-skills-page,
+  .react-settings-page
+):has(> [data-study-banner]) {
+  width: 100%;
+  max-width: 1680px;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 0;
+  gap: var(--space-5);
+}
+:is(
+    .reference-agent-page,
+    .reference-projects,
+    .reference-assets-page,
+    .reference-skills-page,
+    .react-settings-page
+  )
+  :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  border-color: var(--color-border-strong);
+}
+:is(
+    .reference-agent-page,
+    .reference-projects,
+    .reference-assets-page,
+    .reference-skills-page,
+    .react-settings-page
+  )
+  :focus-visible {
+  outline: 2px solid var(--color-accent-primary);
+  outline-offset: 3px;
+}
+.reference-agent-connection > div:first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reference-agent-connection .quiet-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.reference-skills-toolbar .reference-skills-search {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.reference-agent-role__head {
+  gap: var(--space-2) var(--space-4);
+}
+.reference-agent-role .reference-agent-emblem {
+  width: clamp(72px, 8vw, 132px);
+}
+.study-count {
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: var(--space-1);
+}
+.reference-task-filters .quiet-button {
+  min-height: var(--control-height);
+}
+.reference-task-empty {
+  background: var(--color-bg-paper);
+  border-radius: var(--radius-lg);
+  padding: var(--space-7);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+}
+.reference-task-empty :is(h2, p) {
+  margin: 0;
+}
+.reference-projects__toolbar .reference-projects__search {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.reference-projects__heading-actions {
+  flex-wrap: wrap;
+}
+.reference-assets-content .research-workbench {
+  padding: 0;
+  gap: var(--space-3);
+}
+.study-reference-status {
+  color: var(--color-accent-primary);
+  font-weight: 600;
+}
+.research-workbench__relations[hidden] {
+  display: none;
+}
+@media (min-width: 1181px) {
+  .research-workbench__grid[data-has-note='false'] {
+    grid-template-columns: minmax(210px, 0.7fr) minmax(0, 2.3fr);
+  }
+}
 /* The same study illustration frames each destination. Keep the writing canvas quiet. */
 header[data-study-banner] {
   position: relative;
@@ -8,7 +105,7 @@ header[data-study-banner] {
   justify-content: space-between;
   gap: var(--space-4);
   min-width: 0;
-  min-height: clamp(132px, 10vw, 174px);
+  min-height: clamp(120px, 9vw, 144px);
   padding: clamp(18px, 2vw, 32px);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
@@ -117,7 +214,7 @@ header[data-study-banner] p:not(.eyebrow) {
 .reference-agent-role .reference-agent-emblem {
   grid-row: 1 / span 2;
   position: relative;
-  width: clamp(68px, 6vw, 100px);
+
   height: auto;
   aspect-ratio: 1;
   border-radius: var(--radius-md);
@@ -165,7 +262,10 @@ header[data-study-banner] p:not(.eyebrow) {
   border-radius: 999px;
 }
 .reference-projects__grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(345px * var(--ui-scale))), 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(25%, calc(345px * var(--ui-scale)))), 1fr)
+  );
   align-items: stretch;
 }
 .reference-project-card__cover {
@@ -184,17 +284,20 @@ header[data-study-banner] p:not(.eyebrow) {
   border-radius: var(--radius-lg);
   padding: 16px;
 }
-.reference-scenes-panel [data-scene-beat-list] .scene-beat-card::before {
-  content: '';
-  height: 100px;
-  background: center 42% / cover url('../../assets/reference-cover-1.webp');
-  border-radius: var(--radius-md);
+.scene-beat-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
-.reference-scenes-panel .scene-beat-card:nth-child(3n + 2)::before {
-  background-image: url('../../assets/reference-cover-2.webp');
+.scene-beat-heading strong {
+  flex: 1 1 10rem;
+  font: 600 calc(20px * var(--ui-scale)) / 1.5 var(--font-display);
 }
-.reference-scenes-panel .scene-beat-card:nth-child(3n)::before {
-  background-image: url('../../assets/reference-cover-3.webp');
+.scene-beat-number {
+  font: 600 calc(26px * var(--ui-scale)) / 1.35 var(--font-display);
+  color: var(--color-accent-gold);
+  font-variant-numeric: tabular-nums;
 }
 .reference-scenes-panel .scene-beat-card .inline-actions {
   margin-top: auto;
@@ -217,7 +320,7 @@ header[data-study-banner] p:not(.eyebrow) {
 }
 .study-themes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
   gap: 10px;
 }
 .study-themes button {
@@ -232,25 +335,29 @@ header[data-study-banner] p:not(.eyebrow) {
   border-color: var(--color-accent-primary);
   box-shadow: inset 0 0 0 1px var(--color-accent-primary);
 }
-.study-themes button span {
-  height: 58px;
+.study-sample {
+  display: grid;
+  gap: var(--space-2);
+  text-align: start;
+  padding: var(--space-3);
+  background: var(--color-bg-paper);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  background: center 40% / cover url('../../assets/reference-cover-2.webp');
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-[data-study-theme='dark'] span {
-  filter: brightness(0.43) hue-rotate(185deg);
+.study-sample strong {
+  color: var(--color-text-primary);
+  font: 600 calc(19px * var(--ui-scale)) / 1.5 var(--font-display);
 }
-[data-study-theme='eye-care'] span {
-  filter: saturate(0.5) hue-rotate(55deg);
-}
-[data-study-theme='high-contrast'] span {
-  filter: grayscale(1) contrast(220%);
+.study-sample b {
+  color: var(--color-accent-primary);
 }
 body[data-visual-theme-variant='dark'] [data-study-banner]::before {
   opacity: 0.7;
 }
-body[data-visual-theme-variant='high-contrast']
-  :is([data-study-banner], .reference-scenes-panel .scene-beat-card)::before {
+body[data-visual-theme-variant='high-contrast'] [data-study-banner]::before {
   display: none;
 }
 @media (max-width: 980px) {
@@ -281,8 +388,7 @@ body[data-visual-theme-variant='high-contrast']
   }
 }
 @media (forced-colors: active) {
-  [data-study-banner]::before,
-  .reference-scenes-panel .scene-beat-card::before {
+  [data-study-banner]::before {
     display: none;
   }
   .study-themes button[aria-pressed='true'] {

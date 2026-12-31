@@ -29,6 +29,7 @@ interface ResearchEditingSnapshot {
 }
 
 interface ResearchWorkbenchProps {
+  readonly embedded?: boolean;
   readonly bridge: RendererBridgeAdapter;
   readonly projectId: string;
   readonly readOnly: boolean;
@@ -86,6 +87,7 @@ function selectedReferenceKeys(projectId: string): ReadonlySet<string> {
 }
 
 export function ResearchWorkbench({
+  embedded = false,
   bridge,
   projectId,
   readOnly,
@@ -538,8 +540,9 @@ export function ResearchWorkbench({
     setSelectedReferenceIds(new Set(next.map(researchReferenceKey)));
   };
 
+  const Container = embedded ? 'section' : 'main';
   return (
-    <main className="workspace-page research-workbench" data-testid="research-workbench">
+    <Container className="workspace-page research-workbench" data-testid="research-workbench">
       {returnLocation && onReturn ? (
         <section className="feature-card navigation-return" data-navigation-return role="status">
           <span>已从来源页面打开研究资料。</span>
@@ -557,9 +560,13 @@ export function ResearchWorkbench({
       ) : null}
       <header className="workspace-page__header feature-heading">
         <div>
-          <p className="eyebrow">本地研究资料</p>
-          <h1>研究资料</h1>
-          <p>收好灵感的出处，把资料连回故事。勾选的笔记与附件才会用于本次智能生成。</p>
+          {!embedded && <h1>研究资料</h1>}
+          <p className="study-reference-status" role="status">
+            {selectedReferenceIds.size
+              ? '本次参考已选 ' + selectedReferenceIds.size + ' 项'
+              : '本次生成未选用研究资料'}
+          </p>
+          <p>仅勾选的笔记或附件会作为本次参考，关联到章节不会自动选用。</p>
         </div>
         <div className="button-row">
           <button
@@ -588,7 +595,10 @@ export function ResearchWorkbench({
         {readOnly ? `只读作品 · ${notice}` : dirty ? `有未保存修改 · ${notice}` : notice}
       </p>
 
-      <section className="workspace-grid research-workbench__grid">
+      <section
+        className="workspace-grid research-workbench__grid"
+        data-has-note={Boolean(selected)}
+      >
         <aside className="panel research-workbench__list" aria-label="研究笔记列表">
           <div className="feature-card__heading">
             <h2>资料目录</h2>
@@ -847,7 +857,7 @@ export function ResearchWorkbench({
           )}
         </section>
 
-        <aside className="panel research-workbench__relations">
+        <aside hidden={!selected} className="panel research-workbench__relations">
           <div className="feature-card__heading">
             <h2>附件与关联</h2>
             {selected ? (
@@ -1026,6 +1036,6 @@ export function ResearchWorkbench({
           )}
         </aside>
       </section>
-    </main>
+    </Container>
   );
 }

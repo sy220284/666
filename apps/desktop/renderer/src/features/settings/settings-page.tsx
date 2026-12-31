@@ -436,16 +436,12 @@ function AppearanceSettings(props: SettingsPageProps) {
         <h2>外观与显示</h2>
         <p>以同一间书房的纸色与墨色，适应不同光线。界面缩放不改变正文内容和导出字号。</p>
       </header>
-      <div className="appearance-preview" aria-label="统一书房视觉">
-        <span className="appearance-preview__seal" aria-hidden="true">
-          文
-        </span>
-        <div>
-          <strong>秋日书房</strong>
-          <p>暖纸、深墨与朱红。让文字留在视线的中心。</p>
-        </div>
-      </div>
-      <div className="study-themes" role="group" aria-label="显示模式预览">
+      <div
+        className="study-themes"
+        role="group"
+        data-theme-variant={settings.themeVariant}
+        aria-label="显示模式预览"
+      >
         {variants.map((variant) => (
           <button
             type="button"
@@ -454,25 +450,18 @@ function AppearanceSettings(props: SettingsPageProps) {
             aria-pressed={settings.themeVariant === variant}
             onClick={() => chooseVariant(variant)}
           >
-            <span aria-hidden="true" />
-            {variantLabel(variant)}
+            <span className="study-sample" data-paper={variant} aria-hidden="true">
+              <strong>秋日书房</strong>
+              灯下摊开一本旧书。
+              <b>继续写作 →</b>
+            </span>
+            <span>
+              {settings.themeVariant === variant && <span aria-hidden="true">✓ </span>}
+              {variantLabel(variant)}
+            </span>
           </button>
         ))}
       </div>
-      <label>
-        <span>显示模式</span>
-        <select
-          data-theme-variant
-          value={settings.themeVariant}
-          onChange={(event) => chooseVariant(event.target.value as AppSettings['themeVariant'])}
-        >
-          {variants.map((variant) => (
-            <option key={variant} value={variant}>
-              {variantLabel(variant)}
-            </option>
-          ))}
-        </select>
-      </label>
       <label>
         <span>界面缩放</span>
         <select

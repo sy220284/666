@@ -41,10 +41,6 @@ export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
           <h1 id="reference-agent-heading">AI Agent 团队</h1>
           <p>{props.project?.name ?? '打开项目，开始创作'}</p>
         </div>
-        <button className="quiet-button" type="button" onClick={() => props.onNavigate('tasks')}>
-          <WorkbenchIcon name="tasks" />
-          任务队列{activeCount > 0 ? ` · ${activeCount}` : ''}
-        </button>
       </header>
       <div className="reference-agent-connection" aria-label="智能连接">
         <div>
@@ -62,6 +58,10 @@ export function ReferenceAgentPage(props: ReferenceAgentPageProps) {
                 : '规划、检查与版本管理可离线使用')}
           </span>
         </div>
+        <button className="quiet-button" type="button" onClick={() => props.onNavigate('tasks')}>
+          <WorkbenchIcon name="tasks" />
+          任务队列{activeCount > 0 ? ` · ${activeCount}` : ''}
+        </button>
         <button className="quiet-button" type="button" onClick={props.onOpenProviders}>
           {props.providers.length > 0 ? '连接设置' : '配置连接'}
           <WorkbenchIcon name="chevron" />

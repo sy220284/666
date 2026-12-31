@@ -182,7 +182,9 @@ describe('原图角色与任务页面可操作入口', () => {
     });
     await click(button(page.root, '已完成'));
     expect(content(page.root)).toContain('没有这类任务');
-    await click(button(page.root, '全部'));
+    expect(content(button(page.root, '待处理'))).toContain('1');
+    await click(button(page.root, '清除筛选'));
+    expect(button(page.root, '全部').props['aria-pressed']).toBe(true);
     expect(content(page.root)).toContain('正文建议稿');
     await click(button(page.root, '刷新'));
     expect(listRuns).toHaveBeenCalledTimes(2);

@@ -39,6 +39,7 @@ export function ReferenceSkillsPage(props: ReferenceSkillsPageProps) {
   const [category, setCategory] = useState<'all' | ReferenceSkillCategory>('all');
   const [query, setQuery] = useState('');
   const skills = filterReferenceSkills(category, query);
+  const search = useRef<HTMLInputElement>(null);
   return (
     <section className="reference-skills-page" aria-labelledby="reference-skills-title">
       <header className="reference-skills-heading" data-study-banner>
@@ -47,15 +48,6 @@ export function ReferenceSkillsPage(props: ReferenceSkillsPageProps) {
           <h1 id="reference-skills-title">技能中心</h1>
           <p>选一个工具，继续你的创作。</p>
         </div>
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => props.onNavigate('workflow')}
-          disabled={props.pending}
-        >
-          <WorkbenchIcon name="plan" />
-          自定义流程
-        </button>
       </header>
       <div className="reference-skills-toolbar">
         <div className="reference-skills-filters" aria-label="技能分类">
@@ -74,12 +66,22 @@ export function ReferenceSkillsPage(props: ReferenceSkillsPageProps) {
           <WorkbenchIcon name="search" />
           <input
             type="search"
+            ref={search}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索技能"
             aria-label="搜索技能"
           />
         </label>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => props.onNavigate('workflow')}
+          disabled={props.pending}
+        >
+          <WorkbenchIcon name="plan" />
+          自定义流程
+        </button>
       </div>
       <div className="reference-skills-context">
         <span>{props.projectId ? (props.projectName ?? '当前作品') : '未打开作品'}</span>
@@ -107,6 +109,7 @@ export function ReferenceSkillsPage(props: ReferenceSkillsPageProps) {
             onClick={() => {
               setQuery('');
               setCategory('all');
+              search.current?.focus();
             }}
           >
             查看全部

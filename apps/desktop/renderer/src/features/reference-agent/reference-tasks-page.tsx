@@ -31,7 +31,8 @@ export interface ReferenceTasksPageProps {
 
 const FILTERS: readonly { readonly id: ReferenceTaskFilter; readonly label: string }[] = [
   { id: 'all', label: '全部' },
-  { id: 'active', label: '进行中' },
+  { id: 'running', label: '进行中' },
+  { id: 'queued', label: '等待中' },
   { id: 'succeeded', label: '已完成' },
   { id: 'attention', label: '待处理' },
 ];
@@ -71,11 +72,13 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
     observed: queue.observed,
   });
   const visible = records.filter((record) => referenceTaskMatchesFilter(record, filter, query));
-  const running = records.filter((record) => record.status === 'running').length;
-  const queued = records.filter((record) => record.status === 'queued').length;
-  const attention = records.filter((record) =>
-    referenceTaskMatchesFilter(record, 'attention'),
-  ).length;
+  const search = useRef<HTMLInputElement>(null);
+  const filtered = filter !== 'all' || Boolean(query.trim());
+  const clearFilters = () => {
+    setQuery('');
+    setFilter('all');
+    search.current?.focus();
+  };
 
   return (
     <section
@@ -89,6 +92,33 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
           <h1 id="reference-task-heading">任务队列</h1>
           <p>{props.project?.name ?? '当前会话'}</p>
         </div>
+      </header>
+      <div className="reference-task-filters" aria-label="筛选任务">
+        {FILTERS.map((item) => (
+          <button
+            className="quiet-button"
+            type="button"
+            key={item.id}
+            aria-pressed={item.id === filter}
+            onClick={() => setFilter(item.id)}
+          >
+            {item.label}{' '}
+            <span className="study-count">
+              {records.filter((record) => referenceTaskMatchesFilter(record, item.id)).length}
+            </span>
+          </button>
+        ))}
+        <label className="study-task-search">
+          <WorkbenchIcon name="search" />
+          <input
+            aria-label="搜索任务"
+            placeholder="搜索任务、模型或状态"
+            type="search"
+            ref={search}
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+          />
+        </label>
         <div className="reference-task-heading-actions">
           <button
             className="quiet-button"
@@ -103,40 +133,6 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
             <WorkbenchIcon name="chevron" />
           </button>
         </div>
-      </header>
-      <div className="reference-task-summary" aria-label="任务统计">
-        <span>
-          <strong>{running}</strong>进行中
-        </span>
-        <span>
-          <strong>{queued}</strong>等待中
-        </span>
-        <span>
-          <strong>{attention}</strong>待处理
-        </span>
-      </div>
-      <div className="reference-task-filters" aria-label="筛选任务">
-        <label className="study-task-search">
-          <WorkbenchIcon name="search" />
-          <input
-            aria-label="搜索任务"
-            placeholder="搜索任务、模型或状态"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.currentTarget.value)}
-          />
-        </label>
-        {FILTERS.map((item) => (
-          <button
-            className="quiet-button"
-            type="button"
-            key={item.id}
-            aria-pressed={item.id === filter}
-            onClick={() => setFilter(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
       </div>
       {!coreAvailable && (
         <p className="reference-task-feedback" role="alert">
@@ -164,19 +160,25 @@ export function ReferenceTasksPage(props: ReferenceTasksPageProps) {
           <h2>
             {query.trim() ? '未找到匹配任务' : filter === 'all' ? '暂无任务' : '没有这类任务'}
           </h2>
-          {query.trim() && (
-            <button type="button" className="quiet-button" onClick={() => setQuery('')}>
-              清空搜索
+          {filtered ? (
+            <button type="button" className="quiet-button" onClick={clearFilters}>
+              清除筛选
             </button>
-          )}
-          {!props.project && (
-            <button
-              className="primary-button"
-              type="button"
-              onClick={() => props.onNavigate('projects')}
-            >
-              打开创作项目
-            </button>
+          ) : (
+            <>
+              <p>
+                {props.project
+                  ? '在写作页发起生成后，可在这里查看进度和结果。'
+                  : '打开作品后，可查看该作品的生成记录。'}
+              </p>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => props.onNavigate(props.project ? 'agents' : 'projects')}
+              >
+                {props.project ? '查看创作助手' : '打开创作项目'}
+              </button>
+            </>
           )}
         </div>
       )}

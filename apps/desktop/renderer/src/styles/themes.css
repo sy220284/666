@@ -1,6 +1,7 @@
 /* 一个秋山书房视觉系统，明暗与无障碍模式共用同一业务界面。 */
 @layer themes {
-  body[data-visual-theme-variant='dark'] {
+  body[data-visual-theme-variant='dark'],
+  .study-sample[data-paper='dark'] {
     color-scheme: dark;
     --color-bg-canvas: #1b1b18;
     --color-bg-paper: #26251f;
@@ -27,7 +28,8 @@
     --shadow-control: 0 2px 3px rgb(0 0 0 / 14%), inset 0 1px 0 rgb(255 236 199 / 9%);
   }
 
-  body[data-visual-theme-variant='eye-care'] {
+  body[data-visual-theme-variant='eye-care'],
+  .study-sample[data-paper='eye-care'] {
     color-scheme: light;
     --color-bg-canvas: #e6e7d6;
     --color-bg-paper: #f3f4e7;
@@ -45,7 +47,8 @@
     --color-nav-selected: #58643b;
   }
 
-  body[data-visual-theme-variant='high-contrast'] {
+  body[data-visual-theme-variant='high-contrast'],
+  .study-sample[data-paper='high-contrast'] {
     color-scheme: light;
     --color-bg-canvas: #fff;
     --color-bg-paper: #fff;

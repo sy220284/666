@@ -318,9 +318,8 @@ describe('M10 设置页父级交互覆盖', () => {
     );
     expect(renderer.root.findAll((node) => Boolean(node.props['data-theme-id']))).toHaveLength(0);
     await invoke(
-      control(renderer.root, 'select', (node) => Boolean(node.props['data-theme-variant'])),
-      'onChange',
-      { target: { value: 'dark' } },
+      control(renderer.root, 'button', (node) => node.props['data-study-theme'] === 'dark'),
+      'onClick',
     );
     await invoke(
       control(renderer.root, 'select', (node) => Boolean(node.props['data-ui-scale'])),
@@ -383,16 +382,31 @@ describe('M10 设置页父级交互覆盖', () => {
         'onClick',
       );
       expect(renderer.root.findAll((node) => Boolean(node.props['data-theme-id']))).toHaveLength(0);
-      const modes = control(renderer.root, 'select', (node) =>
-        Boolean(node.props['data-theme-variant']),
+      const modes = renderer.root.findAll(
+        (node) => node.type === 'button' && Boolean(node.props['data-study-theme']),
       );
-      expect(
-        modes.findAll((node) => node.type === 'option').map((node) => node.props['value']),
-      ).toEqual(['light', 'dark', 'eye-care', 'high-contrast']);
+      expect(modes.map((node) => node.props['data-study-theme'])).toEqual([
+        'light',
+        'dark',
+        'eye-care',
+        'high-contrast',
+      ]);
       expect(textContent(renderer.root)).not.toContain('安静编辑部');
       expect(textContent(renderer.root)).not.toContain('水墨印章');
       for (const themeVariant of ['light', 'dark', 'eye-care', 'high-contrast'] as const) {
-        await invoke(modes, 'onChange', { target: { value: themeVariant } });
+        await invoke(
+          control(
+            renderer.root,
+            'button',
+            (node) => node.props['data-study-theme'] === themeVariant,
+          ),
+          'onClick',
+        );
+        expect(
+          modes
+            .filter((node) => node.props['aria-pressed'])
+            .map((node) => node.props['data-study-theme']),
+        ).toEqual([themeVariant]);
         await invoke(form(renderer.root, 'appearance'), 'onSubmit', { preventDefault: vi.fn() });
         expect(input.onSaveSettings).toHaveBeenLastCalledWith({
           themeId,

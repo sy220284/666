@@ -1,3 +1,4 @@
+import { authorConfirm } from '../../runtime/author-dialog.js';
 import type { MemoryRecallSelection } from '@worldforge/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -408,6 +409,7 @@ export function CandidateReviewPanel({
   const startGeneration = async (
     continuationOfRunId: string | null = null,
     intentOverride: GenerationIntent | null = null,
+    rewriteChapter = false,
   ): Promise<void> => {
     if (workflowBusy) return;
     generationEpoch.current += 1;
@@ -439,6 +441,13 @@ export function CandidateReviewPanel({
       mergeCandidateIds,
       mergeBeatSources,
       getRewriteSelectionAnchor,
+      rewriteChapter,
+      confirmRewrite: (paragraphs, characters) =>
+        authorConfirm({
+          title: rewriteChapter ? '确认改写整章' : '确认改写选区',
+          message: `本次改写 ${paragraphs} 段，共 ${characters} 个字符。结果先存为建议稿，原文保持不变。`,
+          confirmLabel: '开始改写',
+        }),
       continuationOfRunId,
       intentOverride,
       setPending,
@@ -658,6 +667,7 @@ export function CandidateReviewPanel({
           setSelectedSkeletonId(nextCandidateId);
           setAcknowledgeStaleSkeleton(false);
         }}
+        onRewriteChapter={() => void startGeneration(null, null, true)}
         onStartGeneration={() => void startGeneration()}
         onTargetCharactersChange={setTargetCharacters}
         onTendencyChange={setTendency}

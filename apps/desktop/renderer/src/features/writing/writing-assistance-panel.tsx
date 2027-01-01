@@ -8,6 +8,7 @@ import {
 } from '../../presentation/author-value-format.js';
 import { RequestGeneration } from '../../runtime/request-generation.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
+import { ChapterReader } from './chapter-reader.js';
 import { loadWritingAssistance, type WritingAssistanceView } from './writing-assistance.js';
 
 interface WritingAssistancePanelProps {
@@ -241,6 +242,14 @@ export function WritingAssistancePanel({
 
           <details className="writing-assistance__disclosure">
             <summary>上一章结尾</summary>
+            <ChapterReader
+              key={projectId + chapterId}
+              bridge={bridge}
+              projectId={projectId}
+              previousId={
+                view?.chapterId === chapterId ? view.previousEnding?.chapterId : undefined
+              }
+            />
             {view.previousEnding?.text ? (
               <>
                 <p>

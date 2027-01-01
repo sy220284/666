@@ -4,6 +4,7 @@ import type { Editor } from '@worldforge/editor-core';
 import { sha256Text } from './selection-text-hash.js';
 
 interface PersistedEditorSelection {
+  readonly selectedText?: string;
   readonly from: number;
   readonly to: number;
   readonly anchorPath?: readonly number[];
@@ -22,91 +23,92 @@ export async function captureRewriteSelectionAnchor(
 ): Promise<RewriteSelectionAnchor | null> {
   const selection = instance.state.selection;
   if (selection.empty) return null;
-  const blockAt = (position: typeof selection.$from) => {
-    for (let depth = position.depth; depth >= 1; depth -= 1) {
-      const node = position.node(depth);
-      const attributes = node.attrs as Record<string, unknown>;
-      if (
-        typeof attributes.logicalBlockId === 'string' &&
-        typeof attributes.contentHash === 'string'
-      ) {
-        return { depth, node, attributes };
-      }
-    }
-    return null;
-  };
-  const start = blockAt(selection.$from);
-  const end = blockAt(selection.$to);
-  if (
-    !start ||
-    !end ||
-    start.attributes.logicalBlockId !== end.attributes.logicalBlockId ||
-    start.attributes.locked === true
-  ) {
-    return null;
-  }
-  const selectionStart = selection.from - selection.$from.start(start.depth);
-  const selectionEnd = selection.to - selection.$to.start(end.depth);
-  const selectedText = start.node.textContent.slice(selectionStart, selectionEnd);
-  if (!selectedText) return null;
-  return {
-    projectId,
-    chapterId: chapter.id,
-    draftId: draft.draftId,
-    baseRevision: draft.revision,
-    logicalBlockId: String(start.attributes.logicalBlockId),
-    expectedBlockHash: String(start.attributes.contentHash),
-    selectionStart,
-    selectionEnd,
-    selectedTextHash: await sha256Text(selectedText),
-  };
+  return selectedRange(projectId, chapter, draft, selection.from, selection.to, instance);
 }
 
-/**
- * The writing workbench is remounted when entering Candidate review. Reconstruct the last editor
- * selection against the freshly re-opened saved Draft instead of silently widening a lost
- * selection to every unlocked block.
- */
 export async function capturePersistedRewriteSelectionAnchor(
   projectId: string,
   chapter: Chapter,
   draft: DraftDocument,
 ): Promise<RewriteSelectionAnchor | null> {
   const remembered = getPersistedEditorSelection(projectId, chapter.id);
-  if (!remembered || remembered.from === remembered.to) return null;
-  const from = Math.min(remembered.from, remembered.to);
-  const to = Math.max(remembered.from, remembered.to);
-  let documentOffset = 0;
+  if (!remembered) return null;
+  return selectedRange(
+    projectId,
+    chapter,
+    draft,
+    remembered.from,
+    remembered.to,
+    undefined,
+    remembered.selectedText,
+  );
+}
 
-  for (const block of draft.blocks) {
+async function selectedRange(
+  projectId: string,
+  chapter: Chapter,
+  draft: DraftDocument,
+  a: number,
+  b: number,
+  editor?: Editor,
+  expectedText?: string,
+): Promise<RewriteSelectionAnchor | null> {
+  const from = Math.min(a, b);
+  const to = Math.max(a, b);
+  if (from === to || from < 1) return null;
+  const parts = [];
+  const fragments: string[] = [];
+  let offset = 0;
+  const document = editor?.state.doc;
+  for (const [index, block] of draft.blocks.entries()) {
     if (block.blockType === 'separator') {
-      documentOffset += 1;
+      if (from <= offset && to > offset) return null;
+      offset += 1;
       continue;
     }
-    const contentStart = documentOffset + 1;
-    const contentEnd = contentStart + block.text.length;
-    if (from >= contentStart && to <= contentEnd) {
-      if (block.locked || !block.contentHash) return null;
-      const selectionStart = from - contentStart;
-      const selectionEnd = to - contentStart;
-      const selectedText = block.text.slice(selectionStart, selectionEnd);
-      if (!selectedText) return null;
-      return {
-        projectId,
-        chapterId: chapter.id,
-        draftId: draft.draftId,
-        baseRevision: draft.revision,
-        logicalBlockId: block.logicalBlockId,
-        expectedBlockHash: block.contentHash,
-        selectionStart,
-        selectionEnd,
-        selectedTextHash: await sha256Text(selectedText),
-      };
+    const start = offset + 1;
+    const end = start + block.text.length;
+    offset = end + 1;
+    if (to <= start) break;
+    if (from >= end) continue;
+    if (block.locked || !block.contentHash || parts.length >= 500) return null;
+    if (document) {
+      const node = document.maybeChild(index);
+      if (
+        !node ||
+        node.attrs.logicalBlockId !== block.logicalBlockId ||
+        node.textContent !== block.text ||
+        node.attrs.locked
+      )
+        return null;
     }
-    documentOffset += block.text.length + 2;
+    const selectionStart = Math.max(0, from - start);
+    const selectionEnd = Math.min(to, end) - start;
+    const text = block.text.slice(selectionStart, selectionEnd);
+    if (!text) return null;
+    fragments.push(text);
+    parts.push({
+      logicalBlockId: block.logicalBlockId,
+      expectedBlockHash: block.contentHash,
+      selectionStart,
+      selectionEnd,
+      selectedTextHash: sha256Text(text),
+    });
   }
-
-  return null;
+  if (expectedText !== undefined && fragments.join('\n\n') !== expectedText) return null;
+  if (!parts.length || to > offset) return null;
+  const [first, ...following] = await Promise.all(
+    parts.map(async (part) => ({ ...part, selectedTextHash: await part.selectedTextHash })),
+  );
+  if (!first) return null;
+  return {
+    projectId,
+    chapterId: chapter.id,
+    draftId: draft.draftId,
+    baseRevision: draft.revision,
+    ...first,
+    ...(following.length ? { following } : {}),
+  };
 }
 
 function selectionKey(projectId: string, chapterId: string): string {
@@ -155,7 +157,9 @@ export function clampEditorTextSelection(
 }
 
 function captureEditorSelection(instance: Editor): PersistedEditorSelection {
+  const { from, to } = instance.state.selection;
   const persisted: PersistedEditorSelection = {
+    ...(from !== to ? { selectedText: instance.state.doc.textBetween(from, to, '\n\n') } : {}),
     from: instance.state.selection.from,
     to: instance.state.selection.to,
   };
@@ -186,6 +190,7 @@ export function persistEditorSelection(
   if (
     !captured.anchorPath &&
     existing?.anchorPath &&
+    existing.selectedText === captured.selectedText &&
     existing.from === captured.from &&
     existing.to === captured.to
   ) {

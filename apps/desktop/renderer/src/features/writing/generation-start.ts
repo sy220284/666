@@ -46,6 +46,8 @@ interface GenerationStartInput {
   readonly mergeMappingMode: MergeMappingMode;
   readonly mergeCandidateIds: ReadonlySet<string>;
   readonly mergeBeatSources: Readonly<Record<string, string>>;
+  readonly rewriteChapter?: boolean;
+  readonly confirmRewrite?: (paragraphs: number, characters: number) => Promise<boolean>;
   readonly getRewriteSelectionAnchor: () => Promise<RewriteSelectionAnchor | null>;
   readonly continuationOfRunId: string | null;
   readonly intentOverride: GenerationIntent | null;
@@ -87,7 +89,7 @@ export async function startGenerationTask(input: GenerationStartInput): Promise<
       };
       if (!continuationOfRunId && !intentOverride && !validateGenerationInput(guardedInput)) return;
       if (!scope.isCurrent()) return;
-      input.setStatus('正在校验权威输入并组装约束…');
+      input.setStatus('正在整理本次创作资料…');
       const intent = await buildGenerationIntent(guardedInput);
       if (!intent || !scope.isCurrent()) return;
       input.setLastIntent(intent);
@@ -280,11 +282,41 @@ export function buildChapterIntent(
 }
 
 async function buildRewriteIntent(input: GenerationStartInput): Promise<GenerationIntent | null> {
-  const anchor = await input.getRewriteSelectionAnchor();
-  const eligible = input.draft.blocks.filter((block) => !block.locked && block.contentHash);
+  const anchor = input.rewriteChapter ? null : await input.getRewriteSelectionAnchor();
+  if (!anchor && !input.rewriteChapter) {
+    input.setStatus('请重新选择要改写的正文，选区不能跨过锁定段落或分隔线。');
+    return null;
+  }
+  const eligible = input.draft.blocks.filter(
+    (block) => !block.locked && block.contentHash && block.blockType !== 'separator',
+  );
   if (!anchor && eligible.length === 0) {
     input.setStatus('没有可改写的未锁定正文段落。');
     return null;
+  }
+  if (!anchor && (eligible.length !== input.draft.blocks.length || eligible.length > 500)) {
+    input.setStatus('整章改写需要连续的正文。请避开锁定段落和分隔线，每次选择不超过 500 段。');
+    return null;
+  }
+  if (input.confirmRewrite) {
+    const ranges = anchor ? [anchor, ...(anchor.following ?? [])] : [];
+    const texts = anchor
+      ? ranges.map(
+          (range) =>
+            input.draft.blocks
+              .find((b) => b.logicalBlockId === range.logicalBlockId)
+              ?.text.slice(range.selectionStart, range.selectionEnd) ?? '',
+        )
+      : eligible.map((b) => b.text);
+    if (
+      !(await input.confirmRewrite(
+        texts.length,
+        texts.reduce((count, text) => count + Array.from(text).length, 0),
+      ))
+    ) {
+      input.setStatus('已取消改写，未发送正文。');
+      return null;
+    }
   }
   return {
     runType: 'rewrite',

@@ -1,0 +1,20 @@
+import { describe, it, expect } from 'vitest';
+import { reviewText } from '../../apps/desktop/renderer/src/features/writing/manuscript-review.js';
+describe('当前稿本地核对', () => {
+  it('按编辑位置定位，跨段配对，保留锁定标记', () => {
+    const items = reviewText([
+      { from: 1, text: '“甲', locked: false },
+      { from: 5, text: '乙”', locked: false },
+      { from: 9, text: '乙”', locked: true },
+    ]);
+    expect(items.map((item) => item.from)).toEqual([9, 10]);
+    expect(items.every((item) => item.locked)).toBe(true);
+  });
+  it('保留中文和表情，分开预览缩进和字母数字转换', () => {
+    const lines = [{ from: 3, text: '  甲Ａ２🌸  ', locked: false }];
+    expect(reviewText(lines, 'width')[0]?.after).toBe('  甲A2🌸  ');
+    expect(reviewText(lines, 'indent')[0]?.after).toBe('　　甲Ａ２🌸');
+    expect(reviewText(lines, 'trim')[0]?.after).toBe('甲Ａ２🌸');
+    expect(reviewText(lines)[0]?.from).toBe(10);
+  });
+});

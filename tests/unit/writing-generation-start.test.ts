@@ -220,7 +220,23 @@ describe('Writing生成启动编排', () => {
       scope: { scopeType: 'selection', anchor },
     });
 
-    const blocks = setup({ generationMode: 'rewrite' });
+    const empty = setup({ generationMode: 'rewrite' });
+    await startGenerationTask(empty.input);
+    expect(empty.start).not.toHaveBeenCalled();
+    expect(empty.statuses.at(-1)).toContain('重新选择');
+    const cancel = setup({
+      generationMode: 'rewrite',
+      rewriteChapter: true,
+      draft: { ...empty.input.draft, blocks: [{ ...empty.input.draft.blocks[0]!, text: '甲乙' }] },
+      confirmRewrite: async () => false,
+    });
+    await startGenerationTask(cancel.input);
+    expect(cancel.start).not.toHaveBeenCalled();
+    const blocks = setup({
+      generationMode: 'rewrite',
+      rewriteChapter: true,
+      draft: { ...empty.input.draft, blocks: empty.input.draft.blocks.slice(0, 1) },
+    });
     await startGenerationTask(blocks.input);
     expect(blocks.intents[0]).toMatchObject({
       scope: {
@@ -232,6 +248,7 @@ describe('Writing生成启动编排', () => {
 
     const unavailable = setup({
       generationMode: 'rewrite',
+      rewriteChapter: true,
       draft: { draftId: 'draft-a', revision: 1, blocks: [] } as StartInput['draft'],
     });
     await startGenerationTask(unavailable.input);

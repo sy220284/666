@@ -55,6 +55,13 @@ export function QuickIdea({
         aria-label="本章灵感"
         placeholder="记录一个线索或人物想法"
         rows={3}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+          event.stopPropagation();
+          if (event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          void save();
+        }}
         maxLength={8000}
         disabled={pending}
         value={text}

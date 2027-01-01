@@ -9,10 +9,11 @@ import type {
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
 import { ChapterWorkflowSession } from '../../apps/desktop/renderer/src/features/writing/chapter-workflow-controller.js';
 import { contractInput } from './strict-test-doubles.js';
-const success = <T>(data: T) => ({ state: 'success' as const, data });
+const success = <T,>(data: T) => ({ state: 'success' as const, data });
 export function workflowHarness(
   options: {
     malformed?: boolean;
+    opinionOnly?: boolean;
     ungrounded?: boolean;
     alwaysIssue?: boolean;
     failReview?: boolean;
@@ -97,8 +98,8 @@ export function workflowHarness(
           doc.blocks[0]!.text === '他实力不济。' || options.alwaysIssue
             ? [
                 {
-                  type: 'character_intention',
-                  severity: 'high',
+                  type: options.opinionOnly ? 'semantic.voice' : 'semantic.character_motivation',
+                  severity: options.opinionOnly ? 'medium' : 'high',
                   candidateBlockId: doc.blocks[0]!.candidateBlockId,
                   quote: doc.blocks[0]!.text,
                   rangeHint: options.ungrounded
@@ -108,8 +109,8 @@ export function workflowHarness(
                   suggestion: '保留作者安排，改为故意认输。',
                   confidence: 0.9,
                   evidenceIds: ['plan:1'],
-                  currentEvidenceIds: ['plan:1'],
-                  conflictEvidenceIds: [],
+                  currentEvidenceIds: options.opinionOnly ? ['plan:1'] : [],
+                  conflictEvidenceIds: options.opinionOnly ? [] : ['plan:1'],
                 },
               ]
             : [],

@@ -345,7 +345,7 @@ const chapterExecutionInstructions =
   '仅在作者选定的骨架有明确安排时参考transitionToNext、endingHook和tendency，空字段不构成要求；risks是需要规避的问题，不是应写入正文的事件。' +
   '若骨架含branchAnalysis，仅把本章节拍关联的前置铺垫和揭示决策用于正文；projectedConsequences、nextGoal、readerExpectation是后续预期，不可提前写成已发生事实。' +
   'titleSuggestion只用于理解本章方向，不强制输出标题。不得把隐藏动机直接写成其他人物已知信息。' +
-  '文风画像中的统计特征仅供参考；按当前场景选择适用的样本，不因不同场景推断全局作者偏好。' +
+  '仅按作者选择的文风说明和场景要求写作，不推断全局作者偏好。' +
   '存在续写片段时从片段结尾推进未兑现的节拍，不重复已保存的正文。';
 
 export const chapterPrompt = definePrompt<ProductionChapterPromptInput, ChapterCandidateOutput>(
@@ -452,9 +452,13 @@ export const validatePromptV2 = validationPrompt(
   '你是小说连续性审阅员。确定性规则已先行运行；你只补充无法机械判断的语义问题，包括人物行为或语言偏离已确认设定、使用尚未知情的信息、人物关系无过渡跳变、伏笔提前泄露、世界规则冲突和因果链缺环。每条必须同时引用正文或权威事实证据，使用“可能”和“建议核对”等审慎措辞；无证据不得标为高风险；不修改正文或设定。',
 );
 
+const reviewCategories =
+  'type 仅使用适用的协议标识 semantic.canon、semantic.knowledge、semantic.continuity、semantic.foreshadow_leak、semantic.character_motivation、semantic.causal_gap、semantic.arc、semantic.intent_omission。仅在作者明确要求相应分析时可使用 semantic.payoff、semantic.hook、semantic.pacing、semantic.repetition、semantic.voice、semantic.opening。';
+
 export const validatePrompt = validationPrompt(
   VALIDATE_PROMPT_IDENTITY,
   [
+    reviewCategories,
     '只核对作者明确给出的要求、所选场景和已确认的事实。未指定的情节、结构、风格与阅读效果不构成问题。没有可核对的冲突时返回空列表。',
     '每条须定位本章logicalBlockId并逐字引用其中唯一可定位的非空原文quote；evidenceIds包含该段标识，引用上下文时使用 evidenceId。只有本章明确要求完全缺失时可不写段落与引文，此时type必须为semantic.intent_omission，evidenceIds必须包含本定稿versionId与本章scene_beat的明确要求。',
     '事实、知情、连续性、提前泄露等冲突需要引用确实适用的权威事实或前文，不能以草稿、待确认推测或未来计划当成已经发生的事实。伏笔未来计划只能说明预期揭露顺序。',
@@ -480,6 +484,7 @@ export const candidateReviewPrompt = definePrompt<
         {
           system: [
             '你是独立复审编辑。只检查给出的候选稿，不把它当定稿或已确认事实，也不改写正文。',
+            reviewCategories,
             '对照作者选定的要求和已确认事实，只报告有依据的冲突。未指定的情节、结构、风格和阅读效果不构成问题。未来计划不作为历史事实。',
             '每条问题的candidateBlockId必须对应候选稿，quote为该段内唯一可定位的原文，evidenceIds包含该段标识。引用原计划或其他上下文要填写其确切evidenceId。事实冲突必须有对应类型的可信事实证据，不用未来规划冒充事实。',
             '只有整项必经计划完全缺失时，可以不填写candidateBlockId、quote；此时分类必须为semantic.intent_omission，evidenceIds必须有候选稿candidateId与实际选定计划或本章必选场景标识。没有可追溯原计划时不要凭空补造写作要求。',

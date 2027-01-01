@@ -445,7 +445,7 @@ export class ChapterWorkflowSession {
               return block &&
                 range &&
                 (issue.severity === 'high' || issue.severity === 'medium') &&
-                evidence.length &&
+                issue.conflictEvidenceIds.length > 0 &&
                 evidence.every((id) => review.evidence.some((item) => item.evidenceId === id))
                 ? [{ issue, block, range }]
                 : [];

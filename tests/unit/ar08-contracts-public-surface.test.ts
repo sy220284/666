@@ -62,7 +62,6 @@ const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
   'ProductionChapterPromptInputV1Schema',
   'SemanticValidationOutputLegacySchema',
   'SemanticValidationOutputLegacyJsonSchema',
-  'ReaderRhythmEvidenceSchema',
   // M13-01 candidate review, point repair and versioned branch plans.
   'CandidateReviewOutputSchema',
   'CandidateReviewOutputJsonSchema',
@@ -275,7 +274,7 @@ const BASELINE = {
   protocolVersion: 1,
   ipcChannelCount: 99,
   appCommandCount: 98,
-  runtimeExportCount: 1083,
+  runtimeExportCount: 1082,
   legacySurfaceSha256: 'a841f0657b53bc59b45109093c89621e0b131c8a81ab7d4824942f608e7a5590',
 } as const;
 
@@ -302,6 +301,7 @@ describe('AR-08 contracts public surface', () => {
     expect(Object.keys(publicContracts.IPC_CHANNELS)).toHaveLength(BASELINE.ipcChannelCount);
     expect(Object.keys(publicContracts.APP_COMMANDS)).toHaveLength(BASELINE.appCommandCount);
     expect(Object.keys(publicContracts)).toHaveLength(BASELINE.runtimeExportCount);
+    expect(publicContracts).not.toHaveProperty('ReaderRhythmEvidenceSchema');
     expect(publicContracts.IPC_CHANNELS.providerListModels).toBe('worldforge:provider:list-models');
     expect(publicContracts.APP_COMMANDS.providerListModels).toBe('ai.provider.listModels');
     expect(publicContracts.IPC_CHANNELS.providerCancelSignIn).toBe(

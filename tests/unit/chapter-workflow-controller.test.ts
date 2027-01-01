@@ -23,8 +23,8 @@ describe('作者触发的有限创作流程', () => {
       unknownOutput: 4,
     });
   });
-  it.each([{ ungrounded: true }, { malformed: true }])(
-    '不能精确定位或过期的意见停在作者审阅',
+  it.each([{ ungrounded: true }, { malformed: true }, { opinionOnly: true }])(
+    '主观意见、不能精确定位或过期的意见停在作者审阅',
     async (options) => {
       const h = harness(options);
       await h.session.start(intent, 2);

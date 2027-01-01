@@ -164,6 +164,9 @@ function withValidationSemanticIdentity(
     );
   }
   const chapterId = input.chapterId;
+  const guide = input.constraintPackage.sections.P1.find(
+    (entry) => entry.semanticKey === 'brief:web-novel',
+  );
   const identity = context.workspace.readProject(input.projectId, (database) => {
     const resolved = finalVersion(database, input.projectId, versionSource.sourceId);
     if (resolved.version.chapterId !== chapterId) {
@@ -172,7 +175,10 @@ function withValidationSemanticIdentity(
         'Validation GenerationRun Final Version input belongs to another chapter.',
       );
     }
-    return validationSemanticIdentity(database, resolved);
+    return {
+      ...validationSemanticIdentity(database, resolved),
+      ...(guide ? { webNovelHash: guide.contentHash } : {}),
+    };
   });
   return {
     ...input,

@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ConstraintPackageService } from '../../packages/core-service/src/constraint-package.js';
+import { LongformAiService } from '../../packages/core-service/src/longform-ai-service.js';
+import { catalog } from '../../packages/core-service/src/validation/validation-catalog.js';
 import { SceneBeatService } from '../../packages/core-service/src/scene-beat.js';
 import {
   cleanupContinuityHarnesses,
@@ -15,7 +17,7 @@ import {
 
 afterEach(cleanupContinuityHarnesses);
 
-async function finalChapter(harness: ContinuityHarness) {
+async function finalChapter(harness: ContinuityHarness, serial = false) {
   const seeded = await seedContinuity(harness);
   const projectId = seeded.project.projectId;
   const chapterId = seeded.chapter1.id;
@@ -62,6 +64,33 @@ async function finalChapter(harness: ContinuityHarness) {
     chapterId,
     versionId: version.versionId,
   });
+  const longform = new LongformAiService(harness.workspace);
+  const setMode = (enabled: boolean) =>
+    longform.updateSettings(randomUUID(), {
+      projectId,
+      authority: 'author',
+      expectedUpdatedAt: longform.getSettings(projectId).updatedAt,
+      settings: {
+        schemaVersion: 1,
+        activeStyleProfileId: null,
+        styleProfiles: [],
+        taskRoutes: [],
+        webNovel: {
+          enabled,
+          audience: '群像',
+          reviewOnly: true,
+          methods: {
+            hook: true,
+            opening: false,
+            pacing: false,
+            payoff: false,
+            repetition: false,
+            voice: false,
+          },
+        },
+      },
+    });
+  if (serial) await setMode(true);
   const constraints = new ConstraintPackageService(harness.workspace).build({
     projectId,
     chapterId,
@@ -97,10 +126,52 @@ async function finalChapter(harness: ContinuityHarness) {
     await harness.generation.markRunning(randomUUID(), { projectId, runId: run.runId });
     return run.runId;
   };
-  return { projectId, chapterId, version, plan, blockId, content, draft, begin };
+  return { projectId, chapterId, version, plan, blockId, content, draft, begin, setMode };
 }
 
 describe('Evidence-grounded semantic review', () => {
+  it('定稿按启动时选择过滤文学意见，关闭模式后保留历史并提示重新检查', async () => {
+    const harness = await createContinuityHarness();
+    try {
+      const source = await finalChapter(harness, true);
+      const { projectId, chapterId, version, blockId, begin, setMode } = source;
+      const runId = await begin();
+      const issue = {
+        severity: 'medium' as const,
+        logicalBlockId: blockId,
+        quote: '他失望地回到家。',
+        rationale: '结尾可以呼应观察者。',
+        evidenceIds: [blockId],
+        suggestion: '可考虑让观察者露面。',
+        confidence: 0.8,
+      };
+      const result = await harness.validation.completeAiBatch(randomUUID(), {
+        projectId,
+        chapterId,
+        sourceVersionId: version.versionId,
+        runId,
+        output: {
+          issues: [
+            { ...issue, type: 'semantic.hook' },
+            { ...issue, type: 'semantic.pacing' },
+          ],
+        },
+      });
+      const batchId = result.batchId;
+      const batch = result.catalog.batches.find((item) => item.batchId === batchId);
+      expect(batch).toMatchObject({ semanticFreshness: 'current', issueCount: 1 });
+      await setMode(false);
+      const next = harness.workspace.readProject(projectId, (db) => catalog(db, projectId));
+      const previous = next.batches.find((item) => item.batchId === batchId);
+      expect(previous?.semanticFreshness).toBe('stale');
+      const retained = next.issues.find((item) => item.batchId === batchId);
+      expect(retained?.issueType).toBe('semantic.hook');
+    } finally {
+      await closeContinuityHarness(harness);
+    }
+  });
+
+
   it('records exact final-version span and verified missing plan source, exposes a local revision task', async () => {
     const harness = await createContinuityHarness();
     try {

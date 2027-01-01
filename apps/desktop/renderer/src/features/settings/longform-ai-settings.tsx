@@ -171,7 +171,9 @@ export function LongformAiSettingsPanel({
         !sceneInstructions.trim()
       )
         clearDirty();
-      setMessage(section === 'style' ? '文风已保存。' : '长篇记忆、文风和智能任务分配已保存。');
+      const savedMode = outcome.data.webNovel?.enabled ? '网文模式' : '普通写作';
+      const confirmation = `长篇创作设置已保存，当前使用${savedMode}。`;
+      setMessage(section === 'style' ? '文风已保存。' : confirmation);
     } else if (outcome.state === 'failure') {
       setMessage(`保存失败 · ${authorErrorSummary(outcome.error)}`);
     }

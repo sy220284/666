@@ -151,10 +151,7 @@ describe('Evidence-grounded semantic review', () => {
         sourceVersionId: version.versionId,
         runId,
         output: {
-          issues: [
-            { ...issue, type: 'semantic.hook' },
-            { ...issue, type: 'semantic.pacing' },
-          ],
+          issues: ['semantic.hook', 'semantic.pacing'].map((type) => ({ ...issue, type })),
         },
       });
       const batchId = result.batchId;
@@ -170,7 +167,6 @@ describe('Evidence-grounded semantic review', () => {
       await closeContinuityHarness(harness);
     }
   });
-
 
   it('records exact final-version span and verified missing plan source, exposes a local revision task', async () => {
     const harness = await createContinuityHarness();

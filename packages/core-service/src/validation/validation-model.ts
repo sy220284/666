@@ -148,10 +148,11 @@ export function stableUuid(value: string): string {
   )}-8${valueHash.slice(17, 20)}-${valueHash.slice(20, 32)}`;
 }
 
-export function finalVersion(
+export function validationVersion(
   database: DatabaseSync,
   projectId: string,
   sourceVersionId: string,
+  snapshotChapterId?: string,
 ): { readonly version: VersionRow; readonly blocks: readonly VersionBlockRow[] } {
   const version = database
     .prepare(
@@ -171,7 +172,11 @@ export function finalVersion(
       'The validation Version was not found in this project.',
     );
   }
-  if (version.finalVersionId !== version.versionId) {
+  if (
+    snapshotChapterId !== undefined
+      ? version.chapterId !== snapshotChapterId
+      : version.finalVersionId !== version.versionId
+  ) {
     throw new ValidationServiceError(
       'VALIDATION_CONFLICT',
       'Validation requires the chapter current Final Version.',

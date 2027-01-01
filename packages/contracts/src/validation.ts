@@ -188,6 +188,7 @@ export const ValidationListInputSchema = z.strictObject({
   includeClosed: z.boolean().default(true),
 });
 export const ValidationRunRulesInputSchema = z.strictObject({
+  snapshotChapterId: DraftEntityIdSchema.optional(),
   projectId: ProjectIdSchema,
   sourceVersionId: DraftEntityIdSchema,
 });

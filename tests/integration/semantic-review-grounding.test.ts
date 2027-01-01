@@ -17,7 +17,7 @@ import {
 
 afterEach(cleanupContinuityHarnesses);
 
-async function finalChapter(harness: ContinuityHarness, serial = false) {
+async function finalChapter(harness: ContinuityHarness, serial = false, snapshot = false) {
   const seeded = await seedContinuity(harness);
   const projectId = seeded.project.projectId;
   const chapterId = seeded.chapter1.id;
@@ -59,11 +59,12 @@ async function finalChapter(harness: ContinuityHarness, serial = false) {
     baseRevision: draft.revision,
     title: '比赛场景定稿',
   });
-  await harness.versions.setFinal(randomUUID(), {
-    projectId,
-    chapterId,
-    versionId: version.versionId,
-  });
+  if (!snapshot)
+    await harness.versions.setFinal(randomUUID(), {
+      projectId,
+      chapterId,
+      versionId: version.versionId,
+    });
   const longform = new LongformAiService(harness.workspace);
   const setMode = (enabled: boolean) =>
     longform.updateSettings(randomUUID(), {
@@ -119,7 +120,7 @@ async function finalChapter(harness: ContinuityHarness, serial = false) {
           sourceId: version.versionId,
           sourceOrder: 0,
           contentHash: version.contentHash,
-          metadata: { final: true },
+          metadata: snapshot ? { reviewSnapshot: true } : { final: true },
         },
       ],
     });
@@ -130,6 +131,42 @@ async function finalChapter(harness: ContinuityHarness, serial = false) {
 }
 
 describe('Evidence-grounded semantic review', () => {
+  it('未定稿历史快照支持显式规则与模型检查，不允许自动认作定稿或其他章节', async () => {
+    const harness = await createContinuityHarness();
+    try {
+      const { projectId, chapterId, version, begin } = await finalChapter(harness, false, true);
+      const input = { projectId, sourceVersionId: version.versionId };
+      await expect(harness.validation.runRules(randomUUID(), input)).rejects.toMatchObject({
+        code: 'VALIDATION_CONFLICT',
+      });
+      await expect(
+        harness.validation.runRules(randomUUID(), { ...input, snapshotChapterId: randomUUID() }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_CONFLICT' });
+      const checks = await harness.validation.runRules(randomUUID(), {
+        ...input,
+        snapshotChapterId: chapterId,
+      });
+      expect(checks.batches.some((batch) => batch.sourceVersionId === version.versionId)).toBe(
+        true,
+      );
+      const runId = await begin();
+      const completed = await harness.validation.completeAiBatch(randomUUID(), {
+        ...input,
+        chapterId,
+        runId,
+        output: { issues: [] },
+      });
+      expect(
+        completed.catalog.batches.find((batch) => batch.batchId === completed.batchId)
+          ?.sourceVersionId,
+      ).toBe(version.versionId);
+      await expect(harness.validation.runRules(randomUUID(), input)).rejects.toMatchObject({
+        code: 'VALIDATION_CONFLICT',
+      });
+    } finally {
+      await closeContinuityHarness(harness);
+    }
+  });
   it('定稿按启动时选择过滤文学意见，关闭模式后保留历史并提示重新检查', async () => {
     const harness = await createContinuityHarness();
     try {

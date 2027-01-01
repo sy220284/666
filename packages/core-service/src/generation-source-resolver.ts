@@ -1105,6 +1105,7 @@ export class GenerationSourceResolver {
     projectId: string,
     chapterId: string,
     sourceVersionId: string,
+    reviewSnapshot = false,
   ): ResolvedFinalVersionSource {
     return this.#workspace.readProject(projectId, (database) => {
       const version = database
@@ -1114,10 +1115,10 @@ export class GenerationSourceResolver {
              JOIN chapters chapter ON chapter.id = version.chapter_id
              JOIN volumes volume ON volume.id = chapter.volume_id
             WHERE version.id = ? AND chapter.id = ? AND volume.project_id = ?
-              AND chapter.final_version_id = version.id
+              AND (chapter.final_version_id = version.id OR ? = 1)
               AND chapter.deleted_at IS NULL AND volume.deleted_at IS NULL`,
         )
-        .get(sourceVersionId, chapterId, projectId) as
+        .get(sourceVersionId, chapterId, projectId, reviewSnapshot ? 1 : 0) as
         { readonly versionId: string; readonly contentHash: string } | undefined;
       if (!version) {
         throw new GenerationSourceResolverError(
@@ -1160,7 +1161,10 @@ export class GenerationSourceResolver {
             sourceId: version.versionId,
             sourceOrder: 0,
             contentHash: version.contentHash,
-            metadata: { final: true, blockCount: blocks.length },
+            metadata: {
+              ...(reviewSnapshot ? { reviewSnapshot: true } : { final: true }),
+              blockCount: blocks.length,
+            },
           },
         ],
       };

@@ -256,6 +256,7 @@ const generationIntentSchemas = [
   z
     .strictObject({
       runType: z.literal('validate'),
+      reviewSnapshot: z.literal(true).optional(),
       memoryRecall: MemoryRecallRequestSchema.optional(),
       sourceVersionId: DraftEntityIdSchema.optional(),
       sourceCandidateId: DraftEntityIdSchema.optional(),
@@ -277,7 +278,7 @@ const generationIntentSchemas = [
         intent.sourceVersionId === undefined &&
         intent.sourceCandidateId === undefined &&
         intent.expectedCandidateHash === undefined;
-      if (!final && !candidate && !memory) {
+      if ((!final && !candidate && !memory) || (intent.reviewSnapshot && !final)) {
         context.addIssue({
           code: 'custom',
           message:

@@ -14,6 +14,8 @@ const PROJECT_CLONE_POLICY = new Map<string, ProjectCloneAction>([
   ['draft_patch_log', 'preserve'],
   ['versions', 'preserve'],
   ['version_blocks', 'preserve'],
+  // Publications point to the preserved chapter and version IDs, never to a project ID.
+  ['publication_records', 'preserve'],
   ['backup_records', 'drop'],
   ['candidates', 'preserve'],
   ['candidate_blocks', 'preserve'],
@@ -178,14 +180,16 @@ export function prepareProjectClone(database: DatabaseSync, timestamp: string): 
     for (const [source, table] of sources) {
       if (!available.has(table) || (source === 'research' && Number(schema?.version ?? 0) < 45))
         continue;
-      database.prepare(
-        `INSERT INTO search_index_queue(
+      database
+        .prepare(
+          `INSERT INTO search_index_queue(
             id, target_type, target_id, operation, status, attempt_count,
             last_error_code, created_at, updated_at
           )
           SELECT ? || id, ?, id, 'upsert', 'pending', 0, NULL, ?, ?
             FROM ${quoteIdentifier(table)}`,
-      ).run(`clone-${source}-`, source, timestamp, timestamp);
+        )
+        .run(`clone-${source}-`, source, timestamp, timestamp);
     }
   }
   if (available.has('search_index_state')) {

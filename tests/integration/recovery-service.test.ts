@@ -134,6 +134,12 @@ describe('M1-08 operation checkpoints and restored copies', () => {
       await value.workspace.writeProject(randomUUID(), project.projectId, (database) => {
         database
           .prepare(
+            `INSERT INTO publication_records(platform,chapter_id,version_id,day,state)
+              VALUES ('连载站',?,?,'2026-07-17','published'),('备用站',?,?,'2026-07-18','scheduled')`,
+          )
+          .run(chapter.id, version.versionId, chapter.id, version.versionId);
+        database
+          .prepare(
             `INSERT INTO backup_failures(
                id, project_id, operation, backup_track, error_code, occurred_at, resolved_at
              ) VALUES(?, ?, 'replace', 'major', 'BACKUP_CREATE_FAILED', ?, NULL)`,
@@ -207,6 +213,33 @@ describe('M1-08 operation checkpoints and restored copies', () => {
           ),
         })),
       ).toEqual({ records: 0, failures: 0, migrationJournal: 0 });
+      expect(
+        value.workspace.readProject(reopened.projectId, (db) =>
+          db
+            .prepare(
+              `SELECT r.platform, r.state, r.day, r.chapter_id, r.version_id
+          FROM publication_records r JOIN versions v ON v.id=r.version_id AND v.chapter_id=r.chapter_id
+          JOIN chapters c ON c.id=r.chapter_id JOIN volumes vo ON vo.id=c.volume_id
+          WHERE vo.project_id=? ORDER BY r.day`,
+            )
+            .all(reopened.projectId),
+        ),
+      ).toEqual([
+        {
+          platform: '连载站',
+          state: 'published',
+          day: '2026-07-17',
+          chapter_id: chapter.id,
+          version_id: version.versionId,
+        },
+        {
+          platform: '备用站',
+          state: 'scheduled',
+          day: '2026-07-18',
+          chapter_id: chapter.id,
+          version_id: version.versionId,
+        },
+      ]);
       const restoredStructure = value.structure.list(reopened.projectId);
       const restoredChapter = restoredStructure.volumes[0]!.chapters[0]!;
       const restoredDraft = await value.drafts.open(randomUUID(), {

@@ -66,7 +66,8 @@ describe('AR-10 Main IPC boundaries', () => {
       counts.set(channel, (counts.get(channel) ?? 0) + 1);
     }
 
-    expect(counts.size).toBe(98);
+    expect(counts.size).toBe(99);
+    expect(counts.get('recordPublication')).toBe(1);
     expect(counts.get('taskConnectEvents')).toBe(2);
     expect(
       [...counts.entries()].filter(

@@ -1,3 +1,4 @@
+import { webNovelReviewScope } from '../web-novel.js';
 import {
   SemanticValidationOutputSchema,
   ValidationRunRulesInputSchema,
@@ -221,19 +222,21 @@ export class ValidationRuleOperations {
         if (typeof item.id === 'string') allowedEvidence.add(item.id);
       }
       const blockById = new Map(resolved.blocks.map((block) => [block.logicalBlockId, block]));
+      const inScope = webNovelReviewScope(persistedSources);
+      const scopedIssues = output.issues.filter((issue) => inScope(issue.type));
       const grounded = new Map<
         (typeof output.issues)[number],
         ReturnType<typeof groundSemanticIssue>
       >();
       if (groundedReview) {
-        for (const issue of output.issues) {
+        for (const issue of scopedIssues) {
           grounded.set(
             issue,
             groundSemanticIssue(issue, resolved.version, blockById, persistedSources),
           );
         }
       }
-      const acceptedIssues = output.issues.filter((issue) => {
+      const acceptedIssues = scopedIssues.filter((issue) => {
         const evidence = grounded.get(issue);
         return !isValidationExceptionActive(database, raw.projectId, raw.chapterId, {
           issueType: issue.type,

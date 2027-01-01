@@ -345,7 +345,7 @@ export function assertChapterWorkflowSequence(
           issue.rangeHint.start === anchor.selectionStart &&
           issue.rangeHint.end === anchor.selectionEnd &&
           block.text.slice(issue.rangeHint.start, issue.rangeHint.end) === issue.quote &&
-          evidence.length > 0 &&
+          issue.conflictEvidenceIds.length > 0 &&
           evidence.every((id) => review.evidence.some((item) => item.evidenceId === id))
         );
       })

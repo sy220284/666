@@ -138,9 +138,24 @@ export const AiTaskRouteSchema = z
     }
   });
 
+const webNovelSchema = z.strictObject({
+  enabled: z.boolean(),
+  reviewOnly: z.boolean(),
+  audience: z.string().trim().max(300),
+  methods: z.strictObject({
+    opening: z.boolean(),
+    payoff: z.boolean(),
+    pacing: z.boolean(),
+    hook: z.boolean(),
+    repetition: z.boolean(),
+    voice: z.boolean(),
+  }),
+});
+
 export const LongformAiSettingsSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
+    webNovel: webNovelSchema.optional(),
     activeStyleProfileId: z.uuid().nullable(),
     styleProfiles: z.array(StyleProfileSchema).max(32),
     taskRoutes: z.array(AiTaskRouteSchema).max(16),
@@ -175,6 +190,7 @@ export const LongformAiSettingsSchema = z
 const LongformAiSettingsValueSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
+    webNovel: webNovelSchema.optional(),
     activeStyleProfileId: z.uuid().nullable(),
     styleProfiles: z.array(StyleProfileSchema).max(32),
     taskRoutes: z.array(AiTaskRouteSchema).max(16),

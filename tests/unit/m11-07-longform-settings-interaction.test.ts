@@ -262,6 +262,21 @@ describe('M11-07 long-form author settings interactions', () => {
       await flushPromises();
     });
 
+    expect(textContent(renderer.root)).toContain('普通写作');
+    const toggle = async (name: string, checked: boolean) => {
+      const control = renderer.root.findByProps({ name });
+      await act(async () => {
+        const update = control.props.onChange as (event: { target: { checked: boolean } }) => void;
+        update({ target: { checked } });
+      });
+    };
+    await toggle('webNovel', true);
+    expect(textContent(renderer.root)).toContain('黄金三章');
+    await toggle('hook', false);
+    await toggle('reviewOnly', true);
+    await toggle('webNovel', false);
+    expect(textContent(renderer.root)).not.toContain('黄金三章');
+    await toggle('webNovel', true);
     await click(renderer, '根据定稿重建');
     expect(rebuildDigests).toHaveBeenCalledOnce();
     expect(listDigests).toHaveBeenCalledTimes(2);
@@ -282,6 +297,11 @@ describe('M11-07 long-form author settings interactions', () => {
 
     await click(renderer, '保存长篇创作设置');
     expect(updateSettings).toHaveBeenCalledOnce();
+    expect(updateSettings.mock.calls[0]![0].settings.webNovel).toMatchObject({
+      enabled: true,
+      reviewOnly: true,
+      methods: { hook: false, opening: true },
+    });
     expect(updateSettings.mock.calls[0]![0].settings.taskRoutes[0]).toMatchObject({
       taskType: 'skeleton',
       primaryProviderId: provider.id,

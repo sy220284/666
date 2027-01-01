@@ -385,6 +385,7 @@ export function JournalWorkbench({
           expectedUpdatedAt: settings.updatedAt,
           settings: {
             schemaVersion: 1,
+            webNovel: settings.webNovel,
             activeStyleProfileId: settings.activeStyleProfileId,
             taskRoutes: settings.taskRoutes,
             styleProfiles: settings.styleProfiles.map((item) =>

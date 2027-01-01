@@ -9,6 +9,7 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import type { AppDisclosureMode } from '../../shell/app-shell-model.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { StructureNavigator } from '../structure/structure-navigator.js';
+import { ManuscriptTools } from './manuscript-tools.js';
 import { QuickIdea } from './quick-idea.js';
 import { CharacterPeek } from './character-peek.js';
 import { CandidateReviewPanel } from './candidate-review-panel.js';
@@ -121,6 +122,7 @@ export function WritingWorkbenchView({
   replaceDraft,
   backToProject,
 }: WritingWorkbenchViewProps) {
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const {
     rememberCurrentSelection,
@@ -138,6 +140,12 @@ export function WritingWorkbenchView({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (panel !== 'editor') return;
+      if (
+        typeof HTMLElement !== 'undefined' &&
+        event.target instanceof HTMLElement &&
+        event.target.closest('input, textarea, select')
+      )
+        return;
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (mod && event.shiftKey && key === 'f') {
@@ -161,7 +169,7 @@ export function WritingWorkbenchView({
         void captureRewriteSelectionAnchor(instance, project.projectId, chapter, draft).then(
           (anchor) => {
             if (!anchor) {
-              setStatus('请先选择同一未锁定正文段落内的文字，再使用快速改写。');
+              setStatus('请先选择连续的正文，避开锁定段落和分隔线。');
               return;
             }
             rememberCurrentSelection();
@@ -373,6 +381,16 @@ export function WritingWorkbenchView({
                       />
                     ) : null}
                     <button
+                      type="button"
+                      disabled={!editorReady || isComposing}
+                      onClick={(event) => {
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        setReviewOpen(true);
+                      }}
+                    >
+                      检查与排版
+                    </button>
+                    <button
                       data-save-draft
                       type="button"
                       disabled={editorUnavailable}
@@ -383,13 +401,18 @@ export function WritingWorkbenchView({
                     <button
                       type="button"
                       disabled={!draft}
-                      onClick={() =>
-                        void navigator.clipboard.writeText(
-                          editor.current?.getText({ blockSeparator: '\n\n' }) ??
-                            draft?.blocks.map((block) => block.text).join('\n\n') ??
-                            '',
-                        )
-                      }
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            editor.current?.getText({ blockSeparator: '\n\n' }) ??
+                              draft?.blocks.map((block) => block.text).join('\n\n') ??
+                              '',
+                          );
+                          setStatus('正文已复制。');
+                        } catch {
+                          setStatus('复制失败，请检查剪贴板权限后重试。');
+                        }
+                      }}
                     >
                       复制正文
                     </button>
@@ -406,6 +429,15 @@ export function WritingWorkbenchView({
                   chapterTitle={chapter.title}
                   host={editorHost}
                   onNavigate={onNavigate}
+                />
+              ) : null}
+              {reviewOpen && chapter && !focusMode ? (
+                <ManuscriptTools
+                  key={chapter.id}
+                  editor={editor}
+                  disabled={!editorReady || isComposing}
+                  readOnly={readOnly}
+                  close={() => setReviewOpen(false)}
                 />
               ) : null}
               {findOpen ? (

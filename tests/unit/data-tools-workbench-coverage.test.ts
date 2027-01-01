@@ -358,6 +358,31 @@ describe('DataToolsWorkbench coverage', () => {
     await act(async () => renderer.unmount());
   });
 
+  it('千章以上按目录拆批，导出不触发发布登记', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const versions = Array.from({ length: 1001 }, (_, index) => ({
+      ...exportVersions.versions[0]!,
+      chapterId: String(index),
+      versionId: 'v' + index,
+    }));
+    const catalog = { versions, chapters: versions.map((v) => ({ ...v, state: 'final' })) };
+    const recordPublication = vi.fn().mockResolvedValue(success(catalog));
+    const adapter = bridge({
+      textIo: {
+        listExportVersions: vi.fn().mockResolvedValue(success(catalog)),
+        recordPublication,
+      },
+    });
+    const { renderer } = await render(adapter, 'import-export');
+    await click(button(renderer.root, '第 2 批'));
+    expect(dataNode(renderer.root, 'data-export-file-name').props.value).toContain('-分批002');
+    await click(dataNode(renderer.root, 'data-export-versions'));
+    expect(adapter.textIo.exportVersions).toHaveBeenCalledWith(
+      expect.objectContaining({ versionIds: ['v1000'] }),
+    );
+    expect(recordPublication).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
+  });
   it('covers import/export selection, preview edits, single-block split, merge, commit and export', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('crypto', { randomUUID: vi.fn(() => '99999999-9999-4999-8999-999999999999') });

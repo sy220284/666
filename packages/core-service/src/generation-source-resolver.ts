@@ -717,72 +717,85 @@ export class GenerationSourceResolver {
         const index = draft.blocks.findIndex(
           (block) => block.logicalBlockId === anchor.logicalBlockId,
         );
-        const block = draft.blocks[index];
-        if (!block || block.contentHash !== anchor.expectedBlockHash) {
-          throw new GenerationSourceResolverError(
-            'GENERATION_SOURCE_STALE',
-            'The rewrite source block changed.',
-          );
-        }
-        if (block.locked) {
-          throw new GenerationSourceResolverError(
-            'GENERATION_SOURCE_LOCKED',
-            'Locked content cannot be rewritten.',
-          );
-        }
-        if (
-          anchor.selectionEnd > block.text.length ||
-          !noSplitSurrogate(block.text, anchor.selectionStart) ||
-          !noSplitSurrogate(block.text, anchor.selectionEnd)
-        ) {
-          throw new GenerationSourceResolverError(
-            'GENERATION_SOURCE_INVALID',
-            'The rewrite selection is outside a Unicode text boundary.',
-          );
-        }
-        const selected = block.text.slice(anchor.selectionStart, anchor.selectionEnd);
-        if (sha256(selected) !== anchor.selectedTextHash) {
-          throw new GenerationSourceResolverError(
-            'GENERATION_SOURCE_STALE',
-            'The rewrite selection text changed.',
-          );
-        }
+        const { following = [], ...first } = anchor;
+        const spans = [first, ...following];
+        const fragments = spans.map((range, order) => {
+          const block = draft.blocks[index + order];
+          if (
+            index < 0 ||
+            !block ||
+            block.logicalBlockId !== range.logicalBlockId ||
+            block.contentHash !== range.expectedBlockHash
+          ) {
+            throw new GenerationSourceResolverError(
+              'GENERATION_SOURCE_STALE',
+              'The selected paragraphs changed.',
+            );
+          }
+          if (block.locked)
+            throw new GenerationSourceResolverError(
+              'GENERATION_SOURCE_LOCKED',
+              'Locked content cannot be rewritten.',
+            );
+          if (
+            block.blockType === 'separator' ||
+            (order > 0 && range.selectionStart !== 0) ||
+            (order < spans.length - 1 && range.selectionEnd !== block.text.length)
+          ) {
+            throw new GenerationSourceResolverError(
+              'GENERATION_SOURCE_INVALID',
+              'The selection must be contiguous.',
+            );
+          }
+          return anchoredText(block.text, block.logicalBlockId, block.contentHash, range);
+        });
         return {
-          sourceText: selected,
-          inputSources: [
-            {
-              sourceType: 'draft_block',
-              sourceId: block.logicalBlockId,
-              sourceOrder: 0,
-              contentHash: block.contentHash,
-              metadata: {
-                selectionStart: anchor.selectionStart,
-                selectionEnd: anchor.selectionEnd,
-                selectedTextHash: anchor.selectedTextHash,
-              },
+          sourceText: fragments.join('\n\n'),
+          inputSources: spans.map((range, sourceOrder) => ({
+            sourceType: 'draft_block' as const,
+            sourceId: range.logicalBlockId,
+            sourceOrder,
+            contentHash: range.expectedBlockHash,
+            metadata: {
+              selectionStart: range.selectionStart,
+              selectionEnd: range.selectionEnd,
+              selectedTextHash: range.selectedTextHash,
             },
-          ],
-          sourceMappings: [
-            {
-              mappingType: 'rewrite',
-              sourceUnitId: block.logicalBlockId,
-              sourceOrder: 0,
-              sourceBlockIds: [block.logicalBlockId],
-              keepCurrentDraft: true,
-              rangeAnchor: anchor,
-            },
-          ],
-          buildBlocks: (replacement) =>
-            draft.blocks.map((item, blockIndex) =>
-              blockIndex === index
-                ? blockInput(
-                    item,
-                    `${item.text.slice(0, anchor.selectionStart)}${replacement}${item.text.slice(
-                      anchor.selectionEnd,
-                    )}`,
-                  )
-                : blockInput(item),
-            ),
+          })),
+          sourceMappings: spans.map((range, sourceOrder) => ({
+            mappingType: 'rewrite' as const,
+            sourceUnitId: range.logicalBlockId,
+            sourceOrder,
+            sourceBlockIds: [range.logicalBlockId],
+            keepCurrentDraft: true,
+            rangeAnchor: range,
+          })),
+          buildBlocks: (replacement) => {
+            const paragraphs =
+              spans.length === 1 ? [replacement] : replacement.trim().split(/\n\s*\n/u);
+            if (!replacement.trim() || paragraphs.length > spans.length)
+              throw new GenerationSourceResolverError(
+                'GENERATION_SOURCE_INVALID',
+                'Rewrite paragraph count exceeds the selected range.',
+              );
+            return draft.blocks.flatMap((block, position) => {
+              const order = position - index;
+              const range = spans[order];
+              if (!range) return [blockInput(block)];
+              if (order >= paragraphs.length) return [];
+              const last = spans[spans.length - 1]!;
+              const suffix =
+                order === paragraphs.length - 1
+                  ? draft.blocks[index + spans.length - 1]!.text.slice(last.selectionEnd)
+                  : '';
+              return [
+                blockInput(
+                  block,
+                  block.text.slice(0, range.selectionStart) + paragraphs[order]! + suffix,
+                ),
+              ];
+            });
+          },
         };
       }
 
@@ -1092,6 +1105,7 @@ export class GenerationSourceResolver {
     projectId: string,
     chapterId: string,
     sourceVersionId: string,
+    reviewSnapshot = false,
   ): ResolvedFinalVersionSource {
     return this.#workspace.readProject(projectId, (database) => {
       const version = database
@@ -1101,10 +1115,10 @@ export class GenerationSourceResolver {
              JOIN chapters chapter ON chapter.id = version.chapter_id
              JOIN volumes volume ON volume.id = chapter.volume_id
             WHERE version.id = ? AND chapter.id = ? AND volume.project_id = ?
-              AND chapter.final_version_id = version.id
+              AND (chapter.final_version_id = version.id OR ? = 1)
               AND chapter.deleted_at IS NULL AND volume.deleted_at IS NULL`,
         )
-        .get(sourceVersionId, chapterId, projectId) as
+        .get(sourceVersionId, chapterId, projectId, reviewSnapshot ? 1 : 0) as
         { readonly versionId: string; readonly contentHash: string } | undefined;
       if (!version) {
         throw new GenerationSourceResolverError(
@@ -1147,7 +1161,10 @@ export class GenerationSourceResolver {
             sourceId: version.versionId,
             sourceOrder: 0,
             contentHash: version.contentHash,
-            metadata: { final: true, blockCount: blocks.length },
+            metadata: {
+              ...(reviewSnapshot ? { reviewSnapshot: true } : { final: true }),
+              blockCount: blocks.length,
+            },
           },
         ],
       };

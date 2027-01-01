@@ -101,6 +101,7 @@ import { RECOVERY_COMMANDS, RECOVERY_IPC_CHANNELS } from './recovery.js';
 import {
   TEXT_IO_COMMANDS,
   TEXT_IO_IPC_CHANNELS,
+  PublicationCommandSchema,
   ExportVersionListCommandSchema,
   ExportVersionsCommandSchema,
   ImportCommitCommandSchema,
@@ -354,6 +355,7 @@ export const CentralBridgeCommandSchema = z.discriminatedUnion('command', [
   DraftApplyPatchCommandSchema,
   ImportPreviewCommandSchema,
   ImportCommitCommandSchema,
+  PublicationCommandSchema,
   ExportVersionListCommandSchema,
   ExportVersionsCommandSchema,
   AiSetCredentialCommandSchema,

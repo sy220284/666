@@ -910,9 +910,11 @@ async function validateWorkflow({
     input.projectId,
     chapterId,
     intent.sourceVersionId,
+    intent.reviewSnapshot === true,
   );
   await services.validation.runRules(randomUUID(), {
     projectId: input.projectId,
+    ...(intent.reviewSnapshot ? { snapshotChapterId: chapterId } : {}),
     sourceVersionId: resolved.versionId,
   });
   const constraints = services.constraints.build({

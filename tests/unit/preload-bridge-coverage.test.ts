@@ -177,6 +177,14 @@ describe('Preload bridge real-contract regression coverage', () => {
     });
     await bridge.planning.getBrief(projectId);
     await bridge.recovery.getOverview(projectId);
+    await bridge.textIo.recordPublication({
+      projectId,
+      versionId: projectId,
+      state: 'scheduled',
+      day: '2026-12-31',
+      platform: '甲站',
+      remove: false,
+    });
     await bridge.textIo.listExportVersions(projectId);
     await bridge.ai.hasCredential(credentialRef);
     await bridge.task.listActive(projectId);
@@ -204,6 +212,7 @@ describe('Preload bridge real-contract regression coverage', () => {
       },
       { channel: IPC_CHANNELS.getBrief, command: APP_COMMANDS.getBrief },
       { channel: IPC_CHANNELS.getOverview, command: APP_COMMANDS.getOverview },
+      { channel: IPC_CHANNELS.recordPublication, command: APP_COMMANDS.recordPublication },
       {
         channel: IPC_CHANNELS.listExportVersions,
         command: APP_COMMANDS.listExportVersions,

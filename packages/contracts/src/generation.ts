@@ -94,12 +94,26 @@ export const ChapterGenerationSourceSchema = z.discriminatedUnion('sourceType', 
   }),
 ]);
 
+export const MergeRangeAnchorSchema = z
+  .strictObject({
+    logicalBlockId: DraftEntityIdSchema,
+    expectedBlockHash: DraftContentHashValueSchema,
+    selectionStart: z.number().int().nonnegative(),
+    selectionEnd: z.number().int().positive(),
+    selectedTextHash: DraftContentHashValueSchema,
+  })
+  .refine((anchor) => anchor.selectionEnd > anchor.selectionStart, {
+    path: ['selectionEnd'],
+    message: 'Merge range end must be after its start.',
+  });
+
 export const RewriteSelectionAnchorSchema = z
   .strictObject({
     projectId: ProjectIdSchema,
     chapterId: DraftEntityIdSchema,
     draftId: DraftEntityIdSchema,
     baseRevision: z.number().int().nonnegative(),
+    following: z.array(MergeRangeAnchorSchema).min(1).max(499).optional(),
     logicalBlockId: DraftEntityIdSchema,
     expectedBlockHash: DraftContentHashValueSchema,
     selectionStart: z.number().int().nonnegative(),
@@ -125,19 +139,6 @@ export const CandidateRewriteAnchorSchema = z
   .refine((anchor) => anchor.selectionEnd > anchor.selectionStart, {
     path: ['selectionEnd'],
     message: 'Candidate repair selection end must be after its start.',
-  });
-
-export const MergeRangeAnchorSchema = z
-  .strictObject({
-    logicalBlockId: DraftEntityIdSchema,
-    expectedBlockHash: DraftContentHashValueSchema,
-    selectionStart: z.number().int().nonnegative(),
-    selectionEnd: z.number().int().positive(),
-    selectedTextHash: DraftContentHashValueSchema,
-  })
-  .refine((anchor) => anchor.selectionEnd > anchor.selectionStart, {
-    path: ['selectionEnd'],
-    message: 'Merge range end must be after its start.',
   });
 
 export const BeatSourceMappingUnitSchema = z
@@ -255,6 +256,7 @@ const generationIntentSchemas = [
   z
     .strictObject({
       runType: z.literal('validate'),
+      reviewSnapshot: z.literal(true).optional(),
       memoryRecall: MemoryRecallRequestSchema.optional(),
       sourceVersionId: DraftEntityIdSchema.optional(),
       sourceCandidateId: DraftEntityIdSchema.optional(),
@@ -276,7 +278,7 @@ const generationIntentSchemas = [
         intent.sourceVersionId === undefined &&
         intent.sourceCandidateId === undefined &&
         intent.expectedCandidateHash === undefined;
-      if (!final && !candidate && !memory) {
+      if ((!final && !candidate && !memory) || (intent.reviewSnapshot && !final)) {
         context.addIssue({
           code: 'custom',
           message:

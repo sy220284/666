@@ -10,7 +10,7 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { issueTypeLabel } from '../../presentation/author-issue-labels.js';
 import { authorStatusLabel } from '../../presentation/author-status-labels.js';
-import { authorTerm } from '../../presentation/author-terms.js';
+import { chooseReviewVersion } from './review-source.js';
 import { authorPrompt, authorSelect } from '../../runtime/author-dialog.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from './react-hooks.js';
@@ -61,9 +61,7 @@ export function ChecksWorkbench({
   const [pending, setPending] = useState(false);
   const immediateOperation = useRef(false);
   const [activeRun, setActiveRun] = useState<GenerationRun | null>(null);
-  const [notice, setNotice] = useState(
-    `检查只读取当前${authorTerm('finalVersion')}，不会自动改写正文。`,
-  );
+  const [notice, setNotice] = useState('检查只读取所选版本，不会自动改写正文。');
   const [commentStatus = 'all', setCommentStatus] = useState<'all' | 'open' | 'resolved'>('all');
   const [commentSource = 'all', setCommentSource] = useState<'all' | 'validation' | 'manual'>(
     'all',
@@ -84,6 +82,7 @@ export function ChecksWorkbench({
   const [versionScope, setVersionScope] = useState(
     selectedBatchId ? null : (selectedVersionId ?? null),
   );
+  const [source = 'final', setSource] = useState<'final' | 'draft' | 'history'>('final');
   const batchById = useMemo(
     () => new Map((catalog?.batches ?? []).map((batch) => [batch.batchId, batch] as const)),
     [catalog?.batches],
@@ -180,6 +179,7 @@ export function ChecksWorkbench({
   useEffect(() => {
     let active = true;
     setStructure(null);
+    setSource('final');
     setCatalog(null);
     setProviders([]);
     setProviderId('');
@@ -319,16 +319,22 @@ export function ChecksWorkbench({
   }, [visibleComments]);
 
   const runRules = async (): Promise<void> => {
-    if (!chapter?.finalVersionId || readOnly || !beginImmediateOperation()) return;
+    if (!chapter || readOnly || !beginImmediateOperation()) return;
     setBatchFilter(null);
     try {
+      const versionId = await chooseReviewVersion(bridge, projectId, chapter, source, setNotice);
+      if (!versionId) return;
+      setVersionScope(versionId);
       const outcome = await bridge.validation.runRules({
         projectId,
-        sourceVersionId: chapter.finalVersionId,
+        ...(source !== 'final' ? { snapshotChapterId: chapter.id } : {}),
+        sourceVersionId: versionId,
       });
       if (outcome.state === 'success') {
         setCatalog(outcome.data);
-        setNotice(`规则检查完成 · ${outcome.data.issues.length} 个问题。`);
+        setNotice(
+          `规则检查完成 · ${outcome.data.issues.filter((issue) => issue.anchor.versionId === versionId && issue.source === 'rule').length} 条规则记录。`,
+        );
       } else if (outcome.state === 'failure') setNotice(authorErrorSummary(outcome.error));
     } finally {
       endImmediateOperation();
@@ -336,10 +342,13 @@ export function ChecksWorkbench({
   };
 
   const runAi = async (): Promise<void> => {
-    if (!chapter?.finalVersionId || !providerId || readOnly || !beginImmediateOperation()) return;
+    if (!chapter || !providerId || readOnly || !beginImmediateOperation()) return;
     setBatchFilter(null);
     let started = false;
     try {
+      const versionId = await chooseReviewVersion(bridge, projectId, chapter, source, setNotice);
+      if (!versionId) return;
+      setVersionScope(versionId);
       const outcome = await bridge.generation.start({
         projectId,
         chapterId: chapter.id,
@@ -347,7 +356,11 @@ export function ChecksWorkbench({
         baseDraftRevision: null,
         providerId,
         continuationOfRunId: null,
-        intent: { runType: 'validate', sourceVersionId: chapter.finalVersionId },
+        intent: {
+          runType: 'validate',
+          sourceVersionId: versionId,
+          ...(source !== 'final' ? { reviewSnapshot: true as const } : {}),
+        },
       });
       if (outcome.state === 'success') {
         started = true;
@@ -651,13 +664,14 @@ export function ChecksWorkbench({
           <div className="feature-card__heading">
             <div>
               <h2>检查一章</h2>
-              <p>选择已定稿章节。规则检查无需模型，语义检查使用指定的智能连接。</p>
+              <p>规则检查在本地运行，语义检查会将所选版本与参考资料发给指定模型。</p>
             </div>
           </div>
           <div className="filter-bar">
             <label>
-              定稿章节
+              检查章节
               <select
+                disabled={pending}
                 value={chapterId}
                 onChange={(event) => {
                   setChapterId(event.target.value);
@@ -667,7 +681,7 @@ export function ChecksWorkbench({
               >
                 <option value="">选择章节</option>
                 {chapters.map((item) => (
-                  <option disabled={!item.finalVersionId} key={item.id} value={item.id}>
+                  <option key={item.id} value={item.id}>
                     {item.title}
                     {item.finalVersionId ? '' : '（尚未定稿）'}
                   </option>
@@ -675,8 +689,28 @@ export function ChecksWorkbench({
               </select>
             </label>
             <label>
+              检查版本
+              <select
+                value={source}
+                disabled={pending}
+                onChange={(event) => {
+                  setSource(event.target.value as typeof source);
+                  setVersionScope(null);
+                  setBatchFilter(null);
+                }}
+              >
+                <option value="final">当前定稿</option>
+                <option value="draft">当前已保存稿</option>
+                <option value="history">选择历史版本…</option>
+              </select>
+            </label>
+            <label>
               智能连接
-              <select value={providerId} onChange={(event) => setProviderId(event.target.value)}>
+              <select
+                disabled={pending}
+                value={providerId}
+                onChange={(event) => setProviderId(event.target.value)}
+              >
                 <option value="">选择智能连接</option>
                 {providers.map((provider) => (
                   <option key={provider.id} value={provider.id}>
@@ -695,22 +729,30 @@ export function ChecksWorkbench({
             </label>
             <button
               className="primary-button"
-              disabled={pending || readOnly || !chapter?.finalVersionId}
+              disabled={
+                pending || readOnly || !chapter || (source === 'final' && !chapter.finalVersionId)
+              }
               onClick={runRules}
             >
               运行规则检查
             </button>
             <button
-              disabled={pending || readOnly || !chapter?.finalVersionId || !providerId}
+              disabled={
+                pending ||
+                readOnly ||
+                !chapter ||
+                (source === 'final' && !chapter.finalVersionId) ||
+                !providerId
+              }
               onClick={runAi}
             >
               运行智能语义检查
             </button>
           </div>
-          {!chapter?.finalVersionId ? (
-            <p className="workbench-hint">
-              请先选择已定稿章节；未定稿内容可回到写作页保存为定稿后再检查。
-            </p>
+          {source === 'draft' ? (
+            <p className="workbench-hint">检查时将保留一份只读历史版本。正文与原定稿不变。</p>
+          ) : source === 'final' && !chapter?.finalVersionId ? (
+            <p className="workbench-hint">尚未定稿时，可选择当前已保存稿或历史版本。</p>
           ) : !providerId ? (
             <p className="workbench-hint">
               可以直接运行规则检查。要核对剧情语义，请先选择智能连接。
@@ -772,7 +814,8 @@ export function ChecksWorkbench({
                   <p>
                     {issue.source === 'rule' ? '确定性规则' : '智能语义检查'} ·{' '}
                     {authorStatusLabel(issue.status)} · 原文位置{' '}
-                    {issue.anchor.state === 'current' ? '有效' : '已经变化'} · 语义上下文{' '}
+                    {issue.anchor.state === 'current' ? '当前定稿' : '非当前定稿，请核对原文'} ·
+                    语义上下文{' '}
                     {batchById.get(issue.batchId)?.semanticFreshness === 'current'
                       ? '有效'
                       : '已经变化'}
@@ -792,7 +835,7 @@ export function ChecksWorkbench({
                   ) : null}
                   <details>
                     <summary>技术详情</summary>
-                    <p>定稿标识：{issue.anchor.versionId ?? '作品级问题'}</p>
+                    <p>来源版本：{issue.anchor.versionId ?? '作品级问题'}</p>
                     <p>正文段落标识：{issue.anchor.logicalBlockId ?? '没有正文段落位置'}</p>
                     <p>内容依据标识：{issue.evidenceIds.join(' · ') || '无'}</p>
                   </details>

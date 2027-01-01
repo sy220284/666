@@ -789,3 +789,83 @@ describe('M11 内容检查工作台交互覆盖', () => {
     await Promise.resolve();
   });
 });
+
+it.each(['draft', 'history'])(
+  '未定稿章节选择 %s 时规则和模型复用指定版本，取消不发送',
+  async (source) => {
+    const versions = [
+      { versionId: 'old', title: '旧稿', sourceRevision: 1, sourceDraftId: 'draft', wordCount: 12 },
+    ];
+    const list = vi.fn(async () => ({ state: 'success', data: { versions } }));
+    const create = vi.fn(async () => ({ state: 'success', data: { versionId: 'snapshot' } }));
+    const open = vi.fn(async () => ({
+      state: 'success',
+      data: { draftId: 'draft', revision: 2, blocks: [{ text: '当前稿' }] },
+    }));
+    const runRules = vi.fn(async () => ({ state: 'success', data: catalog }));
+    const start = vi.fn(async () => ({ state: 'cancelled' }));
+    const setFinal = vi.fn();
+    const bridge = contractInput<RendererBridgeAdapter>({
+      version: { list, create, setFinal },
+      draft: { open },
+      validation: { runRules },
+      generation: { start },
+    });
+    const pendingStructure = {
+      ...structure,
+      volumes: structure.volumes.map((v) => ({
+        ...v,
+        chapters: v.chapters.map((ch) => ({ ...ch, finalVersionId: null })),
+      })),
+    };
+    const values: unknown[] = [
+      pendingStructure,
+      catalog,
+      [provider],
+      provider.id,
+      chapterId,
+      true,
+      false,
+      null,
+      '就绪',
+    ];
+    values[19] = source;
+    resetHooks(values);
+    const prompt = vi.fn().mockReturnValue('old');
+    vi.stubGlobal('window', { prompt });
+    try {
+      const tree = ChecksWorkbench({ bridge, projectId, readOnly: false, onNavigate: vi.fn() });
+      const select = elements(tree, 'select').find((item) => item.props.value === source)!;
+      (select.props.onChange as (event: unknown) => void)({ target: { value: 'history' } });
+      const rules = buttons(tree, '运行规则检查')[0]!;
+      const ai = buttons(tree, '运行智能语义检查')[0]!;
+      expect(rules.props.disabled).toBe(false);
+      expect(ai.props.disabled).toBe(false);
+      await invoke(rules);
+      const expected = source === 'draft' ? 'snapshot' : 'old';
+      expect(runRules).toHaveBeenCalledWith({
+        projectId,
+        sourceVersionId: expected,
+        snapshotChapterId: chapterId,
+      });
+      versions.push({ ...versions[0]!, sourceRevision: 2, versionId: 'snapshot' });
+      await invoke(ai);
+      expect(start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          intent: { runType: 'validate', sourceVersionId: expected, reviewSnapshot: true },
+        }),
+      );
+      expect(create).toHaveBeenCalledTimes(source === 'draft' ? 1 : 0);
+      expect(setFinal).not.toHaveBeenCalled();
+      prompt.mockReturnValue(null);
+      open.mockResolvedValue({
+        state: 'success',
+        data: { draftId: 'draft', revision: 2, blocks: [{ text: '' }] },
+      });
+      await invoke(ai);
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);

@@ -23,7 +23,7 @@ import { type DatabaseClock } from '../database/index.js';
 import { type ProjectWorkspaceService } from '../project-workspace.js';
 import { stableJson } from '../stable-json.js';
 import { CANDIDATE_REVIEW_PROMPT_ID } from '../candidate-semantic-context.js';
-import { finalVersion, validationSemanticIdentity } from '../validation/validation-model.js';
+import { validationVersion, validationSemanticIdentity } from '../validation/validation-model.js';
 import { completeProseCandidate, completeSkeletonCandidates } from './candidate-persistence.js';
 import {
   completeCandidateSemanticReview,
@@ -151,7 +151,11 @@ function withValidationSemanticIdentity(
   }
   const sources = input.inputSources ?? [];
   const versionSource =
-    sources.find((source) => source.sourceType === 'version' && source.metadata?.final === true) ??
+    sources.find(
+      (source) =>
+        source.sourceType === 'version' &&
+        (source.metadata?.final === true || source.metadata?.reviewSnapshot === true),
+    ) ??
     sources.find(
       (source) =>
         source.sourceType === 'version' &&
@@ -168,7 +172,12 @@ function withValidationSemanticIdentity(
     (entry) => entry.semanticKey === 'brief:web-novel',
   );
   const identity = context.workspace.readProject(input.projectId, (database) => {
-    const resolved = finalVersion(database, input.projectId, versionSource.sourceId);
+    const resolved = validationVersion(
+      database,
+      input.projectId,
+      versionSource.sourceId,
+      versionSource.metadata?.reviewSnapshot === true ? chapterId : undefined,
+    );
     if (resolved.version.chapterId !== chapterId) {
       throw new GenerationRunServiceError(
         'GENERATION_BASE_CONFLICT',

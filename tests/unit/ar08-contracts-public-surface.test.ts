@@ -18,6 +18,8 @@ type IsExact<A, B> =
 
 const bridgeSurfaceIsExact: IsExact<PublicWorldforgeBridge, InternalWorldforgeBridge> = true;
 const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
+  'PublicationInputSchema',
+  'PublicationCommandSchema',
   'MemoryRecallScopeSchema',
   'MemoryRecallRequestSchema',
   'MemoryRecallSelectionSchema',
@@ -272,9 +274,9 @@ const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
 ] as const;
 const BASELINE = {
   protocolVersion: 1,
-  ipcChannelCount: 99,
-  appCommandCount: 98,
-  runtimeExportCount: 1082,
+  ipcChannelCount: 100,
+  appCommandCount: 99,
+  runtimeExportCount: 1084,
   legacySurfaceSha256: 'a841f0657b53bc59b45109093c89621e0b131c8a81ab7d4824942f608e7a5590',
 } as const;
 
@@ -283,10 +285,20 @@ function legacyPublicSurfaceDigest(): string {
   const normalized = {
     protocolVersion: publicContracts.PROTOCOL_VERSION,
     ipcChannels: Object.entries(publicContracts.IPC_CHANNELS)
-      .filter(([name]) => name !== 'providerListModels' && name !== 'providerCancelSignIn')
+      .filter(
+        ([name]) =>
+          name !== 'providerListModels' &&
+          name !== 'providerCancelSignIn' &&
+          name !== 'recordPublication',
+      )
       .sort(([left], [right]) => left.localeCompare(right)),
     appCommands: Object.entries(publicContracts.APP_COMMANDS)
-      .filter(([name]) => name !== 'providerListModels' && name !== 'providerCancelSignIn')
+      .filter(
+        ([name]) =>
+          name !== 'providerListModels' &&
+          name !== 'providerCancelSignIn' &&
+          name !== 'recordPublication',
+      )
       .sort(([left], [right]) => left.localeCompare(right)),
     runtimeExports: Object.keys(publicContracts)
       .filter((name) => !approvedAdditions.has(name))
@@ -308,6 +320,13 @@ describe('AR-08 contracts public surface', () => {
       'worldforge:provider:cancel-sign-in',
     );
     expect(publicContracts.APP_COMMANDS.providerCancelSignIn).toBe('ai.provider.cancelSignIn');
+    expect(publicContracts.IPC_CHANNELS.recordPublication).toBe(
+      'worldforge:text-io:record-publication',
+    );
+    expect(publicContracts.APP_COMMANDS.recordPublication).toBe('textIo.recordPublication');
+    expect(publicContracts.PublicationCommandSchema.shape.payload).toBe(
+      publicContracts.PublicationInputSchema,
+    );
     expect(legacyPublicSurfaceDigest()).toBe(BASELINE.legacySurfaceSha256);
     expect(publicContracts.RegisteredCommandSchema).toBe(
       publicContracts.CentralBridgeCommandSchema,

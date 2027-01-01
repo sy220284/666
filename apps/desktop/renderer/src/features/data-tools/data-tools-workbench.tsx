@@ -14,10 +14,16 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import { useBridgeCommand, useBridgeQuery } from '../../bridge/use-bridge-resource.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
+import { PublicationLedger } from './publication-ledger.js';
 import { PublicationPreview } from './publication-preview.js';
 import { PublicationPresets } from './publication-presets.js';
 import { ExportScope } from './export-scope.js';
-import { finalizedVersionIds, wholeBookExportLabel } from './text-export-selection.js';
+import {
+  finalBatches,
+  batchFileName,
+  finalizedVersionIds,
+  wholeBookExportLabel,
+} from './text-export-selection.js';
 
 export type DataToolsSection = 'recovery' | 'import-export';
 
@@ -527,6 +533,7 @@ function TextIoPanel({
     setChapters([]);
     await exports.refresh();
   };
+  const batches = useMemo(() => finalBatches(finalizedIds), [finalizedIds]);
   const mixedFinals =
     finalizedIds.length > 0 &&
     selectedVersions.size > finalizedIds.length &&
@@ -701,6 +708,21 @@ function TextIoPanel({
         {exports.data ? (
           <ExportScope onNavigate={onNavigate} catalog={exports.data} selected={selectedVersions} />
         ) : null}
+        {exports.data && (
+          <PublicationLedger
+            key={projectId}
+            catalog={exports.data}
+            disabled={readOnly || command.pending || exports.state !== 'success'}
+            save={async (input) => {
+              setOperationLabel('登记发布记录');
+              const result = await command.run(() => bridge.textIo.recordPublication(input));
+              if (result) {
+                setStatus(input.remove ? '已撤销记录。' : '已保存发布记录。');
+                await exports.refresh();
+              }
+            }}
+          />
+        )}
         {exports.data && onSaveSettings && (
           <PublicationPresets
             presets={publicationPresets ?? []}
@@ -719,14 +741,38 @@ function TextIoPanel({
           />
         )}
         <div className="inline-actions export-selection-actions">
-          <button
-            data-select-finalized-versions
-            disabled={finalizedIds.length === 0}
-            type="button"
-            onClick={() => setSelectedVersions(new Set(finalizedIds))}
-          >
-            选择全部定稿（{finalizedIds.length}章）
-          </button>
+          {batches.length ? (
+            <fieldset disabled={command.pending}>
+              <legend>
+                {finalizedIds.length} 章定稿已按目录分为 {batches.length} 批，每批单独预览和导出
+              </legend>
+              {batches.map((batch) => (
+                <button
+                  type="button"
+                  key={batch.suffix}
+                  aria-pressed={
+                    selectedVersions.size === batch.ids.length &&
+                    batch.ids.every((id) => selectedVersions.has(id))
+                  }
+                  onClick={() => {
+                    setSelectedVersions(new Set(batch.ids));
+                    setFileName(batchFileName(fileName, batch.suffix));
+                  }}
+                >
+                  {batch.label}
+                </button>
+              ))}
+            </fieldset>
+          ) : (
+            <button
+              data-select-finalized-versions
+              disabled={finalizedIds.length === 0}
+              type="button"
+              onClick={() => setSelectedVersions(new Set(finalizedIds))}
+            >
+              选择全部定稿（{finalizedIds.length}章）
+            </button>
+          )}
           <button
             disabled={selectedVersions.size === 0}
             type="button"

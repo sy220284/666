@@ -86,6 +86,43 @@ describe('GenerationSourceResolver extra coverage', () => {
         }),
       ).toThrowError(errorCode('GENERATION_SOURCE_STALE'));
 
+      const [left, right] = draft.blocks;
+      const across = {
+        ...baseAnchor,
+        selectionStart: 1,
+        selectionEnd: left!.text.length,
+        selectedTextHash: hash(left!.text.slice(1)),
+        following: [
+          {
+            logicalBlockId: right!.logicalBlockId,
+            expectedBlockHash: right!.contentHash!,
+            selectionStart: 0,
+            selectionEnd: 1,
+            selectedTextHash: hash(right!.text.slice(0, 1)),
+          },
+        ],
+      };
+      const span = resolver.resolveRewrite(
+        project.projectId,
+        chapter.id,
+        draft.draftId,
+        draft.revision,
+        { scopeType: 'selection', anchor: across },
+      );
+      expect(span.sourceText).toBe(left!.text.slice(1) + '\n\n' + right!.text.slice(0, 1));
+      expect(span.buildBlocks('甲\n\n乙').map((block) => block.text)).toEqual([
+        left!.text.slice(0, 1) + '甲',
+        '乙' + right!.text.slice(1),
+      ]);
+      expect(() =>
+        resolver.resolveRewrite(project.projectId, chapter.id, draft.draftId, draft.revision, {
+          scopeType: 'selection',
+          anchor: {
+            ...across,
+            following: [{ ...across.following[0]!, expectedBlockHash: '0'.repeat(64) }],
+          },
+        }),
+      ).toThrowError(errorCode('GENERATION_SOURCE_STALE'));
       const structural = resolver.resolveRewrite(
         project.projectId,
         chapter.id,

@@ -68,6 +68,7 @@ interface GenerationStudioProps {
   readonly onProviderIdChange: (value: string) => void;
   readonly onRetryRewrite: () => void;
   readonly onSelectedSkeletonChange: (value: string) => void;
+  readonly onRewriteChapter?: () => void;
   readonly onStartGeneration: () => void;
   readonly onTargetCharactersChange: (value: number) => void;
   readonly onTendencyChange: (value: string) => void;
@@ -400,9 +401,7 @@ export function GenerationStudio(props: GenerationStudioProps) {
             value={generationInstruction}
             onChange={(event) => props.onGenerationInstructionChange(event.target.value)}
             placeholder={
-              generationMode === 'rewrite'
-                ? '优先改写编辑器中的单个正文段落选区；没有选区时改写全部未锁定正文段落。'
-                : '只填写本次任务需要的额外要求。'
+              generationMode === 'rewrite' ? '输入本次改写要求。' : '只填写本次任务需要的额外要求。'
             }
           />
         </label>
@@ -477,7 +476,7 @@ export function GenerationStudio(props: GenerationStudioProps) {
       ) : null}
       {generationMode === 'rewrite' ? (
         <p className="feature-status">
-          选择同一正文段落内的文字可精确改写；跨段落、空选区或锁定段落不会作为选区来源。
+          支持连续多段选区。锁定段落和分隔线不能跨选，未选中文字时不会发送整章。
         </p>
       ) : null}
       {generationMode === 'chapter' ? props.chapterWorkflow : null}
@@ -498,6 +497,16 @@ export function GenerationStudio(props: GenerationStudioProps) {
               : generationMode === 'rewrite'
                 ? '改写选中内容'
                 : '开始融合'}
+        </button>
+        <button
+          type="button"
+          hidden={generationMode !== 'rewrite' || !props.onRewriteChapter}
+          disabled={
+            pending || readOnly || activeRun?.status === 'queued' || activeRun?.status === 'running'
+          }
+          onClick={props.onRewriteChapter}
+        >
+          改写整章…
         </button>
         <button
           data-cancel-generation

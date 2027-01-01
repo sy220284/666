@@ -1,4 +1,5 @@
 import type {
+  PublicationInput,
   ExportVersionCatalog,
   ExportVersionsInput,
   ExportVersionsResult,
@@ -39,6 +40,9 @@ export class ImportExportService {
     return this.#commit.commitImport(requestId, input);
   }
 
+  recordPublication(requestId: string, input: PublicationInput) {
+    return this.#export.recordPublication(requestId, input);
+  }
   listExportVersions(projectId: string): ExportVersionCatalog {
     return this.#export.listExportVersions(projectId);
   }

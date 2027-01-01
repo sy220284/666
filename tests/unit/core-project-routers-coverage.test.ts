@@ -232,6 +232,7 @@ const contentCases: ReadonlyArray<readonly [string, readonly RecordedCall[]]> = 
   [RECOVERY_COMMANDS.exportVersion, [call('recovery.exportVersion', input, '/tmp/export')]],
   [TEXT_IO_COMMANDS.previewImport, [call('textIo.previewImport', input, '/tmp/import.md')]],
   [TEXT_IO_COMMANDS.commitImport, [call('textIo.commitImport', requestId, input)]],
+  [TEXT_IO_COMMANDS.recordPublication, [call('textIo.recordPublication', requestId, input)]],
   [TEXT_IO_COMMANDS.listExportVersions, [call('textIo.listExportVersions', projectId)]],
   [
     TEXT_IO_COMMANDS.exportVersions,

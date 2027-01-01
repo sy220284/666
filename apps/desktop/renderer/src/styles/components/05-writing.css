@@ -1,5 +1,31 @@
 /* Manuscript layout, typography, generation and version surfaces. */
 @layer components {
+  .chapter-reader-text {
+    max-height: 55vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.85;
+  }
+  .writing-assistance__disclosure > :is(input, select) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .manuscript-review {
+    padding: var(--space-3);
+    max-height: 40vh;
+    overflow: auto;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .manuscript-item {
+    display: block;
+    max-width: 100%;
+    text-align: start;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .writing-workbench {
     min-width: 0;
     container: writing-workbench / inline-size;

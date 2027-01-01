@@ -1,4 +1,5 @@
 import {
+  PublicationCommandSchema,
   ExportVersionListCommandSchema,
   ExportVersionsCommandSchema,
   ImportCommitCommandSchema,
@@ -184,6 +185,17 @@ export function registerRecoveryIpcHandlers(context: IpcHandlerContext): void {
     if (!parsed.success) return invalidRequest(raw);
     return invokeProject(parsed.data.requestId, {
       operation: TEXT_IO_COMMANDS.commitImport,
+      input: parsed.data.payload,
+    });
+  });
+
+  register(IPC_CHANNELS.recordPublication, async (event, raw) => {
+    const rejected = rejectUntrusted(event, raw);
+    if (rejected) return rejected;
+    const parsed = PublicationCommandSchema.safeParse(raw);
+    if (!parsed.success) return invalidRequest(raw);
+    return invokeProject(parsed.data.requestId, {
+      operation: TEXT_IO_COMMANDS.recordPublication,
       input: parsed.data.payload,
     });
   });

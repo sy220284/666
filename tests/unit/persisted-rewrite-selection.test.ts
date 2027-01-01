@@ -80,6 +80,19 @@ describe('persisted rewrite selection reconstruction', () => {
     });
   });
 
+  it('keeps both partial boundaries across adjacent paragraphs', async () => {
+    const data = draft();
+    const adjacent = { ...data, blocks: [data.blocks[0]!, data.blocks[2]!] };
+    persistEditorSelectionRange(projectId, chapterId, 7, 2);
+    const anchor = await capturePersistedRewriteSelectionAnchor(projectId, chapter, adjacent);
+    expect(anchor).toMatchObject({
+      logicalBlockId: firstBlockId,
+      selectionStart: 1,
+      selectionEnd: 2,
+      following: [{ logicalBlockId: secondBlockId, selectionStart: 0, selectionEnd: 2 }],
+    });
+  });
+
   it('rejects cross-block, locked and empty remembered selections instead of widening the rewrite scope', async () => {
     persistEditorSelectionRange(projectId, chapterId, 2, 7);
     await expect(

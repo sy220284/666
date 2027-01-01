@@ -7,6 +7,7 @@ import { ProjectIdSchema, TASK_PROTOCOL_VERSION } from './task-protocol.js';
 export const TEXT_IO_IPC_CHANNELS = {
   previewImport: 'worldforge:text-io:preview-import',
   commitImport: 'worldforge:text-io:commit-import',
+  recordPublication: 'worldforge:text-io:record-publication',
   listExportVersions: 'worldforge:text-io:list-export-versions',
   exportVersions: 'worldforge:text-io:export-versions',
 } as const;
@@ -14,6 +15,7 @@ export const TEXT_IO_IPC_CHANNELS = {
 export const TEXT_IO_COMMANDS = {
   previewImport: 'textIo.previewImport',
   commitImport: 'textIo.commitImport',
+  recordPublication: 'textIo.recordPublication',
   listExportVersions: 'textIo.listExportVersions',
   exportVersions: 'textIo.exportVersions',
 } as const;
@@ -82,6 +84,18 @@ export const ExportVersionChoiceSchema = z.strictObject({
   finalized: z.boolean(),
   createdAt: z.iso.datetime(),
 });
+const publicationFields = {
+  platform: z.string().trim().min(1).max(60),
+  day: z.iso.date(),
+  state: z.enum(['scheduled', 'published']),
+};
+export const PublicationInputSchema = z.strictObject({
+  ...publicationFields,
+  projectId: ProjectIdSchema,
+  versionId: z.uuid(),
+  remove: z.boolean(),
+});
+export type PublicationInput = z.infer<typeof PublicationInputSchema>;
 export const ExportVersionCatalogSchema = z.strictObject({
   projectId: ProjectIdSchema,
   chapters: z.array(
@@ -93,6 +107,9 @@ export const ExportVersionCatalogSchema = z.strictObject({
     }),
   ),
   versions: z.array(ExportVersionChoiceSchema),
+  publications: z
+    .array(z.strictObject({ ...publicationFields, chapterId: z.uuid(), versionId: z.uuid() }))
+    .optional(),
 });
 export const ExportVersionListInputSchema = z.strictObject({ projectId: ProjectIdSchema });
 const exportFormat = TextDocumentFormatSchema.or(z.enum(['epub', 'html']));
@@ -139,6 +156,11 @@ export const ImportCommitCommandSchema = z.strictObject({
   command: z.literal(TEXT_IO_COMMANDS.commitImport),
   payload: ImportCommitInputSchema,
 });
+export const PublicationCommandSchema = z.strictObject({
+  ...envelope,
+  command: z.literal(TEXT_IO_COMMANDS.recordPublication),
+  payload: PublicationInputSchema,
+});
 export const ExportVersionListCommandSchema = z.strictObject({
   ...envelope,
   command: z.literal(TEXT_IO_COMMANDS.listExportVersions),
@@ -182,6 +204,10 @@ export const CoreTextIoOperationSchema = z.discriminatedUnion('operation', [
     input: ImportCommitInputSchema,
   }),
   z.strictObject({
+    operation: z.literal(TEXT_IO_COMMANDS.recordPublication),
+    input: PublicationInputSchema,
+  }),
+  z.strictObject({
     operation: z.literal(TEXT_IO_COMMANDS.listExportVersions),
     input: ExportVersionListInputSchema,
   }),
@@ -201,6 +227,11 @@ export const CoreTextIoResultSchema = z.union([
     ok: z.literal(true),
     operation: z.literal(TEXT_IO_COMMANDS.commitImport),
     data: ImportCommitResultSchema,
+  }),
+  z.strictObject({
+    ok: z.literal(true),
+    operation: z.literal(TEXT_IO_COMMANDS.recordPublication),
+    data: ExportVersionCatalogSchema,
   }),
   z.strictObject({
     ok: z.literal(true),

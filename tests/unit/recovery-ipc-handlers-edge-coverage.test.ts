@@ -258,6 +258,20 @@ describe('recovery IPC handler edge coverage', () => {
     await expect(
       call(
         harness,
+        IPC_CHANNELS.recordPublication,
+        envelope(TEXT_IO_COMMANDS.recordPublication, {
+          projectId,
+          versionId,
+          state: 'published',
+          day: '2026-01-01',
+          platform: '甲站',
+          remove: false,
+        }),
+      ),
+    ).resolves.toMatchObject({ ok: true, requestId });
+    await expect(
+      call(
+        harness,
         IPC_CHANNELS.listExportVersions,
         envelope(TEXT_IO_COMMANDS.listExportVersions, { projectId }),
       ),
@@ -302,6 +316,17 @@ describe('recovery IPC handler edge coverage', () => {
         }),
       ],
       [
+        IPC_CHANNELS.recordPublication,
+        envelope(TEXT_IO_COMMANDS.recordPublication, {
+          projectId,
+          versionId,
+          state: 'published',
+          day: '2026-01-01',
+          platform: '甲站',
+          remove: false,
+        }),
+      ],
+      [
         IPC_CHANNELS.listExportVersions,
         envelope(TEXT_IO_COMMANDS.listExportVersions, { projectId }),
       ],
@@ -327,6 +352,7 @@ describe('recovery IPC handler edge coverage', () => {
       IPC_CHANNELS.createCheckpoint,
       IPC_CHANNELS.getOverview,
       IPC_CHANNELS.commitImport,
+      IPC_CHANNELS.recordPublication,
       IPC_CHANNELS.listExportVersions,
     ];
     for (const channel of invalidChannels) {

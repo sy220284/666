@@ -10,7 +10,7 @@ import type { ProjectWorkspaceService } from '../project-workspace.js';
 import { catalog } from './validation-catalog.js';
 import {
   aiValidationFingerprint,
-  finalVersion,
+  validationVersion,
   json,
   ruleValidationFingerprint,
   stableUuid,
@@ -35,7 +35,12 @@ export class ValidationRuleOperations {
   runRules(requestId: string, raw: unknown): Promise<ValidationCatalog> {
     const input = ValidationRunRulesInputSchema.parse(raw);
     return this.#workspace.writeProject(requestId, input.projectId, (database) => {
-      const resolved = finalVersion(database, input.projectId, input.sourceVersionId);
+      const resolved = validationVersion(
+        database,
+        input.projectId,
+        input.sourceVersionId,
+        input.snapshotChapterId,
+      );
       const fingerprint = ruleValidationFingerprint(
         database,
         resolved,
@@ -67,8 +72,8 @@ export class ValidationRuleOperations {
           `INSERT INTO validation_batches(
              id, project_id, chapter_id, source_version_id, generation_run_id,
              source, rule_version, config_version, input_fingerprint,
-             issue_count, created_at
-           ) VALUES(?, ?, ?, ?, NULL, 'rule', ?, ?, ?, ?, ?)`,
+             issue_count, created_at, review_snapshot
+           ) VALUES(?, ?, ?, ?, NULL, 'rule', ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           batchId,
@@ -80,6 +85,7 @@ export class ValidationRuleOperations {
           fingerprint,
           found.length,
           now,
+          input.snapshotChapterId ? 1 : 0,
         );
       const insert = database.prepare(
         `INSERT INTO validation_issues(
@@ -151,7 +157,26 @@ export class ValidationRuleOperations {
   ): Promise<{ readonly batchId: string; readonly catalog: ValidationCatalog }> {
     const output = SemanticValidationOutputSchema.parse(raw.output);
     return this.#workspace.writeProject(requestId, raw.projectId, (database) => {
-      const resolved = finalVersion(database, raw.projectId, raw.sourceVersionId);
+      const source = database
+        .prepare(
+          `SELECT metadata_json AS metadata FROM generation_input_sources
+          WHERE run_id = ? AND source_type = 'version' AND source_id = ?`,
+        )
+        .get(raw.runId, raw.sourceVersionId) as { metadata: string | null } | undefined;
+      if (!source)
+        throw new ValidationServiceError(
+          'VALIDATION_CONFLICT',
+          'The requested version is not the recorded review source.',
+        );
+      const meta = source.metadata
+        ? (json(source.metadata) as { reviewSnapshot?: boolean } | null)
+        : null;
+      const resolved = validationVersion(
+        database,
+        raw.projectId,
+        raw.sourceVersionId,
+        meta?.reviewSnapshot === true ? raw.chapterId : undefined,
+      );
       if (resolved.version.chapterId !== raw.chapterId) {
         throw new ValidationServiceError(
           'VALIDATION_CONFLICT',
@@ -182,18 +207,6 @@ export class ValidationRuleOperations {
         throw new ValidationServiceError(
           'VALIDATION_CONFLICT',
           'The semantic issues do not match an active validation run.',
-        );
-      }
-      const source = database
-        .prepare(
-          `SELECT 1 FROM generation_input_sources
-            WHERE run_id = ? AND source_type = 'version' AND source_id = ?`,
-        )
-        .get(raw.runId, raw.sourceVersionId);
-      if (!source) {
-        throw new ValidationServiceError(
-          'VALIDATION_CONFLICT',
-          'The Final Version is not the persisted validation source.',
         );
       }
       const constraint = database
@@ -279,8 +292,8 @@ export class ValidationRuleOperations {
           `INSERT INTO validation_batches(
              id, project_id, chapter_id, source_version_id, generation_run_id,
              source, rule_version, config_version, input_fingerprint,
-             issue_count, created_at
-           ) VALUES(?, ?, ?, ?, ?, 'ai', NULL, NULL, ?, ?, ?)`,
+             issue_count, created_at, review_snapshot
+           ) VALUES(?, ?, ?, ?, ?, 'ai', NULL, NULL, ?, ?, ?, ?)`,
         )
         .run(
           batchId,
@@ -291,6 +304,7 @@ export class ValidationRuleOperations {
           fingerprint,
           acceptedIssues.length,
           now,
+          meta?.reviewSnapshot === true ? 1 : 0,
         );
       const insert = database.prepare(
         `INSERT INTO validation_issues(

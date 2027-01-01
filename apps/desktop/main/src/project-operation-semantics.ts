@@ -184,6 +184,7 @@ export const PROJECT_OPERATION_SEMANTICS = {
   [RECOVERY_COMMANDS.exportVersion]: 'mutation',
   [TEXT_IO_COMMANDS.previewImport]: 'query',
   [TEXT_IO_COMMANDS.commitImport]: 'mutation',
+  [TEXT_IO_COMMANDS.recordPublication]: 'mutation',
   [TEXT_IO_COMMANDS.listExportVersions]: 'query',
   [TEXT_IO_COMMANDS.exportVersions]: 'mutation',
 } as const satisfies Record<ProjectOperationName, CoreOperationKind>;

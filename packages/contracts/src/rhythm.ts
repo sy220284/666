@@ -24,87 +24,41 @@ export const RHYTHM_COMMANDS = {
   run: 'rhythm.run',
 } as const;
 
-export const GenreRhythmProfileSchema = z
-  .strictObject({
-    projectId: ProjectIdSchema,
-    channel: z.string().trim().min(1).max(120),
-    enabled: z.boolean(),
-    excitementMinPer1000: z.number().finite().nonnegative(),
-    excitementMaxPer1000: z.number().finite().nonnegative(),
-    hookEnabled: z.boolean(),
-    goldenThreeEnabled: z.boolean(),
-    targetDailyCharacters: z.number().int().nonnegative().max(1_000_000),
-    idleThresholdSeconds: z.number().int().min(30).max(7_200),
-    timeZone: z.string().min(1).max(120),
-    statisticsStartedAt: z.iso.datetime(),
-    updatedAt: z.iso.datetime(),
-  })
-  .refine((profile) => profile.excitementMaxPer1000 >= profile.excitementMinPer1000, {
-    path: ['excitementMaxPer1000'],
-    message: 'The maximum excitement density must not be below the minimum.',
-  });
+export const GenreRhythmProfileSchema = z.strictObject({
+  projectId: ProjectIdSchema,
+  channel: z.string().trim().min(1).max(120),
+  enabled: z.boolean(),
+  targetDailyCharacters: z.number().int().nonnegative().max(1_000_000),
+  idleThresholdSeconds: z.number().int().min(30).max(7_200),
+  timeZone: z.string().min(1).max(120),
+  statisticsStartedAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
 
-export const RhythmProfileUpdateInputSchema = z
-  .strictObject({
-    projectId: ProjectIdSchema,
-    authority: z.enum(['author', 'ai']),
-    enabled: z.boolean(),
-    excitementMinPer1000: z.number().finite().nonnegative().max(1_000),
-    excitementMaxPer1000: z.number().finite().nonnegative().max(1_000),
-    hookEnabled: z.boolean(),
-    goldenThreeEnabled: z.boolean(),
-    targetDailyCharacters: z.number().int().nonnegative().max(1_000_000),
-    idleThresholdSeconds: z.number().int().min(30).max(7_200),
-    timeZone: z.string().min(1).max(120),
-  })
-  .refine((profile) => profile.excitementMaxPer1000 >= profile.excitementMinPer1000, {
-    path: ['excitementMaxPer1000'],
-  });
+export const RhythmProfileUpdateInputSchema = z.strictObject({
+  projectId: ProjectIdSchema,
+  authority: z.enum(['author', 'ai']),
+  enabled: z.boolean(),
+  targetDailyCharacters: z.number().int().nonnegative().max(1_000_000),
+  idleThresholdSeconds: z.number().int().min(30).max(7_200),
+  timeZone: z.string().min(1).max(120),
+});
 
 export const WritingDayMetricSchema = z.strictObject({
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
   manualNetCharacters: z.number().int(),
   effectiveSeconds: z.number().int().nonnegative(),
 });
-export const ReaderRhythmEvidenceSchema = z.strictObject({
-  plannedBeatCount: z.number().int().nonnegative(),
-  goalBeatCount: z.number().int().nonnegative(),
-  tensionBeatCount: z.number().int().nonnegative(),
-  plannedOutcomeCount: z.number().int().nonnegative(),
-  linkedOutcomeCount: z.number().int().nonnegative(),
-  matchedOutcomeCount: z.number().int().nonnegative(),
-  repeatedOutcomeCount: z.number().int().nonnegative(),
-  recordedRevealCount: z.number().int().nonnegative(),
-  outcomeEvidence: z.array(z.string().min(1).max(500)).max(3),
-  hook: z.strictObject({
-    status: z.enum(['candidate', 'uncertain', 'no_text']),
-    reason: z.string().min(1).max(500),
-    excerpt: z.string().max(240),
-  }),
-});
-
 export const RhythmChapterMetricSchema = z.strictObject({
   chapterId: z.uuid(),
   title: z.string().min(1).max(240),
   ordinal: z.number().int().positive(),
-  inGoldenThree: z.boolean(),
   characterCount: z.number().int().nonnegative(),
-  excitementBeatCount: z.number().int().nonnegative(),
-  excitementPer1000: z.number().finite().nonnegative(),
-  endingHookDetected: z.boolean(),
-  readerEvidence: ReaderRhythmEvidenceSchema,
 });
 export const RhythmSuggestionSchema = z.strictObject({
   suggestionId: z.string().min(1).max(240),
   chapterId: z.uuid().nullable(),
-  kind: z.enum([
-    'excitement_density',
-    'ending_hook',
-    'golden_three',
-    'update_pace',
-    'unverified_outcome',
-    'repeated_outcome',
-  ]),
+  kind: z.literal('update_pace'),
   priority: z.literal('P3'),
   message: z.string().min(1).max(2_000),
   evidence: z.array(z.string().min(1).max(500)).max(20),

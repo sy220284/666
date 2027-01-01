@@ -120,12 +120,6 @@ export function applyArcMilestoneTransitionInTransaction(
       'Arc milestone is already in the requested status.',
     );
   }
-  if (current.status !== 'planned' && valid.status !== 'planned') {
-    throw new NarrativePlanningServiceError(
-      'NARRATIVE_CONFLICT',
-      'Hit and skipped milestones must return to planned before another terminal decision.',
-    );
-  }
   if (valid.status === 'hit') {
     if (!valid.actualChapterId) {
       throw new NarrativePlanningServiceError(

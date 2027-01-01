@@ -446,7 +446,9 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
       expect(sources.some((source) => source.sourceType === 'chapter_digest')).toBe(true);
       expect(sources.some((source) => source.sourceType === 'volume_digest')).toBe(false);
       expect(sources.some((source) => source.sourceType === 'project_digest')).toBe(false);
-      expect(sources.some((source) => source.sourceType === 'style_profile')).toBe(true);
+      const styleContext = sources.find((source) => source.sourceType === 'style_profile');
+      expect(JSON.stringify(styleContext)).toContain('短句推进');
+      expect(JSON.stringify(styleContext)).not.toContain('targetMetrics');
 
       const replacementVersion = await createVersion(
         harness,
@@ -673,7 +675,7 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
         sceneType: '日常',
       });
       expect(deviation.referenceSampleCount).toBe(2);
-      expect(deviation.status).toBe('deviated');
+      expect(deviation.status).toBe('compared');
       expect(deviation.deviations.map((entry) => entry.metric)).toContain('firstPersonMarkerRatio');
       const oldSceneDeviation = harness.longform.evaluateStyle({
         projectId: project.projectId,

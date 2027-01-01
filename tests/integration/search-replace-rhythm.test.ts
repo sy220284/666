@@ -277,10 +277,6 @@ describe('M4-04 full-project search, safe replacement and rhythm metrics', () =>
           projectId: seeded.project.projectId,
           authority: 'ai',
           enabled: false,
-          excitementMinPer1000: 0.2,
-          excitementMaxPer1000: 4,
-          hookEnabled: false,
-          goldenThreeEnabled: false,
           targetDailyCharacters: 1_000,
           idleThresholdSeconds: 600,
           timeZone: current.profile.timeZone,
@@ -290,18 +286,12 @@ describe('M4-04 full-project search, safe replacement and rhythm metrics', () =>
         projectId: seeded.project.projectId,
         authority: 'author',
         enabled: false,
-        excitementMinPer1000: 0.2,
-        excitementMaxPer1000: 4,
-        hookEnabled: false,
-        goldenThreeEnabled: false,
         targetDailyCharacters: 1_000,
         idleThresholdSeconds: 600,
         timeZone: current.profile.timeZone,
       });
       expect(updated.profile).toMatchObject({
         enabled: false,
-        excitementMinPer1000: 0.2,
-        excitementMaxPer1000: 4,
       });
       expect(updated.suggestions).toEqual([]);
     } finally {

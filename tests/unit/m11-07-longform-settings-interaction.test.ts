@@ -221,7 +221,7 @@ describe('M11-07 long-form author settings interactions', () => {
         projectId: project.projectId,
         profileId: 'b68de1fd-cb0b-49c9-aa1a-d87ee694aee4',
         versionId: '14c75ab9-cff0-4e04-8d10-2613247773ec',
-        status: 'within_profile' as const,
+        status: 'compared' as const,
         measured: {
           averageSentenceCharacters: 18,
           averageParagraphCharacters: 60,
@@ -287,7 +287,7 @@ describe('M11-07 long-form author settings interactions', () => {
       primaryProviderId: provider.id,
       minimumSupport: 'limited',
     });
-    await click(renderer, '检查最近定稿');
+    await click(renderer, '对照最近定稿');
     expect(evaluateStyle).toHaveBeenCalledOnce();
 
     await act(async () => renderer.unmount());
@@ -492,13 +492,13 @@ describe('M11-07 long-form author settings interactions', () => {
     };
     let evaluationIndex = 0;
     const evaluateStyle = vi.fn(async () => {
-      const outcome = ['deviated', 'insufficient_samples', 'failure'][evaluationIndex++]!;
+      const outcome = ['compared', 'insufficient_samples', 'failure'][evaluationIndex++]!;
       if (outcome === 'failure') return failure('COMMON_INTERNAL_999');
       return success({
         projectId: project.projectId,
         profileId: primaryProfileId,
         versionId: '14c75ab9-cff0-4e04-8d10-2613247773ec',
-        status: outcome as 'deviated' | 'insufficient_samples',
+        status: outcome as 'compared' | 'insufficient_samples',
         measured: {
           averageSentenceCharacters: 30,
           averageParagraphCharacters: 90,
@@ -506,7 +506,7 @@ describe('M11-07 long-form author settings interactions', () => {
         },
         target: null,
         deviations:
-          outcome === 'deviated'
+          outcome === 'compared'
             ? [{ metric: 'dialogueRatio' as const, relativeDifference: 0.5 }]
             : [],
       });
@@ -545,12 +545,12 @@ describe('M11-07 long-form author settings interactions', () => {
     expect(textContent(renderer.root)).toContain('长篇记忆重建失败');
     await click(renderer, '保存长篇创作设置');
     expect(textContent(renderer.root)).toContain('保存失败');
-    await click(renderer, '检查最近定稿');
-    expect(textContent(renderer.root)).toContain('1 项明显偏离');
-    await click(renderer, '检查最近定稿');
+    await click(renderer, '对照最近定稿');
+    expect(textContent(renderer.root)).toContain('已对照样章');
+    await click(renderer, '对照最近定稿');
     expect(textContent(renderer.root)).toContain('没有足够正文样本');
-    await click(renderer, '检查最近定稿');
-    expect(textContent(renderer.root)).toContain('文风检查失败');
+    await click(renderer, '对照最近定稿');
+    expect(textContent(renderer.root)).toContain('样章对照失败');
 
     const removeButtons = renderer.root
       .findAllByType('button')
@@ -583,7 +583,7 @@ describe('M11-07 long-form author settings interactions', () => {
     await change(updatedRouteSelects[1]!, '');
     const styleSelect = renderer.root.findByProps({ 'data-active-style-profile': true });
     await change(styleSelect, '');
-    await click(renderer, '检查最近定稿');
+    await click(renderer, '对照最近定稿');
     expect(evaluateStyle).toHaveBeenCalledTimes(3);
 
     await act(async () => renderer.unmount());

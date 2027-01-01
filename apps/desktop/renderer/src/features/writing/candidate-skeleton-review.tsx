@@ -97,22 +97,20 @@ export function CandidateSkeletonReview({
               />
             </label>
             <label>
-              叙事倾向
+              叙事倾向（可选）
               <input
                 name="tendency"
                 data-edit-skeleton-tendency
-                required
                 maxLength={512}
                 value={tendency}
                 onChange={(event) => setTendency(event.target.value)}
               />
             </label>
             <label>
-              收尾钩子
+              结尾安排（可选）
               <textarea
                 name="endingHook"
                 data-edit-skeleton-ending-hook
-                required
                 maxLength={16_384}
                 rows={3}
                 value={endingHook}
@@ -156,7 +154,6 @@ export function CandidateSkeletonReview({
                         原因
                         <textarea
                           name={`${prefix}-cause`}
-                          required
                           maxLength={16_384}
                           defaultValue={beat.cause}
                         />
@@ -165,7 +162,6 @@ export function CandidateSkeletonReview({
                         结果
                         <textarea
                           name={`${prefix}-consequence`}
-                          required
                           maxLength={16_384}
                           defaultValue={beat.consequence}
                         />
@@ -218,12 +214,7 @@ export function CandidateSkeletonReview({
           </details>
           <p>清空非必填条目即可移除；可在末尾空白行新增条目。</p>
           <div className="inline-actions">
-            <button
-              className="primary-button"
-              data-save-skeleton-revision
-              type="submit"
-              disabled={!tendency.trim() || !endingHook.trim()}
-            >
+            <button className="primary-button" data-save-skeleton-revision type="submit">
               保存作者修订
             </button>
           </div>

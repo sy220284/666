@@ -76,6 +76,16 @@ describe('作者完整骨架编辑表单', () => {
     expect(original.beats[0]?.event).toBe('旧事件');
   });
 
+  it('允许留空倾向、结尾和场景因果，不替作者补写', () => {
+    const data = editFields();
+    for (const key of ['tendency', 'endingHook', 'beat-0-cause', 'beat-0-consequence'])
+      data.set(key, '');
+    expect(readSkeletonForm(original, data)).toMatchObject({
+      ok: true,
+      payload: { tendency: '', endingHook: '', beats: [{ cause: '', consequence: '' }] },
+    });
+  });
+
   it('拒绝缺失字段、非法顺序、未填写完整的人物意图和空事件', () => {
     for (const [key, value] of [
       ['beat-0-cause', null],

@@ -476,7 +476,7 @@ export class LongformAiService {
       const deviations = styleDeviations(measured, target, learned ? references : sceneTargets);
       return StyleDeviationSchema.parse({
         ...input,
-        status: deviations.length > 0 ? 'deviated' : 'within_profile',
+        status: 'compared',
         measured,
         target,
         referenceSampleCount: references.length,

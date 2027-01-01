@@ -4,7 +4,6 @@ import {
   ForeshadowingSaveInputSchema,
   ForeshadowingTransitionInputSchema,
   type ForeshadowingSaveInput,
-  type ForeshadowingStatus,
   type ForeshadowingTransitionInput,
   type NarrativePlanningCatalog,
 } from '@worldforge/contracts';
@@ -136,24 +135,6 @@ function assertNoMutualExclusionConflict(
     throw new NarrativePlanningServiceError(
       'NARRATIVE_CONFLICT',
       `Mutually exclusive foreshadowing is already active: ${narrativeText(conflict.title)}.`,
-    );
-  }
-}
-
-const transitions: Readonly<Record<ForeshadowingStatus, readonly ForeshadowingStatus[]>> = {
-  planned: ['planted', 'cancelled'],
-  planted: ['reinforced', 'partially_revealed', 'revealed', 'cancelled'],
-  reinforced: ['partially_revealed', 'revealed', 'cancelled'],
-  partially_revealed: ['reinforced', 'revealed', 'cancelled'],
-  revealed: [],
-  cancelled: [],
-};
-
-function assertTransition(current: ForeshadowingStatus, next: ForeshadowingStatus): void {
-  if (!transitions[current].includes(next)) {
-    throw new NarrativePlanningServiceError(
-      'NARRATIVE_CONFLICT',
-      `Illegal foreshadowing transition: ${current} -> ${next}.`,
     );
   }
 }
@@ -353,8 +334,8 @@ export function applyForeshadowingTransition(
   valid: ForeshadowingTransitionInput,
   now: string,
 ): void {
-  const current = assertForeshadowing(connection, valid.projectId, valid.foreshadowingId);
-  assertTransition(current.status as ForeshadowingStatus, valid.status);
+  authorOnly(valid.authority);
+  assertForeshadowing(connection, valid.projectId, valid.foreshadowingId);
   assertNoMutualExclusionConflict(connection, valid.projectId, valid.foreshadowingId, valid.status);
   if (valid.status === 'revealed') {
     const unresolved = unresolvedForeshadowingRelations(

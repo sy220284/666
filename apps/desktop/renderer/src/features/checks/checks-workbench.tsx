@@ -614,7 +614,7 @@ export function ChecksWorkbench({
           [
             ['checks', '内容检查'],
             ['search', '搜索'],
-            ['rhythm', '节奏'],
+            ['rhythm', '写作统计'],
             ['review', '任务与批注'],
           ] as const
         ).map(([section, label]) => (
@@ -640,7 +640,7 @@ export function ChecksWorkbench({
       <section data-checks-section-panel="rhythm" hidden={activeSection !== 'rhythm'}>
         <RhythmPanel
           key={projectId}
-          onOpen={(id) => navigateToDraftLocation(id, null, '节奏')}
+          onOpen={(id) => navigateToDraftLocation(id, null, '写作统计')}
           bridge={bridge}
           projectId={projectId}
           readOnly={readOnly}

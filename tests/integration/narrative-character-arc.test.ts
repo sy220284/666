@@ -148,15 +148,20 @@ describe('M3-05 character arcs', () => {
         actualChapterId: seeded.chapter4.id,
         confirmationSource: 'author',
       });
-      await expect(
-        harness.narrative.transitionArcMilestone(randomUUID(), {
-          projectId: seeded.project.projectId,
-          authority: 'author',
-          milestoneId: second.id,
-          status: 'hit',
-          actualChapterId: seeded.chapter4.id,
-        }),
-      ).rejects.toMatchObject({ code: 'NARRATIVE_CONFLICT' });
+      catalog = await harness.narrative.transitionArcMilestone(randomUUID(), {
+        projectId: seeded.project.projectId,
+        authority: 'author',
+        milestoneId: second.id,
+        status: 'hit',
+        actualChapterId: seeded.chapter4.id,
+      });
+      expect(
+        catalog.characterArcs[0]!.milestones.find((item) => item.id === second.id),
+      ).toMatchObject({
+        status: 'hit',
+        actualChapterId: seeded.chapter4.id,
+        confirmationSource: 'author',
+      });
     } finally {
       await closeContinuityHarness(harness);
     }

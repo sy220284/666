@@ -95,7 +95,7 @@ function database(entityStates?: ReturnType<typeof state>[]): DatabaseSync {
               },
             ];
           }
-          if (sql.includes('LEFT JOIN foreshadowing_chapters')) {
+          if (sql.includes('FROM foreshadowings foreshadowing')) {
             return [
               {
                 id: 'foreshadowing-a',
@@ -166,7 +166,7 @@ function event(id: string, title: string, startValue: string, locationId: string
 }
 
 describe('M11 authority conflict rule matrix', () => {
-  it('covers deterministic state, timeline, knowledge and foreshadowing conflicts', () => {
+  it('checks explicit dependencies and dates without inferring story rules', () => {
     const issues = authorityConflictRules(database(), {
       versionId,
       projectId,
@@ -178,17 +178,9 @@ describe('M11 authority conflict rule matrix', () => {
 
     expect(types).toEqual(
       new Set([
-        'authority.character_after_death',
-        'authority.age_reversal',
-        'authority.exclusive_location_overlap',
-        'authority.life_state_overlap',
-        'authority.unique_item_multiple_holders',
         'authority.timeline_dependency_missing',
         'authority.timeline_dependency_reversed',
         'authority.timeline_dependency_cycle',
-        'authority.timeline_simultaneous_locations',
-        'authority.knowledge_before_source',
-        'authority.foreshadowing_reveal_before_plant',
         'authority.foreshadowing_overdue',
         'authority.foreshadowing_dependency_unmet',
       ]),

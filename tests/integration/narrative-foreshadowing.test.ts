@@ -271,14 +271,15 @@ describe('M3-05 foreshadowing lifecycle', () => {
         relations: [{ targetForeshadowingId: third.id, kind: 'reinforces' }],
       });
 
-      await expect(
-        harness.narrative.transitionForeshadowing(randomUUID(), {
+      for (const status of ['planned', 'revealed', 'cancelled', 'planned'] as const) {
+        catalog = await harness.narrative.transitionForeshadowing(randomUUID(), {
           projectId: seeded.project.projectId,
           authority: 'author',
           foreshadowingId: first.id,
-          status: 'planned',
-        }),
-      ).rejects.toMatchObject({ code: 'NARRATIVE_CONFLICT' });
+          status,
+        });
+        expect(catalog.foreshadowings.find((item) => item.id === first.id)?.status).toBe(status);
+      }
       await expect(
         harness.narrative.transitionForeshadowing(randomUUID(), {
           projectId: seeded.project.projectId,

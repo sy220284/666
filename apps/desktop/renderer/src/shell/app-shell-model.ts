@@ -102,7 +102,7 @@ const PRIMARY_NAVIGATION_DEFINITIONS = [
     route: 'checks',
     label: '检查',
     beginnerDescription: '查看需要处理的高风险问题',
-    professionalDescription: '前后文、人物成长线、连载节奏、全文搜索与交付检查',
+    professionalDescription: '前后文、人物成长线、写作统计、全文搜索与交付检查',
     requiresProject: true,
   },
   {

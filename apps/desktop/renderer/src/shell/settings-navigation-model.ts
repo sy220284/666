@@ -93,7 +93,7 @@ const SETTINGS_SECTION_DEFINITIONS = [
     id: 'longform',
     label: '长篇创作',
     beginnerDescription: '管理长篇记忆、文风和智能任务分配',
-    professionalDescription: '长篇记忆来源、文风档案、偏离检查与智能任务回退',
+    professionalDescription: '长篇记忆来源、文风档案、样章对照与智能任务回退',
   },
   {
     id: 'advanced',

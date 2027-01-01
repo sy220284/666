@@ -62,6 +62,8 @@ describe('M11 Prompt Version Authority', () => {
 
   it('derives bundle metadata from the same identity as the definition', () => {
     const validateBundle = validatePrompt.build(validationInput);
+    expect(validateBundle.system).toContain('未指定的情节、结构、风格与阅读效果不构成问题');
+    expect(validateBundle.system).not.toMatch(/检查阅读体验|值得追看|成长缺乏铺垫/u);
     expect(validateBundle.metadata).toEqual({
       promptId: validatePrompt.identity.promptId,
       promptVersion: validatePrompt.identity.version,

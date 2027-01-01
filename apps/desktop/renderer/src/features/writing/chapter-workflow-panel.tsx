@@ -233,7 +233,7 @@ export function ChapterWorkflowPanel(props: ChapterWorkflowPanelProps) {
                   ? '按本章已确认场景写作。'
                   : `本章目标：${props.intent.source.chapterGoal}`
               : '从已保存的建议稿继续。'}{' '}
-            只返修有原句和依据的问题；最后由你审阅采用。
+            只返修与已选计划或已确认事实冲突的原句，其他意见由你决定。
           </p>
           <div className="inline-actions">
             <button

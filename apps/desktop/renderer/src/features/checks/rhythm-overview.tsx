@@ -16,8 +16,7 @@ export function rhythmRanges(chapters: RhythmDashboard['chapters']) {
   return Array.from({ length: Math.ceil(chapters.length / size) }, (_, i) => {
     const group = chapters.slice(i * size, (i + 1) * size);
     const characters = group.reduce((n, c) => n + c.characterCount, 0);
-    const hits = group.reduce((n, c) => n + c.excitementBeatCount, 0);
-    return { group, characters, density: characters ? (1000 * hits) / characters : 0 };
+    return { group, characters };
   });
 }
 
@@ -34,11 +33,11 @@ export function RhythmOverview({
   const day = calendar.find((d) => d.day === date) ?? calendar.at(-1);
   const target = dashboard.profile.targetDailyCharacters;
   const ranges = rhythmRanges(dashboard.chapters);
-  const peak = Math.max(0, ...ranges.map((r) => r.density)) || 1;
+  const peak = Math.max(0, ...ranges.map((r) => r.characters)) || 1;
   const active = ranges.find((r) => r.group[0]?.chapterId === selected);
   return (
     <details className="rhythm-overview">
-      <summary>近四周写作日历与全书节奏</summary>
+      <summary>近四周写作日历与全书字数</summary>
       <p>
         近 28 天人工净增{' '}
         {calendar.reduce((sum, d) => sum + (d.record?.manualNetCharacters ?? 0), 0)} 字 ·{' '}
@@ -85,12 +84,9 @@ export function RhythmOverview({
             : '无人工编辑记录'}
         </p>
       )}
-      <h3>按目录顺序查看转折密度</h3>
-      <p>
-        按区间总命中数除以总字数折算每千字命中。条长相对本书最高值，选择区间可查看各章。空章不计入字数。
-      </p>
+      <h3>按目录顺序查看章节字数</h3>
       {ranges.length === 0 && <p>尚无章节。</p>}
-      {ranges.map(({ group, density, characters }) => {
+      {ranges.map(({ group, characters }) => {
         const first = group[0]!;
         const last = group[group.length - 1]!;
         return (
@@ -103,8 +99,8 @@ export function RhythmOverview({
           >
             第 {first.ordinal}
             {last !== first ? '–' + last.ordinal : ''} 章
-            <meter aria-label="转折密度" min={0} max={peak} value={density} />
-            {characters ? density.toFixed(2) + '/千字' : '无正文'}
+            <meter aria-label="章节字数" min={0} max={peak} value={characters} />
+            {characters ? characters + ' 字' : '无正文'}
           </button>
         );
       })}
@@ -117,8 +113,7 @@ export function RhythmOverview({
           ) : (
             c.title
           )}{' '}
-          · {c.characterCount} 字 · 命中 {c.excitementBeatCount} 次 · 揭示{' '}
-          {c.readerEvidence.recordedRevealCount} 次
+          · {c.characterCount} 字
         </p>
       ))}
     </details>

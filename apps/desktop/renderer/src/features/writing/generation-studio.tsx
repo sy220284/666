@@ -296,7 +296,7 @@ export function GenerationStudio(props: GenerationStudioProps) {
                 />
               </label>
               <label>
-                叙事倾向
+                叙事倾向（可选）
                 <input
                   data-skeleton-tendency
                   value={tendency}
@@ -352,7 +352,7 @@ export function GenerationStudio(props: GenerationStudioProps) {
             rows={3}
             value={chapterGoal}
             onChange={(event) => props.onChapterGoalChange(event.target.value)}
-            placeholder="描述这一章必须推进的事件、冲突与结果。"
+            placeholder="输入本章的创作要求。"
           />
         </label>
       )}

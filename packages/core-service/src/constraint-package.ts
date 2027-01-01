@@ -11,6 +11,7 @@ import {
   ConstraintPackageBuildInputSchema,
   ConstraintSourceSchema,
   LongformAiSettingsSchema,
+  type LongformAiSettings,
   type ConstraintPackage,
   type ConstraintPackageBuildInput,
   type ConstraintPriority,
@@ -97,7 +98,7 @@ interface BaseContext {
   readonly storyDigests: readonly Record<string, unknown>[];
   readonly historicalEvidence: readonly HistoricalEvidence[];
   readonly finalVersionIds: ReadonlyMap<string, string>;
-  readonly activeStyleProfile: Record<string, unknown> | null;
+  readonly activeStyleProfile: LongformAiSettings['styleProfiles'][number] | null;
 }
 
 function sha256(value: string): string {
@@ -1002,13 +1003,17 @@ export class ConstraintPackageService {
       add({
         priority: 'P3',
         sourceType: 'style_profile',
-        sourceId: String(context.activeStyleProfile.id),
-        semanticKey: `style-profile:${String(context.activeStyleProfile.id)}`,
-        label: `文风档案 ${String(context.activeStyleProfile.name)}`,
+        sourceId: context.activeStyleProfile.id,
+        semanticKey: `style-profile:${context.activeStyleProfile.id}`,
+        label: `文风档案 ${context.activeStyleProfile.name}`,
         content: {
           instructions: context.activeStyleProfile.instructions,
-          sceneMappings: context.activeStyleProfile.sceneMappings,
-          targetMetrics: context.activeStyleProfile.targetMetrics,
+          sceneMappings: context.activeStyleProfile.sceneMappings.map(
+            ({ sceneType, instructions }) => ({
+              sceneType,
+              instructions,
+            }),
+          ),
         },
         relevance: 0.96,
       });

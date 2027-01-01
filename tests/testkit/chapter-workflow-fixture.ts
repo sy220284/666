@@ -9,7 +9,7 @@ import type {
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
 import { ChapterWorkflowSession } from '../../apps/desktop/renderer/src/features/writing/chapter-workflow-controller.js';
 import { contractInput } from './strict-test-doubles.js';
-const success = <T,>(data: T) => ({ state: 'success' as const, data });
+const success = <T>(data: T) => ({ state: 'success' as const, data });
 export function workflowHarness(
   options: {
     malformed?: boolean;

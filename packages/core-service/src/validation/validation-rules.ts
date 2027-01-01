@@ -5,14 +5,10 @@ import { authorityConflictRules } from './authority-conflict-rules.js';
 import type { RuleIssue } from './validation-rule-model.js';
 import { sqliteResult } from '../database/sqlite-result.js';
 
-export const RULE_VERSION = 'worldforge.rules.v2';
-export const CONFIG_VERSION = 'general-writing.v1';
+export const RULE_VERSION = 'worldforge.rules.v3';
+export const CONFIG_VERSION = 'document-structure.v2';
 export const RULE_CONFIG = {
-  longParagraphCharacters: 1_000,
-  longSentenceCharacters: 80,
-  minimumDialogueSampleCharacters: 500,
-  lowDialogueRatio: 0.05,
-  highDialogueRatio: 0.8,
+  repeatedPunctuationMinimum: 3,
 } as const;
 
 export function rules(
@@ -50,63 +46,6 @@ export function rules(
         rangeHint: { start: repeated.index, end: repeated.index + repeated[0].length },
         evidenceIds: [block.logicalBlockId],
         ruleId: 'format.repeated_punctuation',
-      });
-    }
-    if (block.text.length > RULE_CONFIG.longParagraphCharacters) {
-      issues.push({
-        issueType: 'stats.long_paragraph',
-        severity: 'info',
-        rationale: `段落为 ${block.text.length} 字符，超过通用参考值 ${RULE_CONFIG.longParagraphCharacters}。`,
-        suggestion: '可按叙事节奏决定是否拆分；这不是强制文风规则。',
-        logicalBlockId: block.logicalBlockId,
-        expectedBlockHash: block.contentHash,
-        textQuote: block.text.slice(0, 120),
-        rangeHint: null,
-        evidenceIds: [block.logicalBlockId],
-        ruleId: 'stats.long_paragraph',
-      });
-    }
-  }
-  const fullText = bodyBlocks.map((block) => block.text).join('\n');
-  const sentences = fullText
-    .split(/[。！？!?]+/u)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
-  const averageSentence =
-    sentences.length === 0
-      ? 0
-      : sentences.reduce((total, sentence) => total + sentence.length, 0) / sentences.length;
-  if (averageSentence > RULE_CONFIG.longSentenceCharacters) {
-    issues.push({
-      issueType: 'stats.long_sentences',
-      severity: 'info',
-      rationale: `平均句长约 ${averageSentence.toFixed(1)} 字符，高于通用参考值 ${RULE_CONFIG.longSentenceCharacters}。`,
-      suggestion: '建议结合目标文风核对阅读节奏。',
-      logicalBlockId: null,
-      expectedBlockHash: null,
-      textQuote: null,
-      rangeHint: null,
-      evidenceIds: [version.versionId],
-      ruleId: 'stats.long_sentences',
-    });
-  }
-  if (fullText.length >= RULE_CONFIG.minimumDialogueSampleCharacters) {
-    const dialogueCharacters = bodyBlocks
-      .filter((block) => block.blockType === 'dialogue')
-      .reduce((total, block) => total + block.text.length, 0);
-    const ratio = fullText.length === 0 ? 0 : dialogueCharacters / fullText.length;
-    if (ratio < RULE_CONFIG.lowDialogueRatio || ratio > RULE_CONFIG.highDialogueRatio) {
-      issues.push({
-        issueType: 'stats.dialogue_ratio',
-        severity: 'info',
-        rationale: `对话字符占比约 ${(ratio * 100).toFixed(1)}%，超出通用参考区间。`,
-        suggestion: '建议按章节功能和目标文风人工判断，无需机械调整。',
-        logicalBlockId: null,
-        expectedBlockHash: null,
-        textQuote: null,
-        rangeHint: null,
-        evidenceIds: [version.versionId],
-        ruleId: 'stats.dialogue_ratio',
       });
     }
   }

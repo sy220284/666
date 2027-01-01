@@ -13,8 +13,8 @@ import {
 
 afterEach(cleanupContinuityHarnesses);
 
-describe('读者节奏证据与建议', () => {
-  it('区分铺垫、已规划转折、当前稿文字与章末信息差，并随正文变化重新分析', async () => {
+describe('写作统计边界', () => {
+  it('统计正文变化，场景安排、结尾和伏笔状态不产生创作评价', async () => {
     const harness = await createContinuityHarness();
     try {
       const seeded = await seedContinuity(harness);
@@ -94,7 +94,7 @@ describe('读者节奏证据与建议', () => {
       });
       const clue = catalog.foreshadowings[0]!;
       const planned = await harness.rhythm.get(randomUUID(), projectId);
-      expect(planned.chapters[1]?.readerEvidence.recordedRevealCount).toBe(0);
+      expect(planned.chapters[1]).not.toHaveProperty('readerEvidence');
       for (const status of ['planted', 'revealed'] as const) {
         await harness.narrative.transitionForeshadowing(randomUUID(), {
           projectId,
@@ -106,55 +106,22 @@ describe('读者节奏证据与建议', () => {
 
       const result = await harness.rhythm.run(randomUUID(), projectId);
       const chapter = (ordinal: number) => result.chapters.find((item) => item.ordinal === ordinal);
-      expect(chapter(1)).toMatchObject({
-        excitementBeatCount: 0,
-        endingHookDetected: false,
-        readerEvidence: {
-          tensionBeatCount: 1,
-          plannedOutcomeCount: 0,
-          recordedRevealCount: 0,
-          hook: { status: 'uncertain' },
-        },
-      });
-      expect(chapter(2)).toMatchObject({
-        excitementBeatCount: 1,
-        endingHookDetected: true,
-        readerEvidence: {
-          matchedOutcomeCount: 1,
-          plannedOutcomeCount: 1,
-          recordedRevealCount: 1,
-          hook: {
-            status: 'candidate',
-            excerpt: expect.stringContaining('一模一样'),
-          },
-        },
-      });
-      expect(chapter(3)).toMatchObject({
-        excitementBeatCount: 0,
-        endingHookDetected: false,
-        readerEvidence: {
-          plannedOutcomeCount: 1,
-          matchedOutcomeCount: 0,
-          repeatedOutcomeCount: 1,
-        },
-      });
-      expect(chapter(4)?.readerEvidence.hook.status).toBe('no_text');
-      expect(result.suggestions.some((item) => item.kind === 'excitement_density')).toBe(false);
-      expect(
-        result.suggestions.find((item) => item.suggestionId === `golden:${seeded.chapter1.id}`),
-      ).toMatchObject({ kind: 'golden_three', priority: 'P3' });
-      expect(
-        result.suggestions.find((item) => item.suggestionId === `repeat:${seeded.chapter3.id}`),
-      ).toMatchObject({ kind: 'repeated_outcome', priority: 'P3' });
-
+      expect(result.chapters).toEqual(planned.chapters);
+      for (const entry of result.chapters) {
+        expect(Object.keys(entry).sort()).toEqual([
+          'chapterId',
+          'characterCount',
+          'ordinal',
+          'title',
+        ]);
+      }
+      expect(chapter(4)?.characterCount).toBe(0);
+      expect(result.suggestions.every((item) => item.kind === 'update_pace')).toBe(true);
       await write(seeded.chapter2.id, '守卫一直没有打开信封。');
       const changed = await harness.rhythm.get(randomUUID(), projectId);
-      expect(changed.chapters.find((item) => item.ordinal === 2)).toMatchObject({
-        excitementBeatCount: 0,
-        endingHookDetected: false,
-        readerEvidence: { matchedOutcomeCount: 0, plannedOutcomeCount: 1 },
-      });
-      expect(changed.suggestions.every((item) => item.priority === 'P3')).toBe(true);
+      expect(changed.chapters.find((item) => item.ordinal === 2)?.characterCount).toBe(
+        Array.from('守卫一直没有打开信封。').length,
+      );
     } finally {
       await closeContinuityHarness(harness);
     }

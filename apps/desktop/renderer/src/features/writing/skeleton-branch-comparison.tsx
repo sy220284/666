@@ -41,7 +41,7 @@ export function SkeletonBranchCard({
     <article className="ledger-record" data-skeleton-branch={candidate.candidateId}>
       <h4>{candidate.title}</h4>
       <p>
-        {payload.tendency} ·{' '}
+        {payload.tendency ? payload.tendency + ' · ' : ''}
         {candidate.sourceState === 'stale' ? '来源已变化，请重新核对' : '当前来源'}
       </p>
       {analysis ? (
@@ -50,18 +50,24 @@ export function SkeletonBranchCard({
             <strong>关键选择：</strong>
             {analysis.distinctChoice}
           </p>
-          <p>
-            <strong>后续目标：</strong>
-            {analysis.nextGoal}
-          </p>
-          <p>
-            <strong>读者期待：</strong>
-            {analysis.readerExpectation}
-          </p>
-          <p>
-            <strong>方案收益与代价：</strong>
-            {analysis.tradeoff}
-          </p>
+          {analysis.nextGoal ? (
+            <p>
+              <strong>后续目标：</strong>
+              {analysis.nextGoal}
+            </p>
+          ) : null}
+          {analysis.readerExpectation ? (
+            <p>
+              <strong>读者期待：</strong>
+              {analysis.readerExpectation}
+            </p>
+          ) : null}
+          {analysis.tradeoff ? (
+            <p>
+              <strong>方案收益与代价：</strong>
+              {analysis.tradeoff}
+            </p>
+          ) : null}
           <details>
             <summary>前置条件、伏笔与矛盾</summary>
             <h5>前置条件</h5>
@@ -139,10 +145,12 @@ export function SkeletonBranchCard({
             ))}
         </ol>
       </details>
-      <p>
-        <strong>章末钩子：</strong>
-        {payload.endingHook}
-      </p>
+      {payload.endingHook ? (
+        <p>
+          <strong>结尾安排：</strong>
+          {payload.endingHook}
+        </p>
+      ) : null}
       {payload.risks.length ? (
         <p>
           <strong>创作风险：</strong>

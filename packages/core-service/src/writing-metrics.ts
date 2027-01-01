@@ -4,11 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { MutationOrigin } from '@worldforge/contracts';
 
 export const DEFAULT_RHYTHM_PROFILE = {
-  enabled: true,
-  excitementMinPer1000: 0.5,
-  excitementMaxPer1000: 3,
-  hookEnabled: true,
-  goldenThreeEnabled: true,
+  enabled: false,
   targetDailyCharacters: 3_000,
   idleThresholdSeconds: 300,
 } as const;
@@ -42,16 +38,12 @@ export function ensureRhythmProfile(
          excitement_max_per_1000, hook_enabled, golden_three_enabled,
          target_daily_characters, idle_threshold_seconds, time_zone,
          statistics_started_at, updated_at
-       ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES(?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?, ?)`,
     )
     .run(
       projectId,
       project.channel,
       DEFAULT_RHYTHM_PROFILE.enabled ? 1 : 0,
-      DEFAULT_RHYTHM_PROFILE.excitementMinPer1000,
-      DEFAULT_RHYTHM_PROFILE.excitementMaxPer1000,
-      DEFAULT_RHYTHM_PROFILE.hookEnabled ? 1 : 0,
-      DEFAULT_RHYTHM_PROFILE.goldenThreeEnabled ? 1 : 0,
       DEFAULT_RHYTHM_PROFILE.targetDailyCharacters,
       DEFAULT_RHYTHM_PROFILE.idleThresholdSeconds,
       timeZone,

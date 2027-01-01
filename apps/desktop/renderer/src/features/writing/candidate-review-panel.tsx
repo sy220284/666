@@ -132,7 +132,7 @@ export function CandidateReviewPanel({
   const [chapterSource, setChapterSource] =
     useState<ChapterGenerationSource>('direct_chapter_goal');
   const [chapterGoal, setChapterGoal] = useState('');
-  const [tendency, setTendency] = useState('悬疑推进');
+  const [tendency, setTendency] = useState('');
   const [generationInstruction, setGenerationInstruction] = useState(
     initialGenerationInstruction ?? '',
   );

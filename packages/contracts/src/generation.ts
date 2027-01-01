@@ -196,7 +196,7 @@ const generationIntentSchemas = [
   z.strictObject({
     runType: z.literal('skeleton'),
     chapterGoal: z.string().trim().min(1).max(32_768),
-    tendency: z.string().trim().min(1).max(512),
+    tendency: z.string().trim().max(512),
     targetLanguage: z.string().min(2).max(32).default('zh-CN'),
     candidateCount: z.number().int().min(1).max(5).default(3),
     requiredSceneBeatIds: z.array(DraftEntityIdSchema).max(256).default([]),

@@ -224,7 +224,7 @@ export const StyleDeviationSchema = z.strictObject({
   profileId: z.uuid(),
   versionId: z.uuid(),
   sceneType: z.string().trim().min(1).max(120).optional(),
-  status: z.enum(['insufficient_samples', 'within_profile', 'deviated']),
+  status: z.enum(['insufficient_samples', 'compared']),
   referenceSampleCount: z.number().int().nonnegative().optional(),
   insufficientReason: z
     .enum(['short_text', 'independent_samples', 'scene_samples', 'no_target'])

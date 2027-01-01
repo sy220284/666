@@ -164,8 +164,8 @@ describe('M4-04 Provider state extraction and validation', () => {
       expect(first.batches).toHaveLength(1);
       expect(first.batches[0]).toMatchObject({
         source: 'rule',
-        ruleVersion: 'worldforge.rules.v2',
-        configVersion: 'general-writing.v1',
+        ruleVersion: 'worldforge.rules.v3',
+        configVersion: 'document-structure.v2',
         anchorFreshness: 'current',
         semanticFreshness: 'current',
       });

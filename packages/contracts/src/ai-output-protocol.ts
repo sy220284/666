@@ -89,8 +89,8 @@ export const SkeletonBeatSchema = z.strictObject({
   beatId: z.string().min(1).max(128),
   order: z.number().int().positive(),
   event: z.string().min(1).max(16_384),
-  cause: z.string().min(1).max(16_384),
-  consequence: z.string().min(1).max(16_384),
+  cause: z.string().max(16_384),
+  consequence: z.string().max(16_384),
   informationReleased: z.array(z.string().min(1).max(4_096)).max(256),
   characterIntentions: z.array(CharacterIntentionSchema).max(256),
   transitionToNext: z.string().min(1).max(4_096).optional(),
@@ -133,17 +133,17 @@ export const SkeletonBranchAnalysisSchema = z.strictObject({
       }),
     )
     .max(12),
-  projectedConsequences: z.array(branchText).min(1).max(12),
-  nextGoal: branchText,
-  readerExpectation: branchText,
-  tradeoff: branchText,
+  projectedConsequences: z.array(branchText).max(12),
+  nextGoal: z.string().trim().max(2_048),
+  readerExpectation: z.string().trim().max(2_048),
+  tradeoff: z.string().trim().max(2_048),
 });
 
 const SkeletonCandidateLegacyShapeSchema = z.strictObject({
   titleSuggestion: z.string().min(1).max(512).optional(),
-  tendency: z.string().min(1).max(512),
+  tendency: z.string().max(512),
   beats: z.array(SkeletonBeatSchema).min(1).max(256),
-  endingHook: z.string().min(1).max(16_384),
+  endingHook: z.string().max(16_384),
   risks: z.array(z.string().min(1).max(4_096)).max(256),
 });
 
@@ -302,7 +302,7 @@ export const SkeletonPromptInputSchema = z.strictObject({
   targetLanguage: z.string().min(2).max(32),
   chapterGoal: z.string().min(1).max(32_768),
   requiredBeats: z.array(RequiredBeatSchema).max(256),
-  tendency: z.string().min(1).max(512),
+  tendency: z.string().max(512),
 });
 
 export const ChapterPromptInputSchema = z.strictObject({

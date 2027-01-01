@@ -70,7 +70,7 @@ const registrations = [
     command: LONGFORM_AI_COMMANDS.evaluateStyle,
     commandSchema: LongformAiEvaluateStyleCommandSchema,
     resultSchema: StyleDeviationResultSchema,
-    fallback: '文风偏离检查失败。',
+    fallback: '样章对照失败。',
   },
   {
     channel: LONGFORM_AI_IPC_CHANNELS.resolveTaskRoute,

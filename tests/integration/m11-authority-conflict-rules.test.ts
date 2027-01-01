@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 describe('M11-03 deterministic authority conflicts', () => {
-  it('reports death continuation and age reversal with both sides of the evidence', async () => {
+  it('accepts non-linear character histories and still remembers document exceptions', async () => {
     const harness = await createContinuityHarness();
     try {
       const seeded = await seedContinuity(harness);
@@ -86,30 +86,21 @@ describe('M11-03 deterministic authority conflicts', () => {
         projectId: seeded.project.projectId,
         sourceVersionId: chapter2Version.versionId,
       });
-      const death = result.issues.find(
-        (item) => item.issueType === 'authority.character_after_death',
-      );
-      const age = result.issues.find((item) => item.issueType === 'authority.age_reversal');
-      expect(death).toMatchObject({ severity: 'high', source: 'rule' });
-      expect(age).toMatchObject({ severity: 'high', source: 'rule' });
-      for (const item of [death, age]) {
-        expect(item?.currentEvidenceIds.length).toBeGreaterThan(0);
-        expect(item?.conflictEvidenceIds.length).toBeGreaterThan(0);
-        expect(item?.evidenceIds).toEqual(
-          expect.arrayContaining([...item!.currentEvidenceIds, ...item!.conflictEvidenceIds]),
-        );
-      }
-
+      const types = result.issues.map((item) => item.issueType);
+      expect(types).not.toContain('authority.character_after_death');
+      expect(types).not.toContain('authority.age_reversal');
+      const empty = result.issues.find((item) => item.issueType === 'format.empty_block');
+      expect(empty).toBeDefined();
       const remembered = await harness.validation.rememberException(randomUUID(), {
         projectId: seeded.project.projectId,
-        issueId: death!.issueId,
+        issueId: empty!.issueId,
         exceptionType: 'intentional_exception',
         scopeType: 'issue',
-        notes: '作者确认此处为倒叙片段。',
+        notes: '作者保留此处空段。',
       });
       expect(remembered.exceptions).toContainEqual(
         expect.objectContaining({
-          validationIssueId: death!.issueId,
+          validationIssueId: empty!.issueId,
           active: true,
           exceptionType: 'intentional_exception',
         }),
@@ -119,15 +110,8 @@ describe('M11-03 deterministic authority conflicts', () => {
         sourceVersionId: chapter2Version.versionId,
       });
       expect(
-        rescanned.issues.some(
-          (item) => item.issueType === 'authority.character_after_death' && item.status === 'open',
-        ),
+        rescanned.issues.some((item) => item.issueId === empty!.issueId && item.status === 'open'),
       ).toBe(false);
-      expect(
-        rescanned.issues.some(
-          (item) => item.issueType === 'authority.age_reversal' && item.status === 'open',
-        ),
-      ).toBe(true);
     } finally {
       await closeContinuityHarness(harness);
     }

@@ -673,7 +673,7 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
         sceneType: '日常',
       });
       expect(deviation.referenceSampleCount).toBe(2);
-      expect(deviation.status).toBe('deviated');
+      expect(deviation.status).toBe('compared');
       expect(deviation.deviations.map((entry) => entry.metric)).toContain('firstPersonMarkerRatio');
       const oldSceneDeviation = harness.longform.evaluateStyle({
         projectId: project.projectId,

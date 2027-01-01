@@ -8,23 +8,21 @@ type MetricName = StyleDeviation['deviations'][number]['metric'];
 const minimumCharacters = 120;
 const minimumSentences = 6;
 
-const metricFloors: Readonly<Record<MetricName, number>> = {
-  averageSentenceCharacters: 4,
-  averageParagraphCharacters: 8,
-  dialogueRatio: 0.15,
-  shortSentenceRatio: 0.2,
-  sentenceLengthVariation: 0.15,
-  pausePunctuationRatio: 0.03,
-  questionExclamationRatio: 0.15,
-  firstPersonMarkerRatio: 0.015,
-  thirdPersonMarkerRatio: 0.015,
-  connectiveMarkerRatio: 0.015,
-  modalParticleRatio: 0.02,
-  dialogueAttributionRatio: 0.12,
-  repeatedPhraseRatio: 0.08,
-};
-
-const metricNames = Object.keys(metricFloors) as MetricName[];
+const metricNames: MetricName[] = [
+  'averageSentenceCharacters',
+  'averageParagraphCharacters',
+  'dialogueRatio',
+  'shortSentenceRatio',
+  'sentenceLengthVariation',
+  'pausePunctuationRatio',
+  'questionExclamationRatio',
+  'firstPersonMarkerRatio',
+  'thirdPersonMarkerRatio',
+  'connectiveMarkerRatio',
+  'modalParticleRatio',
+  'dialogueAttributionRatio',
+  'repeatedPhraseRatio',
+];
 const quotePattern = /“[^”]*”|「[^」]*」|『[^』]*』|"[^"]*"/gu;
 
 function countMatches(text: string, pattern: RegExp): number {
@@ -164,8 +162,8 @@ export function styleDeviations(
     const upper = Math.max(expected, ...values);
     const boundary = actual < lower ? lower : actual > upper ? upper : actual;
     const absoluteDifference = Math.abs(actual - boundary);
-    const relativeDifference = absoluteDifference / Math.max(metricFloors[metric], boundary);
-    if (absoluteDifference >= metricFloors[metric] && relativeDifference > 0.35) {
+    const relativeDifference = absoluteDifference / Math.max(Number.EPSILON, actual, boundary);
+    if (absoluteDifference > 0) {
       deviations.push({ metric, relativeDifference });
     }
   }

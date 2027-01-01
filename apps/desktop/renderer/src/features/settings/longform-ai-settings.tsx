@@ -338,14 +338,12 @@ export function LongformAiSettingsPanel({
     if (outcome.state === 'success') {
       setStyleResult(outcome.data);
       setMessage(
-        outcome.data.status === 'within_profile'
-          ? '本次正文的可测文风特征处于参考范围内。'
-          : outcome.data.status === 'deviated'
-            ? `本次正文有 ${outcome.data.deviations.length} 项明显偏离；这是提醒，不会阻止保存或定稿。`
-            : '当前档案没有足够正文样本，暂时无法判断偏离。',
+        outcome.data.status === 'compared'
+          ? '已对照样章，列出与样本范围不同的统计值。'
+          : '当前档案没有足够正文样本。',
       );
     } else if (outcome.state === 'failure') {
-      setMessage(`文风检查失败 · ${authorErrorSummary(outcome.error)}`);
+      setMessage(`样章对照失败 · ${authorErrorSummary(outcome.error)}`);
     }
   };
 
@@ -473,7 +471,7 @@ export function LongformAiSettingsPanel({
             type="button"
             onClick={() => void evaluateRecentStyle()}
           >
-            检查最近定稿
+            对照最近定稿
           </button>
         </div>
         <label>
@@ -618,7 +616,7 @@ export function LongformAiSettingsPanel({
               ))}
             </select>
           </label>
-          {dirty ? <p>保存档案后即可检查正文。</p> : null}
+          {dirty ? <p>保存档案后即可对照正文。</p> : null}
         </details>
         {styleResult ? (
           <div aria-label="文风统计结果">
@@ -631,7 +629,10 @@ export function LongformAiSettingsPanel({
             {styleResult.deviations.length ? (
               <ul>
                 {styleResult.deviations.map((entry) => (
-                  <li key={entry.metric}>{styleMetricLabel(entry.metric)} · 超出参考范围</li>
+                  <li key={entry.metric}>
+                    {styleMetricLabel(entry.metric)} · 本稿 {styleResult.measured[entry.metric]}
+                    ，样本均值 {styleResult.target?.[entry.metric]}
+                  </li>
                 ))}
               </ul>
             ) : null}

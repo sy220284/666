@@ -62,7 +62,7 @@ export function BeginnerPlanningQuestions({
           <p className="eyebrow">简明规划</p>
           <h1>用四个问题建立作品方向</h1>
           <p>
-            先定故事、读者、主角与冲突。需要展开时，再打开完整规划；两种模式共用同一份
+            可以自由填写或跳过。需要展开时，再打开完整规划；两种模式共用同一份
             {authorTerm('projectBrief')}。
           </p>
         </div>
@@ -147,18 +147,18 @@ function BeginnerBriefForm({
         <textarea name="concept" defaultValue={brief.concept} />
       </label>
       <label>
-        <strong>2. 读者持续追读时，会得到什么体验？</strong>
-        <span>例如谜团升级、情感推进、成长或持续爽点。</span>
+        <strong>2. 希望带给读者什么体验？</strong>
+        <span>按需记录希望传达的感受。</span>
         <textarea name="readingPromise" defaultValue={brief.readingPromise} />
       </label>
       <label>
         <strong>3. 主角最想完成什么？</strong>
-        <span>写清可行动、可失败、能推动长篇的目标。</span>
+        <span>按需记录人物的想法。</span>
         <textarea name="protagonistGoal" defaultValue={brief.protagonistGoal} />
       </label>
       <label>
         <strong>4. 谁或什么长期阻止主角？</strong>
-        <span>描述最核心的对抗关系和代价。</span>
+        <span>如有冲突，可在此记录。</span>
         <textarea name="coreConflict" defaultValue={brief.coreConflict} />
       </label>
       <div className="inline-actions planning-form-footer">

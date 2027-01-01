@@ -8,7 +8,7 @@ export const referenceAuthorEntries = [
   { id: 'plot', label: '剧情结构', icon: 'plan', hint: '组织大纲、目标与转折。' },
   { id: 'style', label: '文风管理', icon: 'write', hint: '保存文风与参考样章。' },
   { id: 'style-transfer', label: '风格迁移', icon: 'sparkle', hint: '保留故事，调整表达。' },
-  { id: 'evaluation', label: '作品评估', icon: 'check', hint: '检查定稿，回看节奏与批注。' },
+  { id: 'evaluation', label: '作品评估', icon: 'check', hint: '检查定稿，查看统计与批注。' },
 ] as const satisfies readonly {
   readonly id: string;
   readonly label: string;

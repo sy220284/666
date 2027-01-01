@@ -153,8 +153,8 @@ describe('代码质量治理：Renderer 低覆盖界面直接渲染', () => {
 
     expect(versionHtml).toContain('历史版本与比较');
     expect(versionHtml).toContain('还没有历史版本');
-    expect(rhythmHtml).toContain('网文节奏与连载指标');
-    expect(rhythmHtml).toContain('所有节奏结果均为 P3 建议');
+    expect(rhythmHtml).toContain('写作统计');
+    expect(rhythmHtml).toContain('查看手动写作字数和用时');
     expect(assistanceHtml).toContain('本章写作辅助');
     expect(assistanceHtml).toContain('正在汇总本章规划与前后文');
   });

@@ -5,7 +5,7 @@ export function issueTypeLabel(issueType: string): string {
     terminology: '专名与术语',
     timeline: '时间线',
     foreshadowing: '伏笔',
-    rhythm: '连载节奏',
+    rhythm: '写作统计',
     'semantic.canon': '故事事实与世界规则',
     'semantic.knowledge': '人物知情范围',
     'semantic.continuity': '剧情连续性',

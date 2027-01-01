@@ -61,10 +61,6 @@ function dashboard(overrides: Partial<RhythmDashboard> = {}): RhythmDashboard {
   return contractInput<RhythmDashboard>({
     profile: {
       enabled: true,
-      excitementMinPer1000: 1.5,
-      excitementMaxPer1000: 4.5,
-      hookEnabled: true,
-      goldenThreeEnabled: false,
       targetDailyCharacters: 6000,
       idleThresholdSeconds: 600,
       timeZone: 'Asia/Shanghai',
@@ -83,53 +79,21 @@ function dashboard(overrides: Partial<RhythmDashboard> = {}): RhythmDashboard {
         ordinal: 1,
         title: '开篇',
         characterCount: 3200,
-        excitementBeatCount: 7,
-        excitementPer1000: 2.25,
-        endingHookDetected: true,
-        inGoldenThree: true,
-        readerEvidence: {
-          plannedBeatCount: 3,
-          goalBeatCount: 2,
-          tensionBeatCount: 2,
-          plannedOutcomeCount: 2,
-          linkedOutcomeCount: 2,
-          matchedOutcomeCount: 2,
-          repeatedOutcomeCount: 0,
-          recordedRevealCount: 1,
-          outcomeEvidence: ['线索命中'],
-          hook: { status: 'candidate', reason: '有身份信息差', excerpt: '失踪的人出现了。' },
-        },
       },
       {
         chapterId: 'chapter-2',
         ordinal: 4,
         title: '转折',
         characterCount: 2800,
-        excitementBeatCount: 3,
-        excitementPer1000: 1,
-        endingHookDetected: false,
-        inGoldenThree: false,
-        readerEvidence: {
-          plannedBeatCount: 1,
-          goalBeatCount: 1,
-          tensionBeatCount: 1,
-          plannedOutcomeCount: 1,
-          linkedOutcomeCount: 1,
-          matchedOutcomeCount: 0,
-          repeatedOutcomeCount: 1,
-          recordedRevealCount: 0,
-          outcomeEvidence: [],
-          hook: { status: 'uncertain', reason: '证据不足', excerpt: '你来了？' },
-        },
       },
     ],
     suggestions: [
       {
         suggestionId: 'suggestion-1',
-        priority: 'high',
-        kind: 'ending_hook',
-        message: '章末可加强钩子。',
-        evidence: ['当前章末冲突较弱', '最近三章留存波动'],
+        priority: 'P3',
+        kind: 'update_pace',
+        message: '今日目标 3000 字。',
+        evidence: ['仅统计手动编辑'],
       },
     ],
     ...overrides,
@@ -204,22 +168,21 @@ describe('rhythm overview', () => {
     expect(calendar.at(-1)?.record).toBeUndefined();
     expect(writingCalendar('2025-01-01', []).at(-2)?.day).toBe('2024-12-31');
   });
-  it('weights density by chapter length and keeps every chapter in directory order', () => {
+  it('sums characters and keeps every chapter in directory order', () => {
     const chapters = Array.from({ length: 13 }, (_, index) => ({
       ...dashboard().chapters[0]!,
       ordinal: index + 1,
       characterCount: index === 0 ? 100 : index === 1 ? 1900 : 0,
-      excitementBeatCount: index === 0 ? 2 : 0,
     }));
     const ranges = rhythmRanges(chapters);
     expect(ranges.flatMap((r) => r.group)).toEqual(chapters);
-    expect(ranges[0]?.density).toBe(1);
-    expect(ranges.at(-1)?.density).toBe(0);
+    expect(ranges[0]?.characters).toBe(2000);
+    expect(ranges.at(-1)?.characters).toBe(0);
   });
 });
 
 describe('RhythmPanel author behavior coverage', () => {
-  it('loads and renders rhythm statistics, chapter signals and P3 suggestions', async () => {
+  it('loads and renders rhythm statistics, chapter counts and daily goals', async () => {
     const harness = createBridge();
     const renderer = await renderPanel(harness.bridge);
 
@@ -227,10 +190,8 @@ describe('RhythmPanel author behavior coverage', () => {
     expect(textContent(renderer.root)).toContain('今日人工净增 1888 字');
     expect(textContent(renderer.root)).toContain('有效输入 13 分钟');
     expect(textContent(renderer.root)).toContain('累计人工净增 12345 字');
-    expect(textContent(renderer.root)).toContain('章末钩子 有待核对的悬念线索 · 黄金三章');
-    expect(textContent(renderer.root)).toContain('章末钩子 尚无充分证据');
-    expect(textContent(renderer.root)).toContain('章末追读期待 · P3建议');
-    expect(textContent(renderer.root)).toContain('当前章末冲突较弱 · 最近三章留存波动');
+    expect(textContent(renderer.root)).toContain('今日目标 3000 字。');
+    expect(textContent(renderer.root)).not.toMatch(/章末钩子|黄金三章|转折密度/u);
   });
 
   it('reports load failures and ignores a late result after unmount', async () => {
@@ -240,12 +201,12 @@ describe('RhythmPanel author behavior coverage', () => {
       error: { code: 'COMMON_TIMEOUT_005', message: '读取超时。', retryable: true },
     });
     const failedRenderer = await renderPanel(failureHarness.bridge);
-    expect(textContent(failedRenderer.root)).toContain('节奏读取失败 · 操作等待超时');
+    expect(textContent(failedRenderer.root)).toContain('统计读取失败 · 操作等待超时');
 
     const cancelledHarness = createBridge();
     cancelledHarness.get.mockResolvedValueOnce({ state: 'cancelled' });
     const cancelledRenderer = await renderPanel(cancelledHarness.bridge);
-    expect(textContent(cancelledRenderer.root)).toContain('所有节奏结果均为 P3 建议');
+    expect(textContent(cancelledRenderer.root)).toContain('查看手动写作字数和用时');
 
     const lateHarness = createBridge();
     const late = deferred<{ state: 'success'; data: RhythmDashboard }>();
@@ -271,10 +232,6 @@ describe('RhythmPanel author behavior coverage', () => {
     const renderer = await renderPanel(harness.bridge);
     const values: Record<string, string | null> = {
       enabled: 'on',
-      minimum: '2.25',
-      maximum: '5.75',
-      hookEnabled: null,
-      goldenThreeEnabled: 'on',
       targetDailyCharacters: '8888',
       idleThresholdSeconds: '450',
       timeZone: 'Asia/Tokyo',
@@ -294,15 +251,11 @@ describe('RhythmPanel author behavior coverage', () => {
       projectId,
       authority: 'author',
       enabled: true,
-      excitementMinPer1000: 2.25,
-      excitementMaxPer1000: 5.75,
-      hookEnabled: false,
-      goldenThreeEnabled: true,
       targetDailyCharacters: 8888,
       idleThresholdSeconds: 450,
       timeZone: 'Asia/Tokyo',
     });
-    expect(textContent(renderer.root)).toContain('节奏参考区间与统计口径已保存。');
+    expect(textContent(renderer.root)).toContain('写作统计设置已保存。');
 
     harness.updateProfile.mockResolvedValueOnce({
       state: 'failure',
@@ -312,14 +265,14 @@ describe('RhythmPanel author behavior coverage', () => {
       submit(form(renderer.root), {});
       await flushPromises();
     });
-    expect(textContent(renderer.root)).toContain('节奏配置保存失败 · 内容状态已经变化');
+    expect(textContent(renderer.root)).toContain('统计配置保存失败 · 内容状态已经变化');
 
     harness.updateProfile.mockResolvedValueOnce({ state: 'cancelled' });
     await act(async () => {
       submit(form(renderer.root), {});
       await flushPromises();
     });
-    expect(textContent(renderer.root)).toContain('节奏配置保存失败 · 内容状态已经变化');
+    expect(textContent(renderer.root)).toContain('统计配置保存失败 · 内容状态已经变化');
   });
 
   it('does not save before data is ready or in read-only mode', async () => {
@@ -337,7 +290,7 @@ describe('RhythmPanel author behavior coverage', () => {
       );
     });
     activeRenderers.push(pendingRenderer);
-    expect(textContent(pendingRenderer.root)).toContain('所有节奏结果均为 P3 建议');
+    expect(textContent(pendingRenderer.root)).toContain('查看手动写作字数和用时');
     expect(pendingRenderer.root.findAll((node) => node.type === 'form')).toHaveLength(0);
     await act(async () => {
       pending.resolve({ state: 'success', data: dashboard() });

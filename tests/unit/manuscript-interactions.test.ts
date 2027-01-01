@@ -1,3 +1,4 @@
+import { PublicationLedger } from '../../apps/desktop/renderer/src/features/data-tools/publication-ledger.js';
 import { PublicationPresets } from '../../apps/desktop/renderer/src/features/data-tools/publication-presets.js';
 import { ExportScope } from '../../apps/desktop/renderer/src/features/data-tools/export-scope.js';
 import { RhythmOverview } from '../../apps/desktop/renderer/src/features/checks/rhythm-overview.js';
@@ -342,4 +343,61 @@ it('日历分辨未写、删改、净增与达标，按目录定位章节', asyn
   expect(onOpen).toHaveBeenCalledWith('1');
   await invoke(range());
   expect(range().props['aria-pressed']).toBe(false);
+});
+
+it('存稿区分平台、排期与已发布，撤销须确认，旧版需提醒', async () => {
+  const persist = vi.fn().mockResolvedValue(undefined);
+  const book = {
+    ...catalog,
+    publications: [
+      {
+        platform: '甲站',
+        chapterId: 'one',
+        versionId: 'v1',
+        day: '2026-03-02',
+        state: 'scheduled' as const,
+      },
+      {
+        platform: '乙站',
+        chapterId: 'one',
+        versionId: 'v2',
+        day: '2026-02-02',
+        state: 'published' as const,
+      },
+    ],
+  };
+  await render(createElement(PublicationLedger, { catalog: book, disabled: false, save: persist }));
+  await toggle();
+  expect(find('button', '登记已发布').props.disabled).toBe(true);
+  await input('select', 'v1');
+  await input('input', '');
+  expect(find('button', '登记排期').props.disabled).toBe(true);
+  await input('input', '新站');
+  const field = (type: string) =>
+    root.root.findAll((n) => n.type === 'input' && n.props.type === type)[0]!;
+  await invoke(field('number'), 'onChange', { currentTarget: { value: '1' } });
+  await invoke(field('date'), 'onChange', { currentTarget: { value: '2999-12-12' } });
+  expect(find('button', '登记已发布').props.disabled).toBe(true);
+  await click('登记排期');
+  await click('取消');
+  expect(persist).not.toHaveBeenCalled();
+  await click('登记排期');
+  await click('确认');
+  expect(persist).toHaveBeenCalledWith(
+    expect.objectContaining({ state: 'scheduled', platform: '新站', versionId: 'v1' }),
+  );
+  await input('input', '甲站');
+  await invoke(field('date'), 'onChange', { currentTarget: { value: '2026-01-02' } });
+  await click('登记已发布');
+  await click('确认');
+  expect(persist).toHaveBeenLastCalledWith(
+    expect.objectContaining({ state: 'published', platform: '甲站' }),
+  );
+  await input('input', '乙站');
+  expect(find('span', '非当前定稿')).toBeDefined();
+  await click('撤销记录');
+  await click('确认');
+  expect(persist).toHaveBeenLastCalledWith(
+    expect.objectContaining({ versionId: 'v2', remove: true, platform: '乙站' }),
+  );
 });

@@ -1,3 +1,4 @@
+import { recordPublication } from './publication-records.js';
 import { randomUUID } from 'node:crypto';
 import { readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -6,6 +7,7 @@ import {
   ExportVersionCatalogSchema,
   ExportVersionsInputSchema,
   ExportVersionsResultSchema,
+  type PublicationInput,
   type ExportVersionCatalog,
   type ExportVersionsInput,
   type ExportVersionsResult,
@@ -43,6 +45,10 @@ export class ExportVersionService {
     this.#faultInjector = options.faultInjector;
   }
 
+  async recordPublication(requestId: string, input: PublicationInput) {
+    await recordPublication(this.#workspace, requestId, input);
+    return this.listExportVersions(input.projectId);
+  }
   listExportVersions(projectId: string): ExportVersionCatalog {
     this.#workspace.assertActiveProject(projectId);
     return this.#workspace.readProject(projectId, (database) => {
@@ -87,6 +93,13 @@ export class ExportVersionService {
       return ExportVersionCatalogSchema.parse({
         projectId,
         chapters,
+        publications: database
+          .prepare(
+            `SELECT r.platform,r.chapter_id AS chapterId,r.version_id AS versionId,r.state,r.day
+FROM publication_records r JOIN chapters c ON c.id=r.chapter_id JOIN volumes vo ON vo.id=c.volume_id
+WHERE vo.project_id=? AND c.deleted_at IS NULL AND vo.deleted_at IS NULL ORDER BY r.day DESC,vo.order_key,c.order_key`,
+          )
+          .all(projectId),
         versions: rows.map((row) => ({
           versionId: row.versionId,
           volumeId: row.volumeId,

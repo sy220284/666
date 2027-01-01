@@ -1,6 +1,7 @@
 import {
   APP_COMMANDS,
   ExportVersionCatalogResultSchema,
+  PublicationCommandSchema,
   ExportVersionListCommandSchema,
   ExportVersionsCommandSchema,
   ExportVersionsResultEnvelopeSchema,
@@ -111,6 +112,12 @@ export function createRecoveryBridge(): Pick<WorldforgeBridge, 'recovery' | 'tex
           IPC_CHANNELS.commitImport,
           ImportCommitCommandSchema.parse(envelope(APP_COMMANDS.commitImport, input)),
           ImportCommitResultEnvelopeSchema,
+        ),
+      recordPublication: (input) =>
+        invoke(
+          IPC_CHANNELS.recordPublication,
+          PublicationCommandSchema.parse(envelope(APP_COMMANDS.recordPublication, input)),
+          ExportVersionCatalogResultSchema,
         ),
       listExportVersions: (projectId) =>
         invoke(

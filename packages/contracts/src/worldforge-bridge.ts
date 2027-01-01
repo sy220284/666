@@ -116,6 +116,7 @@ import type {
   RecoveryVersionExport,
 } from './recovery.js';
 import type {
+  PublicationInput,
   ExportVersionCatalog,
   ExportVersionsInput,
   ExportVersionsResult,
@@ -204,6 +205,9 @@ export interface WorldforgeBridge {
   readonly textIo: {
     readonly previewImport: (input: ImportPreviewInput) => Promise<CommandResult<ImportPlan>>;
     readonly commitImport: (input: ImportCommitInput) => Promise<CommandResult<ImportCommitResult>>;
+    readonly recordPublication: (
+      input: PublicationInput,
+    ) => Promise<CommandResult<ExportVersionCatalog>>;
     readonly listExportVersions: (
       projectId: string,
     ) => Promise<CommandResult<ExportVersionCatalog>>;

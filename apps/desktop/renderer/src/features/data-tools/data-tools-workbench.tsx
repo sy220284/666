@@ -14,6 +14,7 @@ import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter
 import { useBridgeCommand, useBridgeQuery } from '../../bridge/use-bridge-resource.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
+import { PublicationLedger } from './publication-ledger.js';
 import { PublicationPreview } from './publication-preview.js';
 import { PublicationPresets } from './publication-presets.js';
 import { ExportScope } from './export-scope.js';
@@ -707,6 +708,21 @@ function TextIoPanel({
         {exports.data ? (
           <ExportScope onNavigate={onNavigate} catalog={exports.data} selected={selectedVersions} />
         ) : null}
+        {exports.data && (
+          <PublicationLedger
+            key={projectId}
+            catalog={exports.data}
+            disabled={readOnly || command.pending || exports.state !== 'success'}
+            save={async (input) => {
+              setOperationLabel('登记发布记录');
+              const result = await command.run(() => bridge.textIo.recordPublication(input));
+              if (result) {
+                setStatus(input.remove ? '已撤销记录。' : '已保存发布记录。');
+                await exports.refresh();
+              }
+            }}
+          />
+        )}
         {exports.data && onSaveSettings && (
           <PublicationPresets
             presets={publicationPresets ?? []}

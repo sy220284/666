@@ -233,6 +233,11 @@ export async function routeContentProjectOperation(
         operation.operation,
         await services.textIo.commitImport(requestId, operation.input),
       );
+    case TEXT_IO_COMMANDS.recordPublication:
+      return success(
+        operation.operation,
+        await services.textIo.recordPublication(requestId, operation.input),
+      );
     case TEXT_IO_COMMANDS.listExportVersions:
       return success(
         operation.operation,

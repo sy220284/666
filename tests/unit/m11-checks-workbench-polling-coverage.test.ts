@@ -204,7 +204,7 @@ describe('M11 内容检查轮询边界覆盖', () => {
     (selects[0]!.props.onChange as (event: { target: { value: string } }) => void)({
       target: { value: '' },
     });
-    (selects[1]!.props.onChange as (event: { target: { value: string } }) => void)({
+    (selects[2]!.props.onChange as (event: { target: { value: string } }) => void)({
       target: { value: 'provider-2' },
     });
     (checkbox.props.onChange as (event: { target: { checked: boolean } }) => void)({

@@ -27,3 +27,24 @@ export function wholeBookExportLabel(
     ? `选择目录并导出 ${selected.size} 章定稿`
     : '选择目录并导出所选版本';
 }
+
+export function finalBatches(ids: readonly string[]) {
+  if (ids.length <= 1000) return [];
+  return Array.from({ length: Math.ceil(ids.length / 1000) }, (_, index) => {
+    const start = index * 1000;
+    const batch = ids.slice(start, start + 1000);
+    return {
+      ids: batch,
+      label: '第 ' + (index + 1) + ' 批 · ' + batch.length + ' 章',
+      suffix: '-分批' + String(index + 1).padStart(3, '0'),
+    };
+  });
+}
+
+export function batchFileName(name: string, suffix: string) {
+  const base = name
+    .trim()
+    .replace(/\.(?:txt|md|markdown|docx|epub|html)$/iu, '')
+    .replace(/-分批\d{3,}$/u, '');
+  return (base || '作品定稿') + suffix;
+}

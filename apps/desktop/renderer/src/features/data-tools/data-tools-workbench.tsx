@@ -17,7 +17,12 @@ import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { PublicationPreview } from './publication-preview.js';
 import { PublicationPresets } from './publication-presets.js';
 import { ExportScope } from './export-scope.js';
-import { finalizedVersionIds, wholeBookExportLabel } from './text-export-selection.js';
+import {
+  finalBatches,
+  batchFileName,
+  finalizedVersionIds,
+  wholeBookExportLabel,
+} from './text-export-selection.js';
 
 export type DataToolsSection = 'recovery' | 'import-export';
 
@@ -527,6 +532,7 @@ function TextIoPanel({
     setChapters([]);
     await exports.refresh();
   };
+  const batches = useMemo(() => finalBatches(finalizedIds), [finalizedIds]);
   const mixedFinals =
     finalizedIds.length > 0 &&
     selectedVersions.size > finalizedIds.length &&
@@ -719,14 +725,38 @@ function TextIoPanel({
           />
         )}
         <div className="inline-actions export-selection-actions">
-          <button
-            data-select-finalized-versions
-            disabled={finalizedIds.length === 0}
-            type="button"
-            onClick={() => setSelectedVersions(new Set(finalizedIds))}
-          >
-            选择全部定稿（{finalizedIds.length}章）
-          </button>
+          {batches.length ? (
+            <fieldset disabled={command.pending}>
+              <legend>
+                {finalizedIds.length} 章定稿已按目录分为 {batches.length} 批，每批单独预览和导出
+              </legend>
+              {batches.map((batch) => (
+                <button
+                  type="button"
+                  key={batch.suffix}
+                  aria-pressed={
+                    selectedVersions.size === batch.ids.length &&
+                    batch.ids.every((id) => selectedVersions.has(id))
+                  }
+                  onClick={() => {
+                    setSelectedVersions(new Set(batch.ids));
+                    setFileName(batchFileName(fileName, batch.suffix));
+                  }}
+                >
+                  {batch.label}
+                </button>
+              ))}
+            </fieldset>
+          ) : (
+            <button
+              data-select-finalized-versions
+              disabled={finalizedIds.length === 0}
+              type="button"
+              onClick={() => setSelectedVersions(new Set(finalizedIds))}
+            >
+              选择全部定稿（{finalizedIds.length}章）
+            </button>
+          )}
           <button
             disabled={selectedVersions.size === 0}
             type="button"

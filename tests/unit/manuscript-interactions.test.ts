@@ -1,6 +1,7 @@
 import { PublicationPresets } from '../../apps/desktop/renderer/src/features/data-tools/publication-presets.js';
 import { ExportScope } from '../../apps/desktop/renderer/src/features/data-tools/export-scope.js';
-import type { ExportVersionCatalog } from '@worldforge/contracts';
+import { RhythmOverview } from '../../apps/desktop/renderer/src/features/checks/rhythm-overview.js';
+import type { ExportVersionCatalog, RhythmDashboard } from '@worldforge/contracts';
 import { createRequire } from 'node:module';
 import type { createElement as createReactElement, ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -66,7 +67,7 @@ async function invoke(node: TestInstance, name = 'onClick', event: unknown = {})
 }
 const click = (label: string) => invoke(find('button', label));
 const input = (type: string, value: string) =>
-  invoke(find(type), 'onChange', { target: { value } });
+  invoke(find(type), 'onChange', { target: { value }, currentTarget: { value } });
 const status = () => find('p').children.join('');
 it('预览仅修改未锁定段，原文变化须重新核对，支持选区及分页', async () => {
   const tr = { docChanged: true, insertText: vi.fn() };
@@ -303,4 +304,42 @@ it('交稿模板区分失效版本、跟随定稿、重名和保存失败', asyn
   });
   await click('移除模板');
   expect(persist.mock.calls[3]?.[0].projectPreference.publicationPresets).toEqual([presets[1]]);
+});
+
+it('日历分辨未写、删改、净增与达标，按目录定位章节', async () => {
+  const onOpen = vi.fn();
+  const dashboard = contractInput<RhythmDashboard>({
+    today: { day: '2026-03-01' },
+    profile: { timeZone: 'Asia/Shanghai', targetDailyCharacters: 1000 },
+    days: ['2026-02-27', '2026-02-28', '2026-03-01'].map((day, index) => ({
+      day,
+      manualNetCharacters: [-2, 100, 1200][index],
+      effectiveSeconds: 480,
+    })),
+    chapters: Array.from({ length: 13 }, (_, i) => ({
+      chapterId: String(i),
+      ordinal: i + 1,
+      characterCount: i,
+      title: '章节' + i,
+    })),
+  });
+  await render(createElement(RhythmOverview, { dashboard, onOpen }));
+  expect(status()).toContain('1298');
+  const dates = root.root.findAll((n) => n.type === 'button' && Boolean(n.props['data-level']));
+  expect(dates.slice(-4).map((n) => n.props['data-level'])).toEqual([
+    'none',
+    'edit',
+    'gain',
+    'goal',
+  ]);
+  await invoke(dates[0]!);
+  expect(find('p', '无人工编辑记录')).toBeDefined();
+  await click('02-28');
+  expect(find('p', '输入 8 分钟')).toBeDefined();
+  const range = () => root.root.findAll((n) => n.props.className === 'rhythm-range')[0]!;
+  await invoke(range());
+  await click('打开第 2 章');
+  expect(onOpen).toHaveBeenCalledWith('1');
+  await invoke(range());
+  expect(range().props['aria-pressed']).toBe(false);
 });

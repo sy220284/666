@@ -32,3 +32,5 @@ BEGIN
        ))
   ) THEN RAISE(ABORT, 'VALIDATION_BATCH_RUN_SCOPE_INVALID') END;
 END;
+
+UPDATE projects SET schema_version = 46 WHERE schema_version < 46;

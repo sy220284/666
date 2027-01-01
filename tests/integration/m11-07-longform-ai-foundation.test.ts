@@ -777,3 +777,63 @@ describe('M11-07 long-form digest, style and routing foundation', () => {
     }
   });
 });
+
+describe('作品写作模式', () => {
+  it('按作品保存选择，区分章节规划、生成和审阅，关闭后恢复普通上下文', async () => {
+    const harness = await createHarness();
+    try {
+      const { projectId } = await harness.workspace.create(
+        randomUUID(),
+        { name: '归舟', channel: 'web-novel' },
+        harness.parent,
+      );
+      const chapterId = harness.structure.list(projectId).volumes[0]!.chapters[0]!.id;
+      const build = (taskType: 'chapter' | 'skeleton' | 'validate' | 'state_extract') =>
+        harness.constraints.build({ projectId, chapterId, taskType });
+      const original = build('chapter');
+      expect(JSON.stringify(original)).not.toContain('网文模式');
+      const save = (enabled: boolean, reviewOnly: boolean) =>
+        harness.longform.updateSettings(randomUUID(), {
+          projectId,
+          authority: 'author',
+          expectedUpdatedAt: harness.longform.getSettings(projectId).updatedAt,
+          settings: {
+            schemaVersion: 1,
+            activeStyleProfileId: null,
+            taskRoutes: [],
+            styleProfiles: [],
+            webNovel: {
+              enabled,
+              reviewOnly,
+              audience: '慢热群像',
+              methods: {
+                opening: true,
+                pacing: true,
+                hook: false,
+                payoff: false,
+                repetition: false,
+                voice: false,
+              },
+            },
+          },
+        });
+      await save(true, false);
+      expect(harness.longform.getSettings(projectId).webNovel?.methods.hook).toBe(false);
+      expect(build('chapter').constraintHash).not.toBe(original.constraintHash);
+      expect(JSON.stringify(build('skeleton'))).toContain('黄金三章');
+      expect(JSON.stringify(build('state_extract'))).not.toContain('慢热群像');
+      await save(true, true);
+      expect(build('chapter').constraintHash).toBe(original.constraintHash);
+      expect(JSON.stringify(build('skeleton'))).not.toContain('网文模式');
+      const review = JSON.stringify(build('validate'));
+      expect(review).toContain('慢热群像');
+      expect(review).toContain('semantic.pacing');
+      expect(review).not.toContain('semantic.hook');
+      await save(false, false);
+      expect(build('chapter').constraintHash).toBe(original.constraintHash);
+      expect(JSON.stringify(build('validate'))).not.toContain('慢热群像');
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+});

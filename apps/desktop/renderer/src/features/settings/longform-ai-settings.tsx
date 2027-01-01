@@ -11,6 +11,7 @@ import type {
 
 import type { RendererBridgeAdapter } from '../../bridge/renderer-bridge-adapter.js';
 import { authorErrorSummary } from '../../presentation/author-error-message.js';
+import { WebNovelSettings } from './web-novel-settings.js';
 import { TaskGenerationSettings } from './task-generation-settings.js';
 import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 
@@ -152,6 +153,7 @@ export function LongformAiSettingsPanel({
         expectedUpdatedAt: settings.updatedAt,
         settings: {
           schemaVersion: 1,
+          webNovel: settings.webNovel,
           activeStyleProfileId: settings.activeStyleProfileId,
           styleProfiles: settings.styleProfiles,
           taskRoutes: settings.taskRoutes,
@@ -169,7 +171,9 @@ export function LongformAiSettingsPanel({
         !sceneInstructions.trim()
       )
         clearDirty();
-      setMessage(section === 'style' ? '文风已保存。' : '长篇记忆、文风和智能任务分配已保存。');
+      const savedMode = outcome.data.webNovel?.enabled ? '网文模式' : '普通写作';
+      const confirmation = `长篇创作设置已保存，当前使用${savedMode}。`;
+      setMessage(section === 'style' ? '文风已保存。' : confirmation);
     } else if (outcome.state === 'failure') {
       setMessage(`保存失败 · ${authorErrorSummary(outcome.error)}`);
     }
@@ -387,6 +391,7 @@ export function LongformAiSettingsPanel({
       </header>
       {section === 'all' ? (
         <nav className="longform-section-links" aria-label="长篇创作分区">
+          <a href="#writing-mode-title">写作模式</a>
           <a href="#longform-memory-title">长篇记忆</a>
           <a href="#longform-style-title">文风档案</a>
           <a href="#longform-routing-title">智能任务分配</a>
@@ -398,6 +403,17 @@ export function LongformAiSettingsPanel({
       <p aria-live="polite" className="react-operation-message" role="status">
         {message}
       </p>
+
+      {section === 'all' && settings ? (
+        <WebNovelSettings
+          value={settings.webNovel}
+          disabled={readOnly || pending !== null}
+          onChange={(webNovel) => {
+            markDirty();
+            setSettings({ ...settings, webNovel });
+          }}
+        />
+      ) : null}
 
       {section === 'all' ? (
         <section className="longform-ai-card" aria-labelledby="longform-memory-title">

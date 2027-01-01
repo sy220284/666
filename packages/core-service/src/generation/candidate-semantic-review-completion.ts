@@ -1,3 +1,4 @@
+import { webNovelReviewScope } from '../web-novel.js';
 import type { DatabaseSync } from 'node:sqlite';
 
 import {
@@ -108,7 +109,9 @@ export function completeCandidateSemanticReview(
       { logicalBlockId: block.candidateBlockId, text: block.text },
     ]),
   );
+  const inScope = webNovelReviewScope(auditedSources);
   const issues = output.issues.flatMap((issue) => {
+    if (!inScope(issue.type)) return [];
     const grounded = (() => {
       try {
         return groundReviewIssue(

@@ -1,3 +1,4 @@
+import { webNovelGuide } from './web-novel.js';
 import { selectedMemoryEvidence } from './semantic-memory.js';
 import {
   isCurrentSupplementalEvidence,
@@ -98,6 +99,8 @@ interface BaseContext {
   readonly storyDigests: readonly Record<string, unknown>[];
   readonly historicalEvidence: readonly HistoricalEvidence[];
   readonly finalVersionIds: ReadonlyMap<string, string>;
+  readonly webNovel: LongformAiSettings['webNovel'];
+  readonly ordinal: number;
   readonly activeStyleProfile: LongformAiSettings['styleProfiles'][number] | null;
 }
 
@@ -507,6 +510,8 @@ function loadBaseContext(
             (ids.length === 1 && priorFinalVersionIds.get(String(digest.scopeId)) === ids[0]))
         );
       }),
+    webNovel: settings?.webNovel,
+    ordinal: chapterIndex + 1,
     activeStyleProfile,
   };
 }
@@ -672,6 +677,18 @@ export class ConstraintPackageService {
     const sources: ConstraintSource[] = [];
     const add = (source: SourceInput) => sources.push(makeSource(source));
 
+    const guide = webNovelGuide(context.webNovel, input.taskType, context.ordinal);
+    if (guide) {
+      add({
+        priority: 'P1',
+        sourceType: 'project_brief',
+        sourceId: guide.sourceId,
+        semanticKey: 'brief:web-novel',
+        label: '网文模式 · 作者选择的创作参考',
+        content: guide.content,
+        relevance: 1,
+      });
+    }
     if (context.brief) {
       const required = parseStringArray(context.brief.requiredJson, 'brief.requiredJson');
       const forbidden = parseStringArray(context.brief.forbiddenJson, 'brief.forbiddenJson');

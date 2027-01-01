@@ -1,9 +1,16 @@
+import { stableSerialize } from '@worldforge/domain';
+import { webNovelGuide } from '../web-novel.js';
 import type { DatabaseSync } from 'node:sqlite';
 
-import { ValidationCatalogSchema, type ValidationCatalog } from '@worldforge/contracts';
+import {
+  LongformAiSettingsSchema,
+  ValidationCatalogSchema,
+  type ValidationCatalog,
+} from '@worldforge/contracts';
 
 import {
   aiValidationFingerprint,
+  hash,
   authoritativeSemanticDigest,
   json,
   ruleValidationFingerprint,
@@ -124,7 +131,41 @@ function sourceForBatch(
   };
 }
 
+// Reuse the review input for every batch of a chapter, including after a directory move.
+function currentReviewGuides(database: DatabaseSync, projectId: string) {
+  const row = database
+    .prepare(
+      `SELECT json_extract(value_json, '$.webNovel') AS options
+         FROM project_settings WHERE setting_key = 'longform.ai'`,
+    )
+    .get();
+  if (typeof row?.options !== 'string') return () => null;
+  const options = LongformAiSettingsSchema.shape.webNovel.parse(json(row.options));
+  if (!options?.enabled) return () => null;
+  const chapters = database
+    .prepare(
+      `SELECT chapter.id FROM chapters chapter JOIN volumes volume ON volume.id = chapter.volume_id
+        WHERE volume.project_id = ? AND volume.deleted_at IS NULL AND chapter.deleted_at IS NULL
+        ORDER BY volume.order_key, chapter.order_key, chapter.id`,
+    )
+    .all(projectId);
+  const positions = new Map(chapters.map((chapter, index) => [String(chapter.id), index + 1]));
+  const hashes = new Map<string, string>();
+  return (chapterId: string) => {
+    const cached = hashes.get(chapterId);
+    if (cached) return cached;
+    const ordinal = positions.get(chapterId);
+    if (!ordinal) return null;
+    const guide = webNovelGuide(options, 'validate', ordinal);
+    if (!guide) return null;
+    const digest = hash(stableSerialize(guide.content));
+    hashes.set(chapterId, digest);
+    return digest;
+  };
+}
+
 interface FreshnessCache {
+  readonly guideHash: (chapterId: string) => string | null;
   readonly authoritativeSemanticState: string;
   readonly sourceByVersion: Map<
     string,
@@ -162,7 +203,10 @@ function semanticIdentity(
   };
 }
 
-function startSemanticIdentity(row: CatalogBatchRow): ValidationSemanticIdentity | null {
+function startSemanticIdentity(
+  row: CatalogBatchRow,
+  guideHash: string | null,
+): ValidationSemanticIdentity | null {
   if (!row.generationSourceMetadataJson) return null;
   try {
     const metadata = JSON.parse(row.generationSourceMetadataJson) as unknown;
@@ -172,6 +216,7 @@ function startSemanticIdentity(row: CatalogBatchRow): ValidationSemanticIdentity
     ];
     if (!identity || typeof identity !== 'object' || Array.isArray(identity)) return null;
     const value = identity as Readonly<Record<string, unknown>>;
+    if ((value.webNovelHash ?? null) !== guideHash) return null;
     if (
       typeof value.sceneBeatGraph !== 'string' ||
       typeof value.semanticInvalidations !== 'string' ||
@@ -232,7 +277,7 @@ function semanticFreshness(
     row.promptVersion !== null &&
     row.promptVersion !== undefined
   ) {
-    const startedWith = startSemanticIdentity(row);
+    const startedWith = startSemanticIdentity(row, cache.guideHash(row.chapterId));
     if (!startedWith || !sameSemanticIdentity(startedWith, currentSemanticIdentity)) return 'stale';
     const current = aiValidationFingerprint(
       database,
@@ -253,6 +298,9 @@ export function catalog(database: DatabaseSync, projectId: string): ValidationCa
   const batches = batchRows(database, projectId);
   const issues = issueRows(database, projectId);
   const freshnessCache: FreshnessCache = {
+    guideHash: batches.some((batch) => batch.source === 'ai')
+      ? currentReviewGuides(database, projectId)
+      : () => null,
     authoritativeSemanticState: authoritativeSemanticDigest(database, projectId),
     sourceByVersion: new Map(),
     invalidationByChapter: new Map(),

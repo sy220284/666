@@ -1,9 +1,12 @@
+import { StudyInputSchema, StudyResponseSchema, type StudyInput } from './creative-study.js';
+import { ProviderConfigSchema } from './app-data.js';
 import { z } from 'zod';
 
 import { ErrorCodeSchema } from './error-codes.js';
 import { ProjectIdSchema, TASK_PROTOCOL_VERSION } from './task-protocol.js';
 
 export const RESEARCH_IPC_CHANNELS = {
+  study: 'worldforge:research:study',
   list: 'worldforge:research:list',
   createNote: 'worldforge:research:create-note',
   updateNote: 'worldforge:research:update-note',
@@ -17,6 +20,7 @@ export const RESEARCH_IPC_CHANNELS = {
 } as const;
 
 export const RESEARCH_COMMANDS = {
+  study: 'research.study',
   list: 'research.list',
   createNote: 'research.createNote',
   updateNote: 'research.updateNote',
@@ -248,6 +252,15 @@ const researchFailureSchema = z.strictObject({
   }),
 });
 
+export const StudyCommandSchema = z.strictObject({
+  ...commandEnvelope,
+  command: z.literal(RESEARCH_COMMANDS.study),
+  payload: StudyInputSchema,
+});
+export const StudyResultSchema = z.union([
+  z.strictObject({ ok: z.literal(true), requestId: z.uuid(), data: StudyResponseSchema }),
+  researchFailureSchema,
+]);
 export const ResearchCatalogResultSchema = z.union([
   z.strictObject({
     ok: z.literal(true),
@@ -274,6 +287,12 @@ const catalogSuccess = (operation: (typeof RESEARCH_COMMANDS)[keyof typeof RESEA
   });
 
 export const CoreResearchOperationSchema = z.discriminatedUnion('operation', [
+  z.strictObject({
+    operation: z.literal(RESEARCH_COMMANDS.study),
+    input: StudyInputSchema,
+    provider: ProviderConfigSchema.nullable(),
+    credential: z.string().min(1).max(32768).nullable(),
+  }),
   z.strictObject({
     operation: z.literal(RESEARCH_COMMANDS.list),
     input: ResearchListInputSchema,
@@ -318,6 +337,11 @@ export const CoreResearchOperationSchema = z.discriminatedUnion('operation', [
 ]);
 
 export const CoreResearchResultSchema = z.union([
+  z.strictObject({
+    ok: z.literal(true),
+    operation: z.literal(RESEARCH_COMMANDS.study),
+    data: StudyResponseSchema,
+  }),
   catalogSuccess(RESEARCH_COMMANDS.list),
   catalogSuccess(RESEARCH_COMMANDS.createNote),
   catalogSuccess(RESEARCH_COMMANDS.updateNote),
@@ -343,6 +367,7 @@ export type ResearchCatalogResult = z.infer<typeof ResearchCatalogResultSchema>;
 export type ResearchAttachmentPreviewResult = z.infer<typeof ResearchAttachmentPreviewResultSchema>;
 
 export interface ResearchBridge {
+  readonly study: (input: StudyInput) => Promise<z.infer<typeof StudyResultSchema>>;
   readonly list: (input: ResearchListInput) => Promise<ResearchCatalogResult>;
   readonly createNote: (input: ResearchNoteCreateInput) => Promise<ResearchCatalogResult>;
   readonly updateNote: (input: ResearchNoteUpdateInput) => Promise<ResearchCatalogResult>;

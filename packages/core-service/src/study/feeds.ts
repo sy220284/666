@@ -1,0 +1,125 @@
+import { StudySnapshotSchema, type StudyEntry, type StudyFeed } from '@worldforge/contracts';
+import { createBoundedProviderFetch } from '../provider-adapter-runtime.js';
+
+const feeds: Record<StudyFeed, string> = {
+  番茄阅读: 'https://fanqienovel.com/rank',
+  番茄新书: 'https://fanqienovel.com/rank/1_1',
+  起点新书: 'https://m.qidian.com/rank/',
+  起点畅销: 'https://m.qidian.com/rank/hotsales/',
+  晋江新晋作者: 'https://m.jjwxc.net/rank/naturalmore/29',
+};
+const clean = (html: string) =>
+  html
+    .replace(/<[^>]*>/gu, '')
+    .replaceAll('&amp;', '&')
+    .replaceAll('&nbsp;', ' ')
+    .trim();
+function fanqie(source: string, html: string) {
+  const rows: StudyEntry[] = [];
+  for (const [i, block] of html
+    .split(/<div\s+class=["']rank-book-item["']\s*>/iu)
+    .slice(1, 101)
+    .entries()) {
+    const link = block.match(
+      /class=["']title["'][^>]*>\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/iu,
+    );
+    if (!link?.[1]) continue;
+    const url = new URL(link[1], source);
+    if (url.origin !== new URL(source).origin || !/^\/page\/\d+/u.test(url.pathname)) continue;
+    const title = clean(link[2] ?? '');
+    const author = clean(
+      block.match(/class=["']author["'][^>]*>[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/iu)?.[1] ?? '',
+    );
+    const intro = clean(block.match(/class=["']desc abstract[^>]*>([\s\S]*?)<\/div>/iu)?.[1] ?? '');
+    if (/[\ue000-\uf8ff]/u.test(title + author)) continue;
+    const heat = clean(
+      block.match(/class=["']book-item-footer["'][^>]*>([\s\S]*?)<\/div>/iu)?.[1] ?? '',
+    ).match(/在读\s*([\d]+(?:\.\d+)?)\s*(万?)/u);
+    rows.push({
+      rank: Number(block.match(/book-item-index[^>]*>\s*<h1>(\d+)/iu)?.[1] ?? i + 1),
+      title,
+      author: author || '未标注',
+      genre: '',
+      tags: '',
+      level: '',
+      words: null,
+      published: null,
+      intro: /[\ue000-\uf8ff]/u.test(intro) ? '' : intro.slice(0, 3000),
+      metric: '在读',
+      value: heat ? Number(heat[1]) * (heat[2] ? 10000 : 1) : null,
+      url: url.origin + url.pathname,
+    });
+  }
+  return rows;
+}
+export function parseFeed(feed: StudyFeed, html: string, date: string) {
+  const source = feeds[feed],
+    jj = feed === '晋江新晋作者';
+  if (feed.startsWith('番茄'))
+    return StudySnapshotSchema.parse({
+      kind: 'snapshot',
+      platform: '番茄',
+      channel: '综合',
+      list: feed.slice(2) + '榜',
+      source,
+      date,
+      entries: fanqie(source, html),
+    });
+  const entries: StudyEntry[] = [];
+  const seen = new Set<string>();
+  for (const fragment of html.split(/<a\s/iu).slice(1)) {
+    const link = fragment.split('</a>', 1)[0] ?? '';
+    const href = link.match(/href=["']([^"']+)["']/iu)?.[1];
+    if (!href || !(jj ? /^\/book2\/\d+/u : /\/book\/\d+/u).test(href)) continue;
+    const url = new URL(href, source);
+    if (url.origin !== new URL(source).origin || seen.has(url.pathname)) continue;
+    const header = link.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/iu);
+    const position = header?.[0].match(/(新书榜|畅销榜)第(\d+)位/u);
+    if (!jj && position?.[1] !== feed.slice(2) + '榜') continue;
+    const title = clean(jj ? link.slice(link.indexOf('>') + 1) : (header?.[1] ?? ''));
+    if (!title) continue;
+    const parts = clean(link.match(/<p[^>]*subtitle[^>]*>([\s\S]*?)<\/p>/iu)?.[1] ?? '')
+      .split('·')
+      .map((x) => x.trim());
+    const heat = parts[2] ?? '';
+    const numeric = heat.match(/^(\d+(?:\.\d+)?)(万?)([^\d万.].*)$/u);
+    entries.push({
+      rank: jj ? entries.length + 1 : Number(position?.[2]),
+      title,
+      author: parts[0] || '未标注',
+      genre: parts[1] ?? '',
+      tags: '',
+      level: '',
+      words: null,
+      intro: '',
+      published: null,
+      metric: numeric?.[3] ?? heat,
+      value: numeric ? Number(numeric[1]) * (numeric[2] ? 10000 : 1) : null,
+      url: url.origin + url.pathname,
+    });
+    seen.add(url.pathname);
+    if (entries.length === 100) break;
+  }
+  return StudySnapshotSchema.parse({
+    kind: 'snapshot',
+    platform: jj ? '晋江' : '起点',
+    channel: jj ? '女频' : '男频',
+    list: feed.slice(2) + '榜',
+    source,
+    date,
+    entries,
+  });
+}
+export async function fetchBoard(feed: StudyFeed) {
+  const response = await createBoundedProviderFetch(fetch, 4 * 1024 * 1024)(feeds[feed], {
+    redirect: 'error',
+    credentials: 'omit',
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error('Ranking page unavailable');
+  return parseFeed(
+    feed,
+    await response.text(),
+    new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
+  );
+}

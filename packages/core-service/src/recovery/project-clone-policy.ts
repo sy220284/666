@@ -85,6 +85,8 @@ const PROJECT_CLONE_POLICY = new Map<string, ProjectCloneAction>([
   ['story_todos', 'clone-remap'],
   ['story_comments', 'clone-remap'],
   ['research_notes', 'clone-remap'],
+  ['creative_studies', 'clone-remap'],
+  ['study_chapters', 'preserve'],
   ['research_attachments', 'clone-remap'],
   ['research_links', 'clone-remap'],
   ['replace_plans', 'drop'],

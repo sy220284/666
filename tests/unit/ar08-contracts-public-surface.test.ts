@@ -18,6 +18,21 @@ type IsExact<A, B> =
 
 const bridgeSurfaceIsExact: IsExact<PublicWorldforgeBridge, InternalWorldforgeBridge> = true;
 const APPROVED_RUNTIME_EXPORT_ADDITIONS = [
+  'StudyFeedSchema',
+  'StudyEntrySchema',
+  'StudySnapshotSchema',
+  'StudyMethodSchema',
+  'StudyFindingSchema',
+  'StudyAnalysisSchema',
+  'StudyChapterSchema',
+  'StudyReportSchema',
+  'StudyPayloadSchema',
+  'StudyItemSchema',
+  'StudyActionSchema',
+  'StudyInputSchema',
+  'StudyResponseSchema',
+  'StudyCommandSchema',
+  'StudyResultSchema',
   'PublicationInputSchema',
   'PublicationCommandSchema',
   'MemoryRecallScopeSchema',
@@ -276,7 +291,7 @@ const BASELINE = {
   protocolVersion: 1,
   ipcChannelCount: 100,
   appCommandCount: 99,
-  runtimeExportCount: 1084,
+  runtimeExportCount: 1099,
   legacySurfaceSha256: 'a841f0657b53bc59b45109093c89621e0b131c8a81ab7d4824942f608e7a5590',
 } as const;
 
@@ -327,6 +342,9 @@ describe('AR-08 contracts public surface', () => {
     expect(publicContracts.PublicationCommandSchema.shape.payload).toBe(
       publicContracts.PublicationInputSchema,
     );
+    expect(publicContracts.RESEARCH_IPC_CHANNELS.study).toBe('worldforge:research:study');
+    expect(publicContracts.RESEARCH_COMMANDS.study).toBe('research.study');
+    expect(publicContracts.StudyCommandSchema.shape.payload).toBe(publicContracts.StudyInputSchema);
     expect(legacyPublicSurfaceDigest()).toBe(BASELINE.legacySurfaceSha256);
     expect(publicContracts.RegisteredCommandSchema).toBe(
       publicContracts.CentralBridgeCommandSchema,

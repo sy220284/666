@@ -1,3 +1,4 @@
+import { stageMethods } from './study/store.js';
 import { webNovelGuide } from './web-novel.js';
 import { selectedMemoryEvidence } from './semantic-memory.js';
 import {
@@ -99,6 +100,7 @@ interface BaseContext {
   readonly storyDigests: readonly Record<string, unknown>[];
   readonly historicalEvidence: readonly HistoricalEvidence[];
   readonly finalVersionIds: ReadonlyMap<string, string>;
+  readonly methods: ReturnType<typeof stageMethods>;
   readonly webNovel: LongformAiSettings['webNovel'];
   readonly ordinal: number;
   readonly activeStyleProfile: LongformAiSettings['styleProfiles'][number] | null;
@@ -195,6 +197,7 @@ function loadBaseContext(
   projectId: string,
   chapterId: string,
   query: string,
+  task: string,
 ): BaseContext {
   const project = connection
     .prepare('SELECT id, name, channel FROM projects WHERE id = ?')
@@ -510,6 +513,13 @@ function loadBaseContext(
             (ids.length === 1 && priorFinalVersionIds.get(String(digest.scopeId)) === ids[0]))
         );
       }),
+    methods: stageMethods(
+      connection,
+      projectId,
+      settings?.webNovel?.enabled === true,
+      settings?.webNovel?.reviewOnly === true,
+      task,
+    ),
     webNovel: settings?.webNovel,
     ordinal: chapterIndex + 1,
     activeStyleProfile,
@@ -655,7 +665,13 @@ export class ConstraintPackageService {
       );
     }
     const context = this.#workspace.readProject(input.projectId, (connection) =>
-      loadBaseContext(connection, input.projectId, input.chapterId, input.query ?? ''),
+      loadBaseContext(
+        connection,
+        input.projectId,
+        input.chapterId,
+        input.query ?? '',
+        input.taskType,
+      ),
     );
     const snapshotChapterId = context.chapter.previousChapterId ?? input.chapterId;
     const snapshotResult = context.chapter.previousChapterId
@@ -677,6 +693,16 @@ export class ConstraintPackageService {
     const sources: ConstraintSource[] = [];
     const add = (source: SourceInput) => sources.push(makeSource(source));
 
+    for (const method of context.methods)
+      add({
+        priority: 'P2',
+        sourceType: 'project_brief',
+        sourceId: 'study:' + method.id,
+        semanticKey: 'study:' + method.id,
+        label: '作者方法 · ' + method.title,
+        content: method.content,
+        relevance: 0.9,
+      });
     const guide = webNovelGuide(context.webNovel, input.taskType, context.ordinal);
     if (guide) {
       add({

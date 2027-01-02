@@ -34,6 +34,7 @@ export function registerIpcHandlers(options: IpcHandlerOptions): () => void {
     logger: options.logger,
   });
   const disposeResearchHandlers = registerResearchIpc({
+    generation: options,
     ipcMain: options.ipcMain,
     supervisor: options.supervisor,
     rendererUrl: options.rendererUrl,

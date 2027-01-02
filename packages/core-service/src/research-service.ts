@@ -560,6 +560,17 @@ export class ResearchService {
 
   async previewAttachment(raw: ResearchAttachmentPreviewInput): Promise<ResearchAttachmentPreview> {
     const input = ResearchAttachmentPreviewInputSchema.parse(raw);
+    return this.readStudyText(input, false);
+  }
+  async readStudyText(
+    input: ResearchAttachmentPreviewInput,
+    full: true,
+  ): Promise<{ text: string; displayName: string; contentHash: string; mediaType: string }>;
+  async readStudyText(
+    input: ResearchAttachmentPreviewInput,
+    full: false,
+  ): Promise<ResearchAttachmentPreview>;
+  async readStudyText(input: ResearchAttachmentPreviewInput, full: boolean) {
     const attachment = this.#workspace.readProject(input.projectId, (database) =>
       sqliteResult<AttachmentPreviewRow | undefined>(
         database
@@ -602,6 +613,8 @@ export class ResearchService {
         'Managed attachment metadata no longer matches the stored file.',
       );
     }
+    if (full && before.size > 32 * 1024 * 1024)
+      throw new ResearchServiceError('RESEARCH_INVALID', 'Study source exceeds 32 MiB.');
     const actualHash = await hashFile(targetPath);
     if (actualHash !== attachment.contentHash) {
       throw new ResearchServiceError(
@@ -611,6 +624,26 @@ export class ResearchService {
     }
     const handle = await open(targetPath, 'r');
     try {
+      if (full) {
+        const buffer = Buffer.alloc(before.size);
+        let at = 0;
+        while (at < buffer.length) {
+          const { bytesRead } = await handle.read(buffer, at, buffer.length - at, at);
+          if (!bytesRead) break;
+          at += bytesRead;
+        }
+        if (
+          at !== before.size ||
+          createHash('sha256').update(buffer).digest('hex') !== attachment.contentHash
+        )
+          throw new ResearchServiceError('RESEARCH_CONFLICT', 'Study source changed.');
+        return {
+          text: new TextDecoder('utf-8', { fatal: true }).decode(buffer),
+          displayName: attachment.displayName,
+          contentHash: attachment.contentHash,
+          mediaType: attachment.mediaType,
+        };
+      }
       const readSize = Math.min(before.size, MAX_RESEARCH_PREVIEW_BYTES + 1);
       const buffer = Buffer.alloc(readSize);
       const { bytesRead } = await handle.read(buffer, 0, readSize, 0);

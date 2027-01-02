@@ -78,7 +78,7 @@ function failure(requestId: string, code: ErrorCode): CommandFailure {
   };
 }
 
-async function providerFor(
+export async function providerFor(
   options: GenerationIpcOptions,
   requestId: string,
   providerId: string,

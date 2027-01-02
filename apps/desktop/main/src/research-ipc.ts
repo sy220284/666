@@ -4,6 +4,8 @@ import path from 'node:path';
 import {
   CoreProjectOperationSchema,
   RESEARCH_COMMANDS,
+  StudyCommandSchema,
+  StudyResultSchema,
   RESEARCH_IPC_CHANNELS,
   ResearchAddLinkCommandSchema,
   ResearchAttachmentPreviewResultSchema,
@@ -21,12 +23,14 @@ import {
 } from '@worldforge/contracts';
 import { BrowserWindow, dialog, type IpcMain, type IpcMainInvokeEvent } from 'electron';
 
+import { providerFor, type GenerationIpcOptions } from './generation-ipc.js';
 import type { CoreSupervisor } from './core-supervisor.js';
 import { registerIpcInvokeHandler } from './handler-guard.js';
 import { coreOperationFailureSemantics } from './ipc-error-semantics.js';
 import { projectOperationKind } from './project-operation-semantics.js';
 
 export interface ResearchIpcOptions {
+  readonly generation?: GenerationIpcOptions;
   readonly ipcMain: IpcMain;
   readonly supervisor: CoreSupervisor;
   readonly rendererUrl: string;
@@ -169,6 +173,48 @@ async function invoke(
 }
 
 export function registerResearchIpc(options: ResearchIpcOptions): () => void {
+  registerIpcInvokeHandler(options.ipcMain, RESEARCH_IPC_CHANNELS.study, async (event, raw) => {
+    const parsed = StudyCommandSchema.safeParse(raw);
+    const requestId = parsed.success ? parsed.data.requestId : randomUUID();
+    const fail = (code: ErrorCode) =>
+      StudyResultSchema.parse({
+        ok: false,
+        requestId,
+        error: {
+          code,
+          ...coreOperationFailureSemantics(
+            code,
+            '创作研究未完成，请检查资料、连接或重新加载。',
+            'mutation',
+          ),
+        },
+      });
+    if (!parsed.success || !trustedSender(event, options.rendererUrl))
+      return fail('COMMON_INVALID_INPUT_001');
+    const input = parsed.data.payload;
+    const expected = input.action.type === 'analyse' ? input.action.provider : null;
+    const settings = options.generation;
+    if (expected && !settings) return fail('AI_PROVIDER_NOT_CONFIGURED_001');
+    const resolve = async () =>
+      expected && settings ? providerFor(settings, requestId, expected.id, expected) : null;
+    const saved =
+      expected && settings?.coordinator
+        ? await settings.coordinator.runExclusive(expected.id, resolve)
+        : await resolve();
+    if (saved && !saved.ok) return saved.result;
+    const result = await options.supervisor.invokeProjectOperation(
+      requestId,
+      CoreProjectOperationSchema.parse({
+        operation: RESEARCH_COMMANDS.study,
+        input,
+        provider: saved?.config ?? null,
+        credential: saved?.credential ?? null,
+      }),
+    );
+    return result.ok
+      ? StudyResultSchema.parse({ ok: true, requestId, data: result.data })
+      : fail(result.errorCode);
+  });
   for (const registration of registrations) {
     registerIpcInvokeHandler(options.ipcMain, registration.channel, (event, raw) =>
       invoke(options, event, raw, registration),

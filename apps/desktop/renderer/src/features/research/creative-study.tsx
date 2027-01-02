@@ -321,9 +321,11 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
               account(
                 '本轮已调用 ' +
                   calls +
-                  ' 次，按所填单价累计约 ' +
-                  spent.toFixed(6) +
-                  ' 元。缺用量回传的批次按预留量估算。',
+                  (rates.input && rates.output
+                    ? ' 次，按所填单价累计约 ' +
+                      spent.toFixed(6) +
+                      ' 元。缺用量回传的批次按预留量估算。'
+                    : ' 次，未填写完整单价，暂不估算费用。'),
               );
             }
             changed = true;

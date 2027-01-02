@@ -156,12 +156,12 @@ describe('bounded semantic candidates and evidence authority (injected selector,
       );
       f.db
         .exec(`CREATE TABLE entities(id TEXT, project_id TEXT,name TEXT, aliases_json TEXT,status TEXT);
-        CREATE TABLE character_relationships(project_id TEXT,from_character_id TEXT,to_character_id TEXT,valid_from_chapter_id TEXT,source_version_id TEXT,record_status TEXT);`);
+        CREATE TABLE character_relationships(project_id TEXT,from_character_id TEXT,to_character_id TEXT,valid_from_chapter_id TEXT,source_version_id TEXT,record_status TEXT,valid_until_chapter_id TEXT);`);
       const entity = f.db.prepare("INSERT INTO entities VALUES(?,?,?,?,'active')");
       entity.run('a', f.projectId, '少年', '["阿远","来客"]');
       entity.run('b', f.projectId, '商人', '["来客"]');
       f.db
-        .prepare("INSERT INTO character_relationships VALUES(?,?,?,?,?,'current')")
+        .prepare("INSERT INTO character_relationships VALUES(?,?,?,?,?,'current',NULL)")
         .run(f.projectId, 'a', 'b', f.ids[0]!.id, f.ids[0]!.versionId);
       const lookup = (query: string) =>
         prepareMemoryRecall(
@@ -184,6 +184,16 @@ describe('bounded semantic candidates and evidence authority (injected selector,
       expect(lookup('阿远').passages.map((p) => p.text)).toEqual(
         f.examples.slice(0, 2).map((e) => e.text),
       );
+      const until = f.db.prepare('UPDATE character_relationships SET valid_until_chapter_id=?');
+      until.run(f.chapterId);
+      expect(lookup('阿远').passages.map((p) => p.chapterId)).toEqual([f.ids[0]!.id]);
+      until.run(f.ids[2]!.id);
+      expect(lookup('阿远').passages.map((p) => p.chapterId)).toEqual([f.ids[0]!.id]);
+      f.db.exec(
+        'UPDATE character_relationships SET valid_until_chapter_id=(SELECT id FROM chapters WHERE order_key=5)',
+      );
+      expect(lookup('阿远').passages.map((p) => p.chapterId)).toEqual([f.ids[0]!.id, f.ids[1]!.id]);
+      until.run(null);
       expect(lookup('来客').passages).toHaveLength(0);
       expect(lookup('凭证').passages[0]?.text).toBe(f.examples[0]!.text);
       expect(lookup('未来揭晓').passages).toHaveLength(0);

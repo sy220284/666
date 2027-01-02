@@ -580,7 +580,7 @@ it('绑定作者选定的上榜书和授权附件，拒绝串用与重复关联�
   db.close();
 });
 it('按证据生成待核对的双时间线，作者修订优先，跨批次不误报章末', async () => {
-  const { traceRows, threads, comparisons, relationships } =
+  const { chapterPacing, traceRows, threads, comparisons, relationships } =
     await import('../../apps/desktop/renderer/src/features/research/study-guides.js');
   const { db, run } = fixture();
   const book = (await run({ type: 'import', attachmentId: randomUUID(), update: null })).items[0]!;
@@ -623,6 +623,13 @@ it('按证据生成待核对的双时间线，作者修订优先，跨批次不�
   expect(threads(rows.slice(1))[0]?.pending).toBe(true);
   expect(relationships(rows)[0]?.group.map((x) => x.r.ordinal)).toEqual([2, 1]);
   expect(relationships(rows.map((x) => ({ ...x, t: { ...x.t, decision: '忽略' } })))).toEqual([]);
+  const pacing = chapterPacing([
+    { ...rows[0]!.r, length: 1000, dialogue: 40, emotion: 2, turns: 3 },
+    { ...rows[0]!.r, part: 2, length: 3000, dialogue: 20, emotion: -3, turns: 1 },
+  ]);
+  expect(pacing).toMatchObject([
+    { length: 4000, parts: 2, dialogue: 25, emotion: -1, turnsPerThousand: 1 },
+  ]);
   const seed = rows[1]!;
   const payoff = rows[0]!;
   const goal = { ...seed, t: { ...seed.t, phase: '目标' as const } };

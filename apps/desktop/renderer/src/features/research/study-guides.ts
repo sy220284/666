@@ -60,6 +60,44 @@ export function reportGroups(items: StudyItem[], books: string[], commercial?: b
   }
   return [...groups].sort((a, b) => b[1].sources.size - a[1].sources.size);
 }
+export function chapterPacing(reports: Report[]) {
+  const chapters = new Map<
+    number,
+    {
+      length: number;
+      dialogue: number;
+      turns: number;
+      suspense: number;
+      emotion: number;
+      parts: number;
+    }
+  >();
+  for (const r of reports) {
+    const chapter = chapters.get(r.ordinal) ?? {
+      length: 0,
+      dialogue: 0,
+      turns: 0,
+      suspense: 0,
+      emotion: 0,
+      parts: 0,
+    };
+    chapter.length += r.length;
+    chapter.dialogue += r.dialogue * r.length;
+    chapter.turns += r.turns;
+    chapter.suspense += r.suspense;
+    chapter.emotion += r.emotion;
+    chapter.parts++;
+    chapters.set(r.ordinal, chapter);
+  }
+  return [...chapters].map(([ordinal, chapter]) => ({
+    ...chapter,
+    ordinal,
+    dialogue: chapter.length ? Math.round(chapter.dialogue / chapter.length) : 0,
+    turnsPerThousand: chapter.length
+      ? Math.round((10000 * chapter.turns) / chapter.length) / 10
+      : 0,
+  }));
+}
 export function comparisons(
   rows: {
     i: StudyItem;

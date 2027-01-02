@@ -1,3 +1,4 @@
+import { startSingleFlightPolling } from '../runtime/single-flight-polling.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type {
@@ -37,6 +38,18 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
   const route = useRendererUiStore((state) => state.route);
   const dispatch = useRendererUiStore((state) => state.dispatch);
   const [activeProject, setActiveProject] = useState<ProjectWorkspaceSummary | null>(null);
+  useEffect(() => {
+    const projectId = activeProject?.projectId;
+    if (!projectId || activeProject?.databaseMode === 'read-only') return;
+    return startSingleFlightPolling({
+      intervalMs: 300000,
+      poll: async () => {
+        if (document.querySelector('dialog.creative-study[open]')) return;
+        await bridge.research.study({ projectId, action: { type: 'refresh' } });
+      },
+      onResult: () => true,
+    });
+  }, [bridge, activeProject?.databaseMode, activeProject?.projectId]);
   const [continuation, setContinuation] = useState<ProjectContinuationSnapshot | null>(null);
   const [recentProjects, setRecentProjects] = useState<readonly RecentProject[]>([]);
   const [onboardingRequest, setOnboardingRequest] = useState(0);

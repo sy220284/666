@@ -148,6 +148,7 @@ export const StudyPayloadSchema = z.discriminatedUnion('kind', [
   StudyMethodSchema,
   z.strictObject({
     kind: z.literal('watch'),
+    lastFailed: z.boolean().optional(),
     feed: StudyFeedSchema,
     interval: z.int().min(1).max(168),
   }),
@@ -167,6 +168,7 @@ const provider = z.strictObject({
 export const StudyActionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('trace'), item: ref.nullable(), trace }),
   z.strictObject({ type: z.literal('benchmark'), snapshot: ref, rank: pos, book: ref }),
+  z.strictObject({ type: z.literal('refresh') }),
   z.strictObject({ type: z.literal('list') }),
   z.strictObject({ type: z.literal('read'), book: ref, ordinal: pos }),
   z.strictObject({ type: z.literal('import'), attachmentId: z.uuid(), update: ref.nullable() }),

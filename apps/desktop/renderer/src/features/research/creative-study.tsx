@@ -34,6 +34,7 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
     title: '',
     commercial: false,
   });
+  const [unsaved, mark] = useState(false);
   const [generation, reset] = useState(0);
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [connection, connect] = useState('');
@@ -75,7 +76,7 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
   const current = books.find((i) => i.id === bookId) ?? books[0];
   const count = current?.payload.kind === 'book' ? current.payload.count : 0;
   const saved = providers.find((p) => p.id === connection);
-  const feeds = useRef(new Map<string, number>());
+
   useEffect(() => {
     const el = dialog.current;
     el?.showModal();
@@ -137,7 +138,8 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
             commercial: next.commercial,
             items: [...next.items, ...s.items.filter((i) => !i.commercial || next.commercial)],
           }));
-        else if (action.type !== 'read') update(next);
+        else if (action.type !== 'read' && action.type !== 'refresh') update(next);
+        if (action.type === 'refresh' && !next.notice) return next;
         if (!next.commercial) {
           commercial(false);
           if (tab === '扫榜中心') open('参考书库');
@@ -156,33 +158,34 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
   );
   const run = async (a: StudyAction) => Boolean(await send(a));
   useEffect(() => {
-    if (!state.commercial || busy || running) return;
+    if (!state.commercial || busy || running || approval || confirm) return;
     return startSingleFlightPolling({
       intervalMs: 60000,
       onResult: () => true,
       poll: async () => {
         if (activeRequest.current) return;
-        for (const i of state.items) {
-          const watch = i.payload;
-          if (watch.kind !== 'watch') continue;
-          const latest = state.items.find(
-            (x) =>
-              x.payload.kind === 'snapshot' &&
-              x.payload.platform + x.payload.list === watch.feed + '榜',
-          );
-          const time = Math.max(
-            feeds.current.get(i.id) ?? 0,
-            Date.parse(latest?.updatedAt ?? i.updatedAt),
-          );
-          if (Date.now() - time < watch.interval * 3600000) continue;
-          feeds.current.set(i.id, Date.now());
-          await send({ type: 'fetch', feed: watch.feed });
-          break;
-        }
+        if (!state.items.some((i) => i.payload.kind === 'watch')) return;
+        const r = await send({ type: 'refresh' });
+        if (r?.notice) await send({ type: 'list' });
       },
     });
-  }, [state, running, busy, send]);
+  }, [state, running, busy, send, approval, confirm]);
+  function leave() {
+    if (!unsaved) close();
+    else
+      void confirmScope('方法有未保存的修改，确认放弃并关闭？').then((ok) => {
+        if (ok) close();
+      });
+  }
+  function replaceDraft(d: MethodDraft) {
+    if (!unsaved) edit(d);
+    else
+      void confirmScope('确认放弃当前方法的未保存修改？').then((ok) => {
+        if (ok) edit(d);
+      });
+  }
   function edit(d: MethodDraft) {
+    mark(false);
     setDraft(d);
     reset((v) => v + 1);
     open('方法库');
@@ -322,7 +325,7 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
       aria-label="创作研究"
       onCancel={(e) => {
         e.preventDefault();
-        if (!disabled) close();
+        if (!disabled) leave();
       }}
     >
       <header>
@@ -347,7 +350,7 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
               {t}
             </button>
           ))}
-          <button disabled={disabled} onClick={close}>
+          <button disabled={disabled} onClick={leave}>
             返回资料
           </button>
         </div>
@@ -740,22 +743,27 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
             run={run}
             analyse={(i, r) => void analyse(i, r)}
             notice={notice}
-            edit={edit}
+            edit={replaceDraft}
           />
         )}
         {tab === '多书对照' && <StudyCompare items={state.items} />}
         {tab === '研究报告' && (
-          <StudyReports items={state.items} edit={edit} read={send} remove={ask} />
+          <StudyReports items={state.items} edit={replaceDraft} read={send} remove={ask} />
         )}
         {tab === '方法库' && (
           <StudyMethods
             key={generation}
             initial={draft}
+            reset={edit}
+            change={(d) => {
+              mark(true);
+              setDraft(d);
+            }}
             items={state.items}
             projectId={projectId}
             web={state.commercial}
             run={run}
-            edit={edit}
+            edit={replaceDraft}
             notice={notice}
           />
         )}

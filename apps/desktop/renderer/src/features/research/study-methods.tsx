@@ -38,7 +38,9 @@ const labels = {
 const stages = { skeleton: '大纲', chapter: '正文', validate: '审稿' };
 export function StudyMethods({
   items,
-  initial,
+  initial: draft,
+  change: set,
+  reset,
   projectId,
   web,
   run,
@@ -47,6 +49,8 @@ export function StudyMethods({
 }: {
   items: StudyItem[];
   initial: MethodDraft;
+  change: (d: MethodDraft) => void;
+  reset: (d: MethodDraft) => void;
   projectId: string;
   web: boolean;
   run: (action: StudyAction) => Promise<boolean>;
@@ -54,7 +58,7 @@ export function StudyMethods({
   notice: (s: string) => void;
 }) {
   const [query, filter] = useState('');
-  const [draft, set] = useState(initial);
+
   const { method: m, item, title, commercial } = draft;
   function patch(p: Partial<StudyMethod>) {
     set({ ...draft, method: { ...m, ...p, approved: false } });
@@ -82,7 +86,7 @@ export function StudyMethods({
         method: { ...m, approved },
       })
     )
-      edit({ item: null, method: emptyMethod, title: '', commercial: false });
+      reset({ item: null, method: emptyMethod, title: '', commercial: false });
   }
   async function idea() {
     const result = await runIdeaCapsuleOperation({

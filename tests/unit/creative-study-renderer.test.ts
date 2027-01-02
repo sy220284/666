@@ -449,3 +449,19 @@ it('模型批次达到作者上限后暂停', async () => {
   expect(p.requests.filter((x) => x.type === 'analyse')).toHaveLength(1);
   expect(p.content()).toContain('已暂停');
 });
+it('方法草稿切换页面保留，退出与替换须经作者确认', async () => {
+  const p = await render(false);
+  await p.click('方法库');
+  await p.fire(p.controls('textarea')[1]!, 'onChange', { target: { value: '人物决定了变化方向' } });
+  await p.click('参考书库');
+  await p.click('方法库');
+  expect(p.controls('textarea')[1]?.props.value).toBe('人物决定了变化方向');
+  await p.click('返回资料');
+  await p.click('取消操作');
+  await p.click('新建方法');
+  await p.click('取消操作');
+  expect(p.controls('textarea')[1]?.props.value).toBe('人物决定了变化方向');
+  await p.click('新建方法');
+  await p.click('确认继续');
+  expect(p.controls('textarea')[1]?.props.value).toBe('');
+});

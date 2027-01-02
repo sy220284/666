@@ -99,13 +99,14 @@ export function StudyMarket({
           </button>
         </div>
         <p>
-          仅在创作研究打开且处于网文模式时更新。只读取公开页面，不发送作品。番茄榜单出现不可读字符时最多另查五个站内书籍页的公开标题。仅收录可核对条目，晋江与七猫按页面出现顺序记名次。若页面不可用，可手动导入。
+          授权后，本作品打开且启用网文模式时定期更新，离开研究页后仍会更新。关闭作品即停止。只读取公开页面，不发送作品。番茄榜单出现不可读字符时最多另查五个站内书籍页的公开标题。仅收录可核对条目，晋江与七猫按页面出现顺序记名次。若页面不可用，可手动导入。
         </p>
         {items.map(
           (i) =>
             i.payload.kind === 'watch' && (
               <button key={i.id} onClick={() => void run({ type: 'remove', item: refOf(i) })}>
                 停止更新 {i.title} · 每 {i.payload.interval} 小时
+                {i.payload.lastFailed ? ' · 上次读取失败' : ''}
               </button>
             ),
         )}

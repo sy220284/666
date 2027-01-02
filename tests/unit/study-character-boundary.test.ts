@@ -1,11 +1,9 @@
 import { createRequire } from 'node:module';
 import type { createElement as reactCreate, ReactElement } from 'react';
 import { it, expect, vi, afterEach } from 'vitest';
-import { CharacterPeek } from '../../apps/desktop/renderer/src/features/writing/character-peek.js';
 import { contractInput } from '../testkit/strict-test-doubles.js';
 import type { RendererBridgeAdapter } from '../../apps/desktop/renderer/src/bridge/renderer-bridge-adapter.js';
 
-vi.mock('react-dom', () => ({ createPortal: (child: ReactElement) => child }));
 const ui = createRequire(new URL('../../apps/desktop/renderer/package.json', import.meta.url));
 const { createElement } = ui('react') as { createElement: typeof reactCreate };
 interface NodeView {
@@ -30,10 +28,15 @@ afterEach(async () => {
   });
   view = undefined;
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 it('从研究切回正文，只显示本作品的有效人物和知情范围，不能回退到同名参考人物', async () => {
   vi.useFakeTimers();
+  const portal = ui('react-dom') as { createPortal: (child: ReactElement) => ReactElement };
+  vi.spyOn(portal, 'createPortal').mockImplementation((child) => child);
+  const { CharacterPeek } =
+    await import('../../apps/desktop/renderer/src/features/writing/character-peek.js');
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = new EventTarget();
   const doc = new EventTarget();

@@ -674,3 +674,42 @@ it('仅从同站公开书籍页读取可核对标题，固定请求上限并禁�
   );
   expect(data.entries[0]?.title).toBe('原创测试书');
 });
+it('只更新作者已授权且到期的榜单，读取失败保留历史，停用后不再请求', async () => {
+  const { db, run, enable } = fixture();
+  const { createBoundedProviderFetch } =
+    await import('../../packages/core-service/src/provider-adapter-runtime.js');
+  const get = vi.fn(async () => new Response('<li><a href="/book2/567">云</a></li>'));
+  vi.mocked(createBoundedProviderFetch).mockReturnValue(get);
+  const refresh = () => run({ type: 'refresh' });
+  const expire = () =>
+    db.exec("UPDATE creative_studies SET updated_at='2025-01-01T00:00:00.000Z' WHERE kind='watch'");
+  await refresh();
+  enable();
+  await refresh();
+  await run({ type: 'watch', feed: '晋江新晋作者', interval: 1 });
+  await refresh();
+  expect(get).not.toHaveBeenCalled();
+  expire();
+  await refresh();
+  await refresh();
+  expect(get).toHaveBeenCalledTimes(1);
+  expire();
+  get.mockRejectedValueOnce(new Error('offline'));
+  await refresh();
+  expect(
+    db.prepare("SELECT count(*) AS n FROM creative_studies WHERE kind='snapshot'").get()?.n,
+  ).toBe(1);
+  expect(
+    db
+      .prepare(
+        "SELECT json_extract(payload,'$.lastFailed') AS failed FROM creative_studies WHERE kind='watch'",
+      )
+      .get()?.failed,
+  ).toBe(1);
+  expire();
+  db.exec('DELETE FROM project_settings');
+  await refresh();
+  expect(get).toHaveBeenCalledTimes(2);
+  vi.mocked(createBoundedProviderFetch).mockReset();
+  db.close();
+});

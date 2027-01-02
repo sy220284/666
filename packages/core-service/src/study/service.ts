@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   LongformAiSettingsSchema,
   StudyInputSchema,
+  StudyItemSchema,
   type ProviderConfig,
   type StudyAction,
   type StudyInput,
@@ -295,6 +296,60 @@ export async function runStudy(
           action.update ? requireItem(s.items, action.update) : undefined,
         ),
       );
+    }
+    case 'refresh': {
+      const due = read((db) => {
+        if (!commercialMode(db)) return;
+        const row = db
+          .prepare(
+            "SELECT id,revision,title,updated_at AS updatedAt,payload FROM creative_studies WHERE project_id=? AND commercial=1 AND kind='watch' AND unixepoch(updated_at)+json_extract(payload,'$.interval')*3600<=unixepoch() ORDER BY updated_at,id LIMIT 1",
+          )
+          .get(id);
+        if (row)
+          return StudyItemSchema.parse({
+            ...row,
+            commercial: true,
+            payload: JSON.parse(String(row.payload)),
+          });
+        return;
+      });
+      if (!due || due.payload.kind !== 'watch')
+        return { commercial: read(commercialMode), items: [] };
+      const watch = due.payload;
+      const board = await fetchBoard(watch.feed).catch(() => null);
+      const valid =
+        board && new Set(board.entries.map((e) => e.rank)).size === board.entries.length;
+      await ws.writeProject(
+        requestId,
+        id,
+        (db) => {
+          if (!commercialMode(db)) reject('Subscription inactive');
+          // A revoked or edited subscription cannot accept an in-flight result.
+          save(db, id, due.title, true, { ...watch, lastFailed: !valid }, due);
+          if (
+            valid &&
+            board &&
+            !db
+              .prepare(
+                "SELECT 1 FROM creative_studies WHERE project_id=? AND kind='snapshot' AND payload=?",
+              )
+              .get(id, JSON.stringify(board))
+          )
+            save(
+              db,
+              id,
+              [board.platform, board.channel, board.list, board.date].join(' · '),
+              true,
+              board,
+            );
+        },
+        { study: action },
+      );
+      return {
+        commercial: true,
+        items: [],
+        notice: valid ? '已检查公开榜单。' : '榜单暂不可用，已保留历史。',
+      };
     }
     case 'watch':
       return write((db, s) => {

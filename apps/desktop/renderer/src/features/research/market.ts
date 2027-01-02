@@ -183,7 +183,10 @@ export function cohort(e: StudyEntry, date: string, group: string) {
   const age = e.published ? (Date.parse(date) - Date.parse(e.published)) / 86400000 : null;
   switch (group) {
     case '新人作者':
-      return /新人|新晋|新手|签约新秀/u.test(e.level) && !/非|不是|不属/u.test(e.level);
+      return (
+        /新人|新晋|新手|签约新秀/u.test(e.level) &&
+        !/(?:非|不是|不属于?)\s*(?:新人|新晋|新手|签约新秀)/u.test(e.level)
+      );
     case '近九十天':
       return age !== null && age >= 0 && age <= 90;
     case '十万字以内':
@@ -285,7 +288,7 @@ export function newcomerReview(rows: StudyEntry[], date: string, previous?: Stud
 }
 
 export function sellingPoints(entry: StudyEntry) {
-  const sentences = entry.intro.split(/[。！？!?\n]/u);
+  const sentences = entry.intro.match(/[^。！？!?\n]+[。！？!?]?/gu) ?? [];
   return promises.flatMap(([label, pattern]) => {
     const title = entry.title.match(pattern)?.[0];
     const sentence = sentences.find((s) => pattern.test(s));

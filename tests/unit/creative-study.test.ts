@@ -544,6 +544,7 @@ it('按快照时间比较新人、新书、长篇和组合标签，不推断缺�
   expect(newcomerReview([], scope.date).join(' ')).toContain('新人样本不足');
   expect(sellingPoints(row).join(' ')).toContain('书名「重生」');
   expect(sellingPoints(row).join(' ')).toContain('必须离开');
+  expect(sellingPoints({ ...row, title: '甲', intro: '他会回来吗？' }).join(' ')).toContain('期待');
   expect(sellingPoints({ ...row, title: '甲', intro: '' })).toEqual([]);
   expect(genreDelta([row], [])).toContain('0 → 1');
   expect(genreDelta([row], [])).toContain('无样本 → 100.0%');

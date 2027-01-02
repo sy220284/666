@@ -1009,9 +1009,14 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
       });
       expect(layout.mode).toBe(scenario.mode);
       expect(layout.horizontalOverflow).toBeLessThanOrEqual(1);
-      expect(layout.homeWidth).toBeGreaterThanOrEqual(
-        scenario.width >= 2_880 ? 2_250 : Math.min(1_800, scenario.width - 240),
+      // Keep the home panel within its 1480–2360px limits at 82% of the workspace.
+      const expectedWidth = Math.min(
+        2360,
+        Math.max(1480, (layout.mainRight - layout.mainLeft) * 0.82),
       );
+      // Native scrollbars may reduce the container's usable inline size.
+      expect(Math.abs(layout.homeWidth - expectedWidth)).toBeLessThanOrEqual(20);
+      expect(layout.homeWidth).toBeGreaterThanOrEqual(1480);
       expect(layout.homeWidth).toBeLessThanOrEqual(2_361);
       expect(layout.homeLeft).toBeGreaterThanOrEqual(layout.mainLeft - 1);
       expect(layout.homeRight).toBeLessThanOrEqual(layout.mainRight + 1);

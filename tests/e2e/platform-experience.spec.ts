@@ -294,12 +294,15 @@ test.afterEach(async () => {
   await Promise.all(
     temporaryDirectories
       .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true })),
+      .map((directory) =>
+        rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 }),
+      ),
   );
 });
 
 test('三平台主流至高端作者体验矩阵', async () => {
-  test.setTimeout(480_000);
+  // Preserve the four-profile budget of 120 seconds per independent Electron launch.
+  test.setTimeout(VIEWPORTS.length * 120_000);
   const scenarios: ScenarioEvidence[] = [];
   for (const viewport of VIEWPORTS) scenarios.push(await runScenario(viewport));
   expect(scenarios).toHaveLength(VIEWPORTS.length);

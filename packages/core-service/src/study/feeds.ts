@@ -2,6 +2,7 @@ import { StudySnapshotSchema, type StudyEntry, type StudyFeed } from '@worldforg
 import { createBoundedProviderFetch } from '../provider-adapter-runtime.js';
 
 const feeds: Record<StudyFeed, string> = {
+  七猫大热: 'https://www.qimao.com/paihang/',
   番茄阅读: 'https://fanqienovel.com/rank',
   番茄新书: 'https://fanqienovel.com/rank/1_1',
   起点新书: 'https://m.qidian.com/rank/',
@@ -55,6 +56,48 @@ function fanqie(source: string, html: string) {
 export function parseFeed(feed: StudyFeed, html: string, date: string) {
   const source = feeds[feed],
     jj = feed === '晋江新晋作者';
+  if (feed === '七猫大热') {
+    const entries: StudyEntry[] = [];
+    const paths = new Set<string>();
+    for (const a of html.matchAll(/<a\b[^>]*?href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/giu)) {
+      if (!a[1]?.includes('/shuku/')) continue;
+      const url = new URL(a[1], source);
+      const title = clean(a[2] ?? '');
+      if (
+        url.origin !== new URL(source).origin ||
+        !/^\/shuku\/\d+\/?$/u.test(url.pathname) ||
+        paths.has(url.pathname) ||
+        !title ||
+        /^(?:\d+|立即阅读|最近更新.*)$/u.test(title)
+      )
+        continue;
+      paths.add(url.pathname);
+      entries.push({
+        rank: entries.length + 1,
+        title,
+        author: '未标注',
+        url: url.origin + url.pathname,
+        genre: '',
+        intro: '',
+        metric: '',
+        level: '',
+        tags: '',
+        published: null,
+        words: null,
+        value: null,
+      });
+      if (entries.length >= 100) break;
+    }
+    return StudySnapshotSchema.parse({
+      kind: 'snapshot',
+      platform: '七猫',
+      channel: '男频',
+      list: '大热榜',
+      date,
+      source,
+      entries,
+    });
+  }
   if (feed.startsWith('番茄'))
     return StudySnapshotSchema.parse({
       kind: 'snapshot',

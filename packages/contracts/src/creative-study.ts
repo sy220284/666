@@ -12,6 +12,7 @@ export const StudyFeedSchema = z.enum([
   '起点新书',
   '起点畅销',
   '晋江新晋作者',
+  '七猫大热',
   '番茄阅读',
   '番茄新书',
 ]);
@@ -35,7 +36,7 @@ export const StudySnapshotSchema = board.extend({
   source: label,
   entries: z.array(StudyEntrySchema).min(1).max(2000),
 });
-export const StudyMethodSchema = z.strictObject({
+const card = z.strictObject({
   kind: z.literal('method'),
   category: label,
   mechanism: label,
@@ -49,6 +50,38 @@ export const StudyMethodSchema = z.strictObject({
   evidence: field,
   origin: ref.nullable(),
   approved: z.boolean(),
+});
+export const StudyMethodSchema = card.extend({
+  history: z
+    .array(z.strictObject({ title: label, updatedAt: z.iso.datetime(), card }))
+    .max(10)
+    .optional(),
+});
+const trace = z.strictObject({
+  kind: z.literal('trace'),
+  origin: ref,
+  index: z.int().min(0).max(24),
+  thread: label,
+  storyOrder: z.int().min(-1000000).max(1000000),
+  phase: z.enum([
+    '事件',
+    '选择',
+    '结果',
+    '埋设',
+    '强化',
+    '误导',
+    '回收',
+    '人物关系',
+    '目标',
+    '兑现',
+    '情绪',
+  ]),
+  actor: field,
+  change: field,
+  cause: field,
+  emotion: z.int().min(-5).max(5),
+  decision: z.enum(['待核对', '采纳', '忽略', '有意设计']),
+  comment: field,
 });
 export const StudyFindingSchema = z.strictObject({
   angle: label,
@@ -75,6 +108,7 @@ export const StudyReportSchema = z.strictObject({
   digest: hash,
   mode: z.enum(['快速', '标准', '深度', '扫榜', '综合']),
   material: z.string().max(10001),
+  usage: z.strictObject({ input: z.int().nonnegative(), output: z.int().nonnegative() }).optional(),
   sampleStart: z.int().nonnegative(),
   analysisKey: hash,
   model: label,
@@ -95,6 +129,7 @@ export const StudyPayloadSchema = z.discriminatedUnion('kind', [
     digest: hash,
     own: z.boolean(),
   }),
+  trace,
   StudyReportSchema,
   StudySnapshotSchema,
   StudyMethodSchema,
@@ -117,6 +152,7 @@ const provider = z.strictObject({
   tokens: z.int().min(512).max(8192),
 });
 export const StudyActionSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('trace'), item: ref.nullable(), trace }),
   z.strictObject({ type: z.literal('list') }),
   z.strictObject({ type: z.literal('read'), book: ref, ordinal: pos }),
   z.strictObject({ type: z.literal('import'), attachmentId: z.uuid(), update: ref.nullable() }),

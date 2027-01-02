@@ -1,3 +1,4 @@
+import { startSingleFlightPolling } from '../../runtime/single-flight-polling.js';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type {
   StudyAction,
@@ -36,6 +37,23 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
   const [generation, reset] = useState(0);
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [connection, connect] = useState('');
+  const [approval, promptUser] = useState<{
+    message: string;
+    resolve: (ok: boolean) => void;
+  } | null>(null);
+  function confirmScope(text: string) {
+    return new Promise<boolean>((resolve) =>
+      promptUser({
+        message: text,
+        resolve: (ok) => {
+          promptUser(null);
+          resolve(ok);
+        },
+      }),
+    );
+  }
+  const [rates, price] = useState({ input: 0, output: 0, total: 0 });
+  const [spend, account] = useState('');
   const [limit, budget] = useState(3);
   const [tokens, maxTokens] = useState(2048);
   const [web, commercial] = useState(false);
@@ -139,27 +157,30 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
   const run = async (a: StudyAction) => Boolean(await send(a));
   useEffect(() => {
     if (!state.commercial || busy || running) return;
-    const interval = window.setInterval(() => {
-      if (activeRequest.current) return;
-      for (const i of state.items) {
-        const watch = i.payload;
-        if (watch.kind !== 'watch') continue;
-        const latest = state.items.find(
-          (x) =>
-            x.payload.kind === 'snapshot' &&
-            x.payload.platform + x.payload.list === watch.feed + '榜',
-        );
-        const time = Math.max(
-          feeds.current.get(i.id) ?? 0,
-          Date.parse(latest?.updatedAt ?? i.updatedAt),
-        );
-        if (Date.now() - time < watch.interval * 3600000) continue;
-        feeds.current.set(i.id, Date.now());
-        void send({ type: 'fetch', feed: watch.feed });
-        break;
-      }
-    }, 60000);
-    return () => window.clearInterval(interval);
+    return startSingleFlightPolling({
+      intervalMs: 60000,
+      onResult: () => true,
+      poll: async () => {
+        if (activeRequest.current) return;
+        for (const i of state.items) {
+          const watch = i.payload;
+          if (watch.kind !== 'watch') continue;
+          const latest = state.items.find(
+            (x) =>
+              x.payload.kind === 'snapshot' &&
+              x.payload.platform + x.payload.list === watch.feed + '榜',
+          );
+          const time = Math.max(
+            feeds.current.get(i.id) ?? 0,
+            Date.parse(latest?.updatedAt ?? i.updatedAt),
+          );
+          if (Date.now() - time < watch.interval * 3600000) continue;
+          feeds.current.set(i.id, Date.now());
+          await send({ type: 'fetch', feed: watch.feed });
+          break;
+        }
+      },
+    });
   }, [state, running, busy, send]);
   function edit(d: MethodDraft) {
     setDraft(d);
@@ -201,7 +222,7 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
     }
     if (
       saved &&
-      !window.confirm(
+      !(await confirmScope(
         '将逐批发送所选材料及关注点至 ' +
           saved.name +
           ' · ' +
@@ -216,10 +237,17 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
           '，每批约一万字符，本轮最多调用 ' +
           limit +
           ' 次。请确认拥有分析权限。',
-      )
+      ))
     )
       return;
     let calls = 0;
+    let spent = 0;
+    account('');
+    const reserve = (48000 * rates.input + tokens * rates.output) / 1000000;
+    if (saved && rates.total > 0 && (!rates.input || !rates.output || rates.total < reserve)) {
+      notice('请填写两种单价，并确保预算能容纳一批。');
+      return;
+    }
     let changed = false;
     paused.current = false;
     setRunning(true);
@@ -227,7 +255,10 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
       for (let n = start; n <= end; n++) {
         let part: number | undefined = 1;
         while (part) {
-          if (paused.current || (saved && calls >= limit)) {
+          if (
+            paused.current ||
+            (saved && (calls >= limit || (rates.total > 0 && spent + reserve > rates.total)))
+          ) {
             notice('已暂停。再次运行同一范围将复用已有分析。');
             return;
           }
@@ -248,6 +279,20 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
           if (!result) return;
           if (!result.notice) {
             calls++;
+            if (saved) {
+              const r = result.items[0]?.payload;
+              const usage = r?.kind === 'report' ? r.usage : undefined;
+              spent += usage
+                ? (usage.input * rates.input + usage.output * rates.output) / 1000000
+                : reserve;
+              account(
+                '本轮已调用 ' +
+                  calls +
+                  ' 次，按所填单价累计约 ' +
+                  spent.toFixed(6) +
+                  ' 元。缺用量回传的批次按预留量估算。',
+              );
+            }
             changed = true;
           }
           part = result.nextPart;
@@ -269,7 +314,7 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
     ['text/plain', 'text/markdown'].includes(i.mediaType),
   );
   const chosen = referenceFiles.find((i) => i.id === attachment) ?? referenceFiles[0];
-  const disabled = busy || running;
+  const disabled = busy || running || Boolean(approval);
   return (
     <dialog
       ref={dialog}
@@ -319,6 +364,14 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
             </button>
           )}
         </p>
+        {spend && <p>{spend}</p>}
+        {approval && (
+          <section role="alert">
+            <p>{approval.message}</p>
+            <button onClick={() => approval.resolve(true)}>确认继续</button>
+            <button onClick={() => approval.resolve(false)}>取消操作</button>
+          </section>
+        )}
         {confirm && (
           <div>
             确认移除「{confirm.title}」及其关联报告？关联方法会停用。
@@ -386,6 +439,45 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
                     />
                   </label>
                   <label>
+                    每百万输入词元单价（元）
+                    <input
+                      aria-label="输入单价"
+                      type="number"
+                      min="0"
+                      value={rates.input}
+                      onChange={(e) =>
+                        price({ ...rates, input: Math.max(0, Number(e.target.value)) })
+                      }
+                    />
+                  </label>
+                  <label>
+                    每百万输出词元单价（元）
+                    <input
+                      aria-label="输出单价"
+                      type="number"
+                      min="0"
+                      value={rates.output}
+                      onChange={(e) =>
+                        price({ ...rates, output: Math.max(0, Number(e.target.value)) })
+                      }
+                    />
+                  </label>
+                  <label>
+                    本轮费用预算（元）
+                    <input
+                      aria-label="费用预算"
+                      type="number"
+                      min="0"
+                      value={rates.total}
+                      onChange={(e) =>
+                        price({ ...rates, total: Math.max(0, Number(e.target.value)) })
+                      }
+                    />
+                  </label>
+                  <p>
+                    预算为零时仅限制调用次数。每批按四万八千输入词元及输出上限预留，剩余额度不足就暂停。平台计费可能不同。
+                  </p>
+                  <label>
                     关注点
                     <input
                       value={focus}
@@ -430,8 +522,17 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
                     ).map((k) => (
                       <button
                         key={k}
+                        aria-pressed={focus.split('、').includes(k)}
                         onClick={() =>
-                          setFocus([focus, k].filter(Boolean).join('、').slice(0, 600))
+                          setFocus(
+                            (focus.split('、').includes(k)
+                              ? focus.split('、').filter((v) => v !== k)
+                              : [focus, k]
+                            )
+                              .filter(Boolean)
+                              .join('、')
+                              .slice(0, 600),
+                          )
                         }
                       >
                         {k}
@@ -514,15 +615,15 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
                   <div className="button-row">
                     <button
                       disabled={!current.payload.own && !chosen}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          !window.confirm(
+                          !(await confirmScope(
                             '使用' +
                               (current.payload.kind === 'book' && current.payload.own
                                 ? '当前已保存稿'
                                 : chosen?.displayName) +
                               '更新索引？变化章节与综合报告会失效。',
-                          )
+                          ))
                         )
                           return;
                         void run(

@@ -1,3 +1,5 @@
+import { comparisons } from './study-guides.js';
+import { TraceBoard, TraceEditor } from './study-traces.js';
 import { useState } from 'react';
 import type { StudyItem, StudyReport, StudyAction, StudyResponse } from '@worldforge/contracts';
 import { emptyMethod, refOf, type MethodDraft } from './study-methods.js';
@@ -57,6 +59,35 @@ export function StudyCompare({ items }: { items: StudyItem[] }) {
               .filter((a) => rows.every((r) => r.found.some((f) => f.angle === a)))
               .join('、') || '暂无'}
           </p>
+          <p>
+            按全书章节数折算首次标记位置。分析范围不完整时，缺少标记不能说明缺少情节。可在研究报告记录采纳、忽略或有意设计。
+          </p>
+          {comparisons(rows, angles).map((c) => (
+            <details key={c.a}>
+              <summary>
+                {c.a} · 参考区间 {c.range.length ? c.range.join('–') + '%' : '无'} · 未见标记{' '}
+                {c.missing.join('、') || '无'}
+              </summary>
+              {c.points.map((p, k) => (
+                <p key={k}>
+                  {p.title} ·{' '}
+                  {p.first
+                    ? '第' +
+                      p.first.n +
+                      '章（' +
+                      p.percent +
+                      '%）「' +
+                      p.first.quote +
+                      '」 · ' +
+                      p.first.mechanism
+                    : '缺少证据'}
+                </p>
+              ))}
+              {c.advice.map((v, k) => (
+                <p key={k}>{v}</p>
+              ))}
+            </details>
+          ))}
           <table>
             <thead>
               <tr>
@@ -130,6 +161,7 @@ export function StudyReports({
   remove: (i: StudyItem) => void;
 }) {
   const [id, set] = useState('');
+  const [editing, activate] = useState('');
   const [page, go] = useState(0);
   const [source, show] = useState('');
   const list = items.filter(
@@ -187,6 +219,7 @@ export function StudyReports({
           下一页
         </button>
       </div>
+      <TraceBoard items={items} book={id} remove={remove} locate={locate} />
       {source && (
         <p role="status" className="feature-card">
           {source}
@@ -217,6 +250,25 @@ export function StudyReports({
             {r.findings.map((f, k) => (
               <article className="feature-card" key={k}>
                 <strong>{f.angle}</strong>
+                {!r.material && (
+                  <button onClick={() => activate(editing === i.id + k ? '' : i.id + k)}>
+                    记录线索与复盘
+                  </button>
+                )}
+                {editing === i.id + k && (
+                  <TraceEditor
+                    item={i}
+                    report={r}
+                    index={k}
+                    previous={items.find(
+                      (x) =>
+                        x.payload.kind === 'trace' &&
+                        x.payload.origin.id === i.id &&
+                        x.payload.index === k,
+                    )}
+                    send={read}
+                  />
+                )}
                 <p>{f.observation}</p>
                 <button onClick={() => void locate(r, f.offset, f.quote)}>核对「{f.quote}」</button>
                 <p>{f.mechanism}</p>

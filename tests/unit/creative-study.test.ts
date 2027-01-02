@@ -444,3 +444,100 @@ describe('创作研究', () => {
     db.close();
   });
 });
+
+it('保留百万字章节、非首批证据及未变章节，更新后清理失效的线索', async () => {
+  const { db, run, projectId } = fixture();
+  const sections = Array.from({ length: 100 }, (_, i) => ({
+    title: '章节' + i,
+    body: '云'.repeat(10000) + '他终于回来了。',
+  }));
+  const book = indexBook(db, projectId, '长篇', '附件', false, sections);
+  const origin = { id: book.id, revision: book.revision };
+  expect(chapter(db, book, 100).body.length).toBeGreaterThan(10000);
+  const analyse: StudyAction = {
+    type: 'analyse',
+    origin,
+    ordinal: 100,
+    part: 1,
+    mode: '深度',
+    commercial: false,
+    provider: null,
+    focus: '',
+    selection: [],
+  };
+  expect((await run(analyse)).nextPart).toBe(2);
+  const report = (await run({ ...analyse, part: 2 })).items[0]!;
+  const action: Extract<StudyAction, { type: 'trace' }> = {
+    type: 'trace',
+    item: null,
+    trace: {
+      kind: 'trace',
+      index: 0,
+      origin: { id: report.id, revision: report.revision },
+      thread: '归来',
+      phase: '回收',
+      storyOrder: 2,
+      actor: '旅人',
+      cause: '离开',
+      change: '回到故乡',
+      emotion: 3,
+      decision: '有意设计',
+      comment: '慢热',
+    },
+  };
+  const entry = (await run(action)).items.find((i) => i.payload.kind === 'trace')!;
+  expect(entry.commercial).toBe(false);
+  await expect(run(action)).rejects.toThrow();
+  await expect(run({ ...action, trace: { ...action.trace, index: 24 } })).rejects.toThrow();
+  await run({
+    ...action,
+    item: { id: entry.id, revision: entry.revision },
+    trace: { ...action.trace, comment: '已修改' },
+  });
+  indexBook(db, projectId, '长篇', '附件', false, sections.slice(0, 99), book);
+  expect((await run({ type: 'list' })).items).toHaveLength(1);
+  expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  db.close();
+});
+it('方法按用途排除重名冲突，修改保留旧版', async () => {
+  const { db, run } = fixture();
+  const action: Extract<StudyAction, { type: 'method' }> = {
+    type: 'method',
+    item: null,
+    commercial: false,
+    method,
+    title: '转折',
+  };
+  const prev = (await run(action)).items[0]!;
+  await expect(run(action)).rejects.toThrow();
+  const updated = await run({
+    ...action,
+    item: { id: prev.id, revision: prev.revision },
+    method: { ...method, mechanism: '换一个决定' },
+  });
+  expect(updated.items[0]?.payload).toMatchObject({
+    history: [{ title: '转折', card: { mechanism: method.mechanism } }],
+  });
+  db.close();
+});
+it('按快照时间比较新人、新书、长篇和组合标签，不推断缺失数据', async () => {
+  const { cohort, signals, genreDelta } =
+    await import('../../apps/desktop/renderer/src/features/research/market.js');
+  const row = {
+    ...board.entries[0]!,
+    title: '重生后我在山间',
+    intro: '我成为医生，却必须离开，能否重来？',
+    tags: '田园 古代',
+    published: '2026-11-11',
+    level: '新人',
+  };
+  for (const group of ['新人作者', '近九十天', '十万字以内'])
+    expect(cohort(row, scope.date, group)).toBe(true);
+  expect(cohort({ ...row, published: null }, scope.date, '近九十天')).toBe(false);
+  expect(cohort({ ...row, words: 500000 }, '2027-12-01', '成熟长篇')).toBe(true);
+  expect(signals(Array(6).fill(row)).join('')).toContain('100%');
+  expect(genreDelta([row], [])).toContain('0 → 1');
+  const html =
+    '<a href="/shuku/12/">1</a><a href="/shuku/12/">春日</a><a href="https://other.example/shuku/13/">外站</a>';
+  expect(parseFeed('七猫大热', html, scope.date).entries.map((x) => x.title)).toEqual(['春日']);
+});

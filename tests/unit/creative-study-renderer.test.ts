@@ -45,7 +45,7 @@ afterEach(async () => {
   tree = undefined;
   vi.unstubAllGlobals();
 });
-async function render(commercial: boolean) {
+async function render(commercial: boolean, connected = false) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('window', { setInterval, clearInterval, confirm: () => true });
   const body = '他停住了。';
@@ -55,7 +55,7 @@ async function render(commercial: boolean) {
   const requests: StudyAction[] = [];
   const study = async ({ action: a }: { action: StudyAction }) => {
     requests.push(a);
-    let data: StudyResponse = { commercial, items: [...entries] };
+    const data: StudyResponse = { commercial, items: [...entries] };
     if (a.type === 'read') data.chapter = { body, title: '第一章', digest, ordinal: 1 };
     if (a.type === 'analyse') {
       const row = record(
@@ -95,17 +95,43 @@ async function render(commercial: boolean) {
       entries.unshift(row);
       data.items = [row];
     }
+    if (a.type === 'trace') {
+      entries.unshift(record(a.trace.thread, a.trace));
+      data.items = [...entries];
+    }
     if (a.type === 'method') data.items = [record(a.title, a.method, a.commercial), ...entries];
     if (a.type === 'snapshot') data.items = [record('市场', a.snapshot, true), ...entries];
     return { state: 'success', data };
   };
   const bridge = contractInput<RendererBridgeAdapter>({
     research: { study },
-    providers: { list: async () => ({ state: 'success', data: { providers: [] } }) },
+    providers: {
+      list: async () => ({
+        state: 'success',
+        data: {
+          providers: connected
+            ? [{ id: 'local', name: '本地连接', model: 'small', protocol: 'openai_compatible' }]
+            : [],
+        },
+      }),
+    },
   });
   await act(async () => {
     tree = create(
-      createElement(CreativeStudy, { bridge, projectId, attachments: [], close: vi.fn() }),
+      createElement(CreativeStudy, {
+        bridge,
+        projectId,
+        attachments: connected
+          ? [
+              contractInput<Parameters<typeof CreativeStudy>[0]['attachments'][number]>({
+                id: randomUUID(),
+                mediaType: 'text/plain',
+                displayName: '甲.txt',
+              }),
+            ]
+          : [],
+        close: vi.fn(),
+      }),
     );
   });
   function find(type: string, name: string) {
@@ -119,7 +145,8 @@ async function render(commercial: boolean) {
     const handler = node.props[key];
     if (typeof handler !== 'function') throw new Error(key);
     await act(async () => {
-      await handler(value);
+      if (text(node) === '更新索引') void handler(value);
+      else await handler(value);
     });
   }
   const click = (name: string) => fire(find('button', name), 'onClick');
@@ -129,7 +156,10 @@ async function render(commercial: boolean) {
       'onChange',
       { target: { checked: true } },
     );
-  return { requests, click, check, find, fire, content: () => text(tree!.root) };
+  const change = (type: string, label: string, value: string) =>
+    fire(find(type, label), 'onChange', { target: { value } });
+  const controls = (type: string) => tree!.root.findAll((n) => n.type === type);
+  return { requests, change, controls, click, check, find, fire, content: () => text(tree!.root) };
 }
 it('keeps ordinary research free of market controls and gates use on review', async () => {
   const page = await render(false);
@@ -181,4 +211,109 @@ it('scopes commercial reports, validates pasted data and sends only selected ran
   await page.check(1);
   await page.click('分析已选作品');
   expect(page.requests.at(-1)).toMatchObject({ type: 'analyse', mode: '扫榜', selection: [2] });
+});
+
+it('记录原文证据、切换双时间线和复盘选择', async () => {
+  const p = await render(false);
+  await p.click('开始或续跑');
+  await p.click('记录线索与复盘');
+  await p.change('input', '线索名称', '归程');
+  await p.change('input', '故事顺序', '-1');
+  await p.change('input', '情绪', '4');
+  await p.change('select', '阶段', '埋设');
+  await p.change('select', '作者决定', '有意设计');
+  await p.click('保存线索与复盘');
+  expect(p.requests.at(-1)).toMatchObject({
+    type: 'trace',
+    trace: { phase: '埋设', storyOrder: -1, emotion: 4, decision: '有意设计' },
+  });
+  await p.click('按故事顺序');
+  await p.change('input', '筛选线索', '归程');
+  await p.click('原文 · 他停住了');
+  expect(p.content()).toContain('【他停住了】');
+  await p.click('记录线索与复盘');
+  await p.click('记录线索与复盘');
+  await p.click('删除标记');
+  await p.click('取消');
+  await p.click('移除报告');
+  await p.click('确认移除');
+  expect(p.requests.at(-1)?.type).toBe('remove');
+});
+it('选择附件、快照、更新、范围、连接和费用预算，发送前允许拒绝', async () => {
+  const p = await render(true, true);
+  await p.click('导入参考书');
+  await p.click('保存本书快照');
+  await p.click('已保存稿 · 1 章');
+  await p.click('更新索引');
+  await p.click('取消操作');
+  await p.click('更新索引');
+  await p.click('确认继续');
+  expect(p.requests.at(-1)?.type).toBe('own');
+  await p.click('参考 · 1 章');
+  await p.click('更新索引');
+  await p.click('确认继续');
+  await p.click('移除参考书');
+  await p.click('取消');
+  await p.change('select', '拆书深度', '综合');
+  await p.click('开始或续跑');
+  expect(p.content()).toContain('请先');
+  await p.change('select', '拆书深度', '标准');
+  await p.change('select', '分析方式', 'local');
+  await p.change('input', '输入单价', '1');
+  await p.change('input', '输出单价', '2');
+  await p.change('input', '费用预算', '0.001');
+  await p.click('故事结构');
+  await p.click('故事结构');
+  await p.click('开始或续跑');
+  await p.click('取消操作');
+  await p.click('开始或续跑');
+  await p.click('确认继续');
+  expect(p.content()).toContain('预算能容纳一批');
+  await p.change('input', '费用预算', '2');
+  await p.click('开始或续跑');
+  await p.click('确认继续');
+  expect(p.requests.find((a) => a.type === 'analyse')).toMatchObject({ provider: { id: 'local' } });
+  expect(p.content()).toContain('本轮已调用');
+  await p.click('参考书库');
+  await p.change('select', '拆书深度', '综合');
+  await p.click('开始或续跑');
+  await p.click('确认继续');
+  await p.click('返回资料');
+});
+it('作者筛选内置方法，编辑审核并可停止使用', async () => {
+  const p = await render(true);
+  await p.click('方法库');
+  await p.click('新建方法');
+  await p.click('延迟兑现');
+  await p.change('input', '筛选方法', '延迟');
+  await p.fire(p.controls('textarea')[1]!, 'onChange', { target: { value: '改为主动选择' } });
+  await p.check(1);
+  await p.click('已核对，保存并启用');
+  expect(p.requests.at(-1)).toMatchObject({
+    type: 'method',
+    commercial: true,
+    method: { mechanism: '改为主动选择' },
+  });
+  await p.click('延迟兑现 · 已启用 · 网文');
+  await p.click('移除此方法');
+  await p.click('取消');
+  await p.click('保存并停用');
+  expect(p.requests.at(-1)).toMatchObject({ type: 'method', method: { approved: false } });
+});
+it('市场分组、追踪、选题和订阅', async () => {
+  const p = await render(true);
+  await p.click('扫榜中心');
+  await p.change('select', '公开榜单', '七猫大热');
+  await p.click('允许定期更新');
+  await p.click('读取公开榜单');
+  await p.change('textarea', '榜单内容', '1,新书,甲\n2,其他,乙');
+  await p.click('保存快照');
+  await p.change('input', '追踪书名或作者', '甲');
+  await p.click('市场');
+  await p.change('select', '分组观察', '新人作者');
+  expect(p.content()).toContain('符合条件 0 本');
+  await p.change('select', '分组观察', '全部');
+  await p.click('勾选前百本');
+  await p.click('用样本构思选题');
+  expect(p.content()).toContain('选题对照');
 });

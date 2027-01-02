@@ -177,3 +177,79 @@ export function summary(entries: StudyEntry[]) {
     ...metrics,
   ];
 }
+
+// Compare the same cohort on each snapshot's own observation date.
+export function cohort(e: StudyEntry, date: string, group: string) {
+  const age = e.published ? (Date.parse(date) - Date.parse(e.published)) / 86400000 : null;
+  switch (group) {
+    case '新人作者':
+      return /新人|新晋|新手|签约新秀/u.test(e.level);
+    case '近九十天':
+      return age !== null && age >= 0 && age <= 90;
+    case '十万字以内':
+      return e.words !== null && e.words <= 100000;
+    case '成熟长篇':
+      return e.words !== null && e.words >= 300000 && age !== null && age > 90;
+    default:
+      return true;
+  }
+}
+export function signals(entries: StudyEntry[]) {
+  const terms = entries.flatMap((e) => [
+    ...new Set(
+      e.title.match(
+        /穿越|重生|系统|开局|末世|修仙|直播|逆袭|签到|觉醒|我在|成为|离婚|全家|求生|副本|年代|逃荒|种田|无限|绑定/gu,
+      ) ?? [],
+    ),
+  ]);
+  const joins = entries.flatMap((e) => {
+    const tags = [...new Set(e.tags.split(/[,，、\s|]+/u).filter(Boolean))].sort().slice(0, 8);
+    return tags.flatMap((t, i) => tags.slice(i + 1).map((u) => t + ' × ' + u));
+  });
+  const profiles = entries.filter((e) => e.intro.trim());
+  const patterns = [
+    ['身份', '成为|身为|本是|原是|穿成|重生'],
+    ['冲突', '却|危机|追杀|被迫|背叛|必须'],
+    ['机制', '系统|绑定|能力|获得|规则|只要'],
+    ['期待', '能否|终将|究竟|如何|逆袭|[?？]'],
+  ] as const;
+  const common = new Map<string, number>();
+  for (const e of entries) if (e.genre) common.set(e.genre, (common.get(e.genre) ?? 0) + 1);
+  const n = [...common.values()].reduce((a, b) => a + b, 0);
+  const overlap = [...common.values()].reduce((a, b) => a + b * (b - 1), 0);
+  return [
+    '书名词组 ' + counts(terms),
+    '组合标签 ' + counts(joins),
+    '简介线索（有简介 ' +
+      profiles.length +
+      ' 本）' +
+      patterns
+        .map(([k, p]) => k + ' ' + profiles.filter((e) => new RegExp(p, 'u').test(e.intro)).length)
+        .join(' · '),
+    n < 5
+      ? '分类样本不足，暂不判断集中程度'
+      : '随机取两本同分类的比例 ' +
+        Math.round((100 * overlap) / (n * (n - 1))) +
+        '%（已标分类 ' +
+        n +
+        ' 本）',
+    '仅统计明示词与分类。可保持核心期待，尝试改变人物身份、选择代价或冲突场景，另行验证。',
+  ];
+}
+export function genreDelta(now: StudyEntry[], prev: StudyEntry[]) {
+  const tally = (rows: StudyEntry[]) => {
+    const m = new Map<string, number>();
+    for (const e of rows) if (e.genre) m.set(e.genre, 1 + (m.get(e.genre) ?? 0));
+    return m;
+  };
+  const a = tally(now),
+    b = tally(prev);
+  return [...new Set([...a.keys(), ...b.keys()])]
+    .map((k) => ({ k, n: a.get(k) ?? 0, p: b.get(k) ?? 0 }))
+    .sort((l, r) => Math.abs(r.n - r.p) - Math.abs(l.n - l.p))
+    .slice(0, 8)
+    .map(
+      ({ k, n, p }) => k + ' ' + p + ' → ' + n + ' 本' + (Math.min(n, p) < 5 ? '（小样本）' : ''),
+    )
+    .join('　');
+}

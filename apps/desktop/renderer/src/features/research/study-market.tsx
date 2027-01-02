@@ -7,7 +7,17 @@ import {
   type StudyEntry,
   type StudyAction,
 } from '@worldforge/contracts';
-import { bestRanks, headings, history, identity, parseBoard, summary } from './market.js';
+import {
+  cohort,
+  signals,
+  genreDelta,
+  bestRanks,
+  headings,
+  history,
+  identity,
+  parseBoard,
+  summary,
+} from './market.js';
 import { refOf, type MethodDraft, emptyMethod } from './study-methods.js';
 
 export function StudyMarket({
@@ -213,29 +223,52 @@ function Rankings({
   edit: (draft: MethodDraft) => void;
 }) {
   const [filter, set] = useState({ query: '', genre: '', level: '', low: '', high: '', after: '' });
+  const [group, groupBy] = useState('全部');
   const [picked, pick] = useState<number[]>([]);
   const { unique, dates, appearances } = history(board, all);
-  const match = (e: StudyEntry) =>
+  const match = (e: StudyEntry, date: string) =>
+    cohort(e, date, group) &&
     (e.author + e.title + e.tags + e.intro).includes(filter.query) &&
     e.genre.includes(filter.genre) &&
     e.level.includes(filter.level) &&
     (!filter.low || (e.words !== null && e.words >= Number(filter.low))) &&
     (!filter.high || (e.words !== null && e.words <= Number(filter.high))) &&
     (!filter.after || (e.published !== null && e.published >= filter.after));
-  const rows = unique.filter(match);
+  const rows = unique.filter((e) => match(e, board.date));
   const sample = rows.filter((e) => picked.includes(e.rank));
   const previous = dates.map(
-    (s) => new Map(bestRanks(s.entries.filter(match)).map((e) => [identity(e), e.rank])),
+    (s) =>
+      new Map(
+        bestRanks(s.entries.filter((e) => match(e, s.date))).map((e) => [identity(e), e.rank]),
+      ),
   );
   const selected = sample.map((e) => e.rank);
   const stats = summary(sample.length ? sample : rows);
   return (
     <section>
       <p>
-        来源 · {board.source}　去重后 {unique.length} 本　符合条件 {rows.length} 本　已选{' '}
+        来源 · {board.source} 去重后 {unique.length} 本 符合条件 {rows.length} 本 已选{' '}
         {sample.length} 本
       </p>
       <div className="button-row">
+        <label>
+          分组观察
+          <select
+            aria-label="分组观察"
+            value={group}
+            onChange={(e) => {
+              groupBy(e.target.value);
+              pick([]);
+            }}
+          >
+            {['全部', '新人作者', '近九十天', '十万字以内', '成熟长篇'].map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </select>
+        </label>
+        <p>
+          新人仅按作者等级明示标记。成熟长篇按发布超过九十天且至少三十万字筛选，缺相关资料的作品不计入相应分组。
+        </p>
         {['书名、作者或简介', '分类', '作者等级', '最低字数', '最高字数', '发布不早于'].map(
           (name, i) => {
             const key = (['query', 'genre', 'level', 'low', 'high', 'after'] as const)[i]!;
@@ -257,14 +290,24 @@ function Rankings({
       </div>
       <div className="feature-card">
         <h3>{sample.length ? '选中样本' : '筛选范围'} · 题材与竞争分布</h3>
-        <p>{stats.join('　')}</p>
+        <p>{stats.join(' ')}</p>
+        {signals(sample.length ? sample : rows).map((x) => (
+          <p key={x}>{x}</p>
+        ))}
+        {dates[0] && (
+          <p>
+            同范围分类数量变化（上期 → 本期，不限勾选）{' '}
+            {genreDelta(rows, bestRanks(dates[0].entries.filter((e) => match(e, dates[0]!.date))))}
+          </p>
+        )}
         {(sample.length || rows.length) < 5 && <p>样本偏少，优先核对个例。</p>}
         {dates.length ? (
           <details>
             <summary>同平台、同频道、同榜历史分布 · {dates.length} 期</summary>
             {dates.map((s) => (
               <p key={s.date}>
-                {s.date} · {summary([...bestRanks(s.entries.filter(match))]).join('　')}
+                {s.date} ·{' '}
+                {summary([...bestRanks(s.entries.filter((e) => match(e, s.date)))]).join(' ')}
               </p>
             ))}
           </details>
@@ -349,7 +392,7 @@ function Rankings({
                     <p>{e.url}</p>
                     {dates.map((s, i) => (
                       <span key={s.date}>
-                        {s.date} · {previous[i]?.get(key) ?? '未出现'}　
+                        {s.date} · {previous[i]?.get(key) ?? '未出现'}
                       </span>
                     ))}
                   </details>

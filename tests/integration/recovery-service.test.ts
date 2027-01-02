@@ -1,3 +1,4 @@
+import { indexBook } from '../../packages/core-service/src/study/books.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -132,6 +133,9 @@ describe('M1-08 operation checkpoints and restored copies', () => {
       );
 
       await value.workspace.writeProject(randomUUID(), project.projectId, (database) => {
+        indexBook(database, project.projectId, '参考书', '附件', false, [
+          { title: '起章', body: '留存的参考内容' },
+        ]);
         database
           .prepare(
             `INSERT INTO publication_records(platform,chapter_id,version_id,day,state)
@@ -240,6 +244,17 @@ describe('M1-08 operation checkpoints and restored copies', () => {
           version_id: version.versionId,
         },
       ]);
+      expect(
+        value.workspace.readProject(
+          reopened.projectId,
+          (db) =>
+            db
+              .prepare(
+                'SELECT c.body FROM study_chapters c JOIN creative_studies s ON c.book_id=s.id WHERE s.project_id=?',
+              )
+              .get(reopened.projectId)?.body,
+        ),
+      ).toBe('留存的参考内容');
       const restoredStructure = value.structure.list(reopened.projectId);
       const restoredChapter = restoredStructure.volumes[0]!.chapters[0]!;
       const restoredDraft = await value.drafts.open(randomUUID(), {

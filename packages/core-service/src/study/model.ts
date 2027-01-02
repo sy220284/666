@@ -19,6 +19,7 @@ export async function analyseText(
   body: string,
   ordinal: number,
   start: number,
+  usage?: (input: number, output: number) => void,
 ) {
   const bundle = studyPrompt(
     mode,
@@ -41,6 +42,12 @@ export async function analyseText(
   let text = '',
     complete = false;
   for await (const event of adapter.generate(request, AbortSignal.timeout(90000))) {
+    if (
+      event.type === 'usage' &&
+      event.inputTokens !== undefined &&
+      event.outputTokens !== undefined
+    )
+      usage?.(event.inputTokens, event.outputTokens);
     if (event.type === 'delta') text += event.text;
     if (text.length > 100000) throw new ResearchServiceError('RESEARCH_INVALID', 'Response limit');
     if (event.type === 'completed')

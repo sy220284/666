@@ -1,3 +1,4 @@
+import { conflict, presets } from './study-guides.js';
 import { useState } from 'react';
 import type { StudyAction, StudyItem, StudyMethod } from '@worldforge/contracts';
 import { runIdeaCapsuleOperation } from '../../bridge/idea-capsule-client.js';
@@ -52,12 +53,17 @@ export function StudyMethods({
   edit: (draft: MethodDraft) => void;
   notice: (s: string) => void;
 }) {
+  const [query, filter] = useState('');
   const [draft, set] = useState(initial);
   const { method: m, item, title, commercial } = draft;
   function patch(p: Partial<StudyMethod>) {
     set({ ...draft, method: { ...m, ...p, approved: false } });
   }
   async function save(approved: boolean) {
+    if (approved && conflict(items, title, m, item?.id)) {
+      notice('同名方法已有相同用途，请先停用旧方法或修改名称。');
+      return;
+    }
     if (
       !m.mechanism.trim() ||
       !title.trim() ||
@@ -109,6 +115,56 @@ export function StudyMethods({
     <div className="study-columns">
       <section>
         <h3>个人方法库</h3>
+        <input
+          aria-label="筛选方法"
+          value={query}
+          placeholder="按名称、分类或题材筛选"
+          onChange={(e) => filter(e.target.value)}
+        />
+        <details>
+          <summary>内置方法 · 选用后编辑</summary>
+          {presets
+            .filter(([cat]) => web || cat !== '网文')
+            .map(([category, name, mechanism, conditions, risks]) => (
+              <button
+                key={name}
+                onClick={() =>
+                  edit({
+                    title: name,
+                    commercial: category === '网文',
+                    item: null,
+                    method: { ...emptyMethod, category, mechanism, conditions, risks },
+                  })
+                }
+              >
+                {name}
+              </button>
+            ))}
+        </details>
+        {web && (
+          <details>
+            <summary>选题对照</summary>
+            <p>
+              从扫榜样本构思或将分类设为“原创选题”。比较后，在右侧填写原创变体，再确认转成新书灵感。
+            </p>
+            {items.map(
+              (i) =>
+                i.payload.kind === 'method' &&
+                i.payload.category === '原创选题' && (
+                  <article key={i.id}>
+                    <strong>{i.title}</strong>
+                    <p>市场依据 · {i.payload.evidence}</p>
+                    <p>
+                      卖点 · {i.payload.mechanism} · 差异 · {i.payload.variants}
+                    </p>
+                    <p>
+                      长期推进 · {i.payload.steps} · 风险 · {i.payload.risks}
+                    </p>
+                  </article>
+                ),
+            )}
+          </details>
+        )}
         <button
           onClick={() => edit({ item: null, method: emptyMethod, title: '', commercial: false })}
         >
@@ -116,7 +172,8 @@ export function StudyMethods({
         </button>
         {items.map(
           (i) =>
-            i.payload.kind === 'method' && (
+            i.payload.kind === 'method' &&
+            (i.title + i.payload.category + i.payload.genre).includes(query) && (
               <p key={i.id}>
                 <button
                   onClick={() =>
@@ -137,6 +194,25 @@ export function StudyMethods({
       </section>
       <section>
         <h3>提炼方法与原创选题</h3>
+        {m.history?.map((h) => (
+          <button
+            key={h.updatedAt}
+            onClick={() =>
+              set({
+                ...draft,
+                title: h.title,
+                method: { ...h.card, approved: false, origin: m.origin },
+              })
+            }
+          >
+            加载旧版草稿 · {h.title} · {h.updatedAt}
+          </button>
+        ))}
+        {m.category === '原创选题' && (
+          <p>
+            用作用机制记录核心卖点，成立条件说明目标读者与切入点，实施步骤写阶段目标和长线动力。证据与评价不会写入灵感。
+          </p>
+        )}
         <p>
           先移除原作专名、原句和具体情节。启用后，所选用途会参考机制、题材、条件、步骤、风险和变体。评价与证据留在本机。
         </p>

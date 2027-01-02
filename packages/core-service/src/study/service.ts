@@ -104,7 +104,7 @@ function source(db: DatabaseSync, list: StudyItem[], action: Analysis) {
   };
 }
 function analysisKey(a: Analysis) {
-  return digest(JSON.stringify(['study.analysis', 1, a.provider, a.commercial, a.focus, a.mode]));
+  return digest(JSON.stringify(['study.analysis', 2, a.provider, a.commercial, a.focus, a.mode]));
 }
 function sameSample(r: StudyReport, a: Analysis, hash: string) {
   return (
@@ -169,6 +169,26 @@ export async function runStudy(
           invalidateSummaries(db, id, item.payload.origin.id, item.commercial);
         removeStudy(db, id, item);
       });
+    case 'trace':
+      return write((db, s) => {
+        const t = action.trace;
+        const report = requireItem(s.items, t.origin);
+        if (
+          report.payload.kind !== 'report' ||
+          report.payload.material ||
+          !report.payload.findings[t.index]
+        )
+          reject('Missing chapter evidence');
+        const prev = action.item ? requireItem(s.items, action.item) : undefined;
+        const existing = s.items.find(
+          (i) =>
+            i.payload.kind === 'trace' &&
+            i.payload.origin.id === report.id &&
+            i.payload.index === t.index,
+        );
+        if (prev !== existing) reject('Trace changed');
+        save(db, id, t.thread, report.commercial, t, prev);
+      });
     case 'method':
       return write((db, s) => {
         const prev = action.item ? requireItem(s.items, action.item) : undefined;
@@ -182,7 +202,26 @@ export async function runStudy(
         )
           reject('Incompatible method');
         if (action.method.approved && !action.method.stages.length) reject('Select a stage');
-        save(db, id, action.title, action.commercial, action.method, prev);
+        const old = prev?.payload.kind === 'method' ? prev.payload : undefined;
+        const history = old?.history?.slice(0, 9) ?? [];
+        if (old && prev) {
+          const card = { ...old };
+          delete card.history;
+          history.unshift({ title: prev.title, updatedAt: prev.updatedAt, card });
+        }
+        if (
+          action.method.approved &&
+          s.items.some(
+            (i) =>
+              i.id !== prev?.id &&
+              i.payload.kind === 'method' &&
+              i.payload.approved &&
+              i.title.trim() === action.title.trim() &&
+              i.payload.stages.some((stage) => action.method.stages.includes(stage)),
+          )
+        )
+          reject('Duplicate active method');
+        save(db, id, action.title, action.commercial, { ...action.method, history }, prev);
       });
     case 'own':
       return write((db, s) =>
@@ -281,6 +320,7 @@ export async function runStudy(
       const next = more ? { nextPart: part + 1 } : {};
       if (exists(state))
         return { commercial: state.commercial, items: [], ...next, notice: '已复用相同分析。' };
+      let usage: StudyReport['usage'];
       const findings =
         config && provider
           ? await analyseText(
@@ -293,6 +333,9 @@ export async function runStudy(
               body,
               ordinal,
               start,
+              (input, output) => {
+                usage = { input, output };
+              },
             )
           : observe(body, commercial, ordinal, mode, start);
       const result = await ws.writeProject(
@@ -316,6 +359,7 @@ export async function runStudy(
             model: config?.model ?? '本地统计',
             findings,
             ...metrics(body),
+            usage,
             selection: action.selection,
             sampleStart: start,
             analysisKey: analysisKey(action),

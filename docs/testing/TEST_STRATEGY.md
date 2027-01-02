@@ -110,15 +110,15 @@
 
 ### M11-03 AI自动整理与冲突不变量
 
-| 不变量                 | 必须证明                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 单一Proposal真源       | 八类AI事实变化共用`state_proposals`，不出现第二套review/conflict持久表；ReviewProposal只读适配                            |
-| 作者裁决               | AI只创建pending建议；接受/编辑接受必须由author触发并复用Canon、Continuity、NarrativePlanning事务operation                 |
-| 确定性冲突单一实现     | 时间线依赖、人物死亡后活动、年龄倒退、同时多地等规则进入现有Validation，写入阻断与扫描共享同一策略或预检查               |
-| 合理例外               | issue/chapter/entity/chapter_range/project_rule等受控作用域正确匹配；记住例外后同一作用域不重复制造相同open问题          |
-| 新权威引用生命周期     | CharacterRelationship与语义EntityState接入SemanticRevision、DerivedInvalidation、EndingSnapshot、ConstraintPackage      |
-| 恢复与删除             | 新表完整进入ClonePolicy与身份重映射；未知表仍fail closed；实体删除预览与执行均阻断关系引用                               |
-| 真实桌面闭环           | Main→Preload→Renderer→Core→SQLite的AI审阅、人物关系、有限期状态和ValidationException至少有真实Electron E2E或等价纵向证据 |
+| 不变量             | 必须证明                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| 单一Proposal真源   | 八类AI事实变化共用`state_proposals`，不出现第二套review/conflict持久表；ReviewProposal只读适配                           |
+| 作者裁决           | AI只创建pending建议；接受/编辑接受必须由author触发并复用Canon、Continuity、NarrativePlanning事务operation                |
+| 确定性冲突单一实现 | 时间线依赖、人物死亡后活动、年龄倒退、同时多地等规则进入现有Validation，写入阻断与扫描共享同一策略或预检查               |
+| 合理例外           | issue/chapter/entity/chapter_range/project_rule等受控作用域正确匹配；记住例外后同一作用域不重复制造相同open问题          |
+| 新权威引用生命周期 | CharacterRelationship与语义EntityState接入SemanticRevision、DerivedInvalidation、EndingSnapshot、ConstraintPackage       |
+| 恢复与删除         | 新表完整进入ClonePolicy与身份重映射；未知表仍fail closed；实体删除预览与执行均阻断关系引用                               |
+| 真实桌面闭环       | Main→Preload→Renderer→Core→SQLite的AI审阅、人物关系、有限期状态和ValidationException至少有真实Electron E2E或等价纵向证据 |
 
 ## 6. Migration
 
@@ -182,7 +182,7 @@ TXT/DOCX预览→调整分章→提交→定稿→从指定Version导出→内�
 
 ### E2E-09 主题与显示
 
-Theme A/B切换→候选采用→定稿→减少动态→QHD/QHD+/UWQHD/4K/混合DPI→业务结果、选区和未保存文本不变。
+Theme A/B切换→候选采用→定稿→减少动态→主流、中高端、高分屏八档/混合DPI→业务结果、选区和未保存文本不变。
 
 ## 8. 安全测试
 
@@ -213,9 +213,10 @@ M11-07额外使用真实300万字与500万字项目，记录项目重开、全�
 
 ## 10. 显示矩阵
 
+- 1920×1080、1920×1200、2240×1400。
 - 2560×1440 100/125/150/200%。
 - 2560×1600 100%或系统推荐缩放。
-- 3440×1440和3840×2160。
+- 2880×1800、3200×2000和3840×2160。
 - 混合DPI双显示器。
 - 窄CSS/DIP有效视口只验证高DPI与窗口缩放降级，不计入正式物理显示支持。
 

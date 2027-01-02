@@ -21,6 +21,8 @@ import {
 import { captureAcceptanceScreenshot } from './acceptance-screenshot.js';
 import { confirmAuthorDialog } from './author-dialog.js';
 
+import { VIEWPORTS } from './display-profiles.js';
+
 const temporaryDirectories: string[] = [];
 const root = process.cwd();
 const defaultAppearance: AppearancePreferences = {
@@ -961,12 +963,12 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
       ? path.resolve(process.env.WORLDFORGE_CAPTURE_MATRIX_DIR)
       : null;
     if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
-    const matrix = [
-      { name: '2560x1440-100', width: 2_560, height: 1_440, mode: 'ultrawide' },
-      { name: '2560x1600-100', width: 2_560, height: 1_600, mode: 'ultrawide' },
-      { name: '3440x1440-100', width: 3_440, height: 1_440, mode: 'ultrawide' },
-      { name: '3840x2160-100', width: 3_840, height: 2_160, mode: 'ultrawide' },
-    ] as const;
+    const matrix = VIEWPORTS.map(({ width, height }) => ({
+      width,
+      height,
+      name: `${width}x${height}-100`,
+      mode: width >= 2560 ? 'ultrawide' : 'wide',
+    }));
     await setAppearance(page, defaultAppearance);
 
     for (const scenario of matrix) {
@@ -1007,7 +1009,14 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
       });
       expect(layout.mode).toBe(scenario.mode);
       expect(layout.horizontalOverflow).toBeLessThanOrEqual(1);
-      expect(layout.homeWidth).toBeGreaterThanOrEqual(scenario.width >= 3_440 ? 2_250 : 1_800);
+      // Keep the home panel within its 1480–2360px limits at 82% of the workspace.
+      const expectedWidth = Math.min(
+        2360,
+        Math.max(1480, (layout.mainRight - layout.mainLeft) * 0.82),
+      );
+      // Native scrollbars may reduce the container's usable inline size.
+      expect(Math.abs(layout.homeWidth - expectedWidth)).toBeLessThanOrEqual(20);
+      expect(layout.homeWidth).toBeGreaterThanOrEqual(1480);
       expect(layout.homeWidth).toBeLessThanOrEqual(2_361);
       expect(layout.homeLeft).toBeGreaterThanOrEqual(layout.mainLeft - 1);
       expect(layout.homeRight).toBeLessThanOrEqual(layout.mainRight + 1);
@@ -1050,7 +1059,7 @@ test('keeps the React shell viewport matrix scroll-free and overlays visible', a
     );
     await page.getByRole('button', { name: '取消' }).click();
 
-    await setContentViewport(application, 3_440, 1_440);
+    await setContentViewport(application, 3_840, 2_160);
     await page.waitForFunction(() => document.body.dataset.layoutMode === 'ultrawide');
     for (const workspaceAlignment of ['left', 'center', 'right'] as const) {
       await setWorkspaceAlignment(page, workspaceAlignment);

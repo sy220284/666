@@ -6,10 +6,14 @@ import { validateGovernanceAuthorities } from '../../scripts/governance-self-che
 import { validateLicenseMetadata } from '../../scripts/license-policy.mjs';
 
 const platformExperienceViewports = [
-  { id: 'baseline-qhd', width: 2560, height: 1440 },
-  { id: 'laptop-qhd-plus', width: 2560, height: 1600 },
-  { id: 'ultrawide-uwqhd', width: 3440, height: 1440 },
-  { id: 'high-end-4k', width: 3840, height: 2160 },
+  { id: 'mainstream-fhd', tier: 'mainstream', width: 1920, height: 1080 },
+  { id: 'mainstream-wuxga', tier: 'mainstream', width: 1920, height: 1200 },
+  { id: 'laptop-2240', tier: 'mid-high', width: 2240, height: 1400 },
+  { id: 'baseline-qhd', tier: 'mid-high', width: 2560, height: 1440 },
+  { id: 'laptop-qhd-plus', tier: 'mid-high', width: 2560, height: 1600 },
+  { id: 'hidpi-2880', tier: 'high-dpi', width: 2880, height: 1800 },
+  { id: 'hidpi-3200', tier: 'high-dpi', width: 3200, height: 2000 },
+  { id: 'high-end-4k', tier: 'high-dpi', width: 3840, height: 2160 },
 ];
 
 describe('统一风险矩阵', () => {
@@ -247,7 +251,18 @@ describe('Meta-Governance权威链', () => {
     ).toContain('Platform experience matrix must require exactly linux, macos and windows');
   });
 
-  it('三平台矩阵重新引入FHD或更低物理分辨率时阻断', () => {
+  it.each([
+    [
+      '增加超宽屏',
+      [
+        ...platformExperienceViewports,
+        { id: 'ultrawide-uwqhd', tier: 'mid-high', width: 3440, height: 1440 },
+      ],
+    ],
+    ['遗漏全高清', platformExperienceViewports.slice(1)],
+    ['重复档位', [...platformExperienceViewports, platformExperienceViewports[0]]],
+    ['分组错误', platformExperienceViewports.map((v) => ({ ...v, tier: 'mainstream' }))],
+  ] as const)('三平台矩阵%s时阻断', (_reason, viewports) => {
     expect(
       validateGovernanceAuthorities({
         ...sources,
@@ -257,15 +272,12 @@ describe('Meta-Governance权威链', () => {
           platforms: [{ id: 'linux' }, { id: 'windows' }, { id: 'macos' }],
           scenario: {
             spec: 'tests/e2e/platform-experience.spec.ts',
-            viewports: [
-              { id: 'legacy-fhd', width: 1920, height: 1080 },
-              ...platformExperienceViewports,
-            ],
+            viewports,
           },
         }),
       }),
     ).toContain(
-      'Platform experience matrix must require exactly 2560x1440, 2560x1600, 3440x1440 and 3840x2160 viewports',
+      'Platform experience matrix must match the eight approved display profiles and tiers',
     );
   });
 });

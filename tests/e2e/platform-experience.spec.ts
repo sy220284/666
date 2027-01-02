@@ -13,17 +13,10 @@ import {
 import { openPrimaryNavigation } from './author-shell-navigation.js';
 import { capturePlanning, captureWriting, writeStudyChapter } from './author-study.js';
 
+import { VIEWPORTS, type ViewportProfile } from './display-profiles.js';
+
 const root = process.cwd();
 const temporaryDirectories: string[] = [];
-
-const VIEWPORTS = [
-  { id: 'baseline-qhd', tier: 'supported-minimum', width: 2560, height: 1440 },
-  { id: 'laptop-qhd-plus', tier: 'mid-high-16-10', width: 2560, height: 1600 },
-  { id: 'ultrawide-uwqhd', tier: 'mid-high-ultrawide', width: 3440, height: 1440 },
-  { id: 'high-end-4k', tier: 'high-end', width: 3840, height: 2160 },
-] as const;
-
-type ViewportProfile = (typeof VIEWPORTS)[number];
 
 type ScenarioEvidence = {
   viewport: ViewportProfile;
@@ -257,7 +250,7 @@ async function runScenario(viewport: ViewportProfile): Promise<ScenarioEvidence>
 
     const screenshot = await captureScreenshot(page, viewport);
     assertions.push('screenshot-captured');
-    if (viewport.id === 'baseline-qhd') {
+    if (viewport.id === 'baseline-qhd' || viewport.id === 'mainstream-fhd') {
       const capture = (surface: string) => captureScreenshot(page!, viewport, surface);
       await captureWriting(page, capture);
       await captureStudyPages(page, viewport);
@@ -301,12 +294,15 @@ test.afterEach(async () => {
   await Promise.all(
     temporaryDirectories
       .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true })),
+      .map((directory) =>
+        rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 }),
+      ),
   );
 });
 
 test('三平台主流至高端作者体验矩阵', async () => {
-  test.setTimeout(480_000);
+  // Preserve the four-profile budget of 120 seconds per independent Electron launch.
+  test.setTimeout(VIEWPORTS.length * 120_000);
   const scenarios: ScenarioEvidence[] = [];
   for (const viewport of VIEWPORTS) scenarios.push(await runScenario(viewport));
   expect(scenarios).toHaveLength(VIEWPORTS.length);

@@ -149,6 +149,7 @@ export function validateGovernanceAuthorities(sources) {
     ? platformMatrix.scenario.viewports
         .map((viewport) => ({
           id: viewport?.id,
+          tier: viewport?.tier,
           width: viewport?.width,
           height: viewport?.height,
         }))
@@ -158,17 +159,21 @@ export function validateGovernanceAuthorities(sources) {
         )
     : [];
   const requiredViewportProfiles = [
-    { id: 'baseline-qhd', width: 2560, height: 1440 },
-    { id: 'laptop-qhd-plus', width: 2560, height: 1600 },
-    { id: 'ultrawide-uwqhd', width: 3440, height: 1440 },
-    { id: 'high-end-4k', width: 3840, height: 2160 },
+    { id: 'mainstream-fhd', tier: 'mainstream', width: 1920, height: 1080 },
+    { id: 'mainstream-wuxga', tier: 'mainstream', width: 1920, height: 1200 },
+    { id: 'laptop-2240', tier: 'mid-high', width: 2240, height: 1400 },
+    { id: 'baseline-qhd', tier: 'mid-high', width: 2560, height: 1440 },
+    { id: 'laptop-qhd-plus', tier: 'mid-high', width: 2560, height: 1600 },
+    { id: 'hidpi-2880', tier: 'high-dpi', width: 2880, height: 1800 },
+    { id: 'hidpi-3200', tier: 'high-dpi', width: 3200, height: 2000 },
+    { id: 'high-end-4k', tier: 'high-dpi', width: 3840, height: 2160 },
   ];
   if (
     platformMatrix &&
     JSON.stringify(viewportProfiles) !== JSON.stringify(requiredViewportProfiles)
   ) {
     errors.push(
-      'Platform experience matrix must require exactly 2560x1440, 2560x1600, 3440x1440 and 3840x2160 viewports',
+      'Platform experience matrix must match the eight approved display profiles and tiers',
     );
   }
 

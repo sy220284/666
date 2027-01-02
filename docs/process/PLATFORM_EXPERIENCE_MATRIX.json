@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "status": "enforced",
   "authority": "github-actions",
-  "description": "Cross-platform author experience authority for QHD through high-end desktop viewports; FHD and lower physical displays are outside the formal support matrix.",
+  "description": "Exactly eight supported physical display profiles in three tiers. QHD remains the visual regression reference.",
   "platforms": [
     {
       "id": "linux",
@@ -28,26 +28,50 @@
     "spec": "tests/e2e/platform-experience.spec.ts",
     "viewports": [
       {
+        "id": "mainstream-fhd",
+        "tier": "mainstream",
+        "width": 1920,
+        "height": 1080
+      },
+      {
+        "id": "mainstream-wuxga",
+        "tier": "mainstream",
+        "width": 1920,
+        "height": 1200
+      },
+      {
+        "id": "laptop-2240",
+        "tier": "mid-high",
+        "width": 2240,
+        "height": 1400
+      },
+      {
         "id": "baseline-qhd",
-        "tier": "supported-minimum",
+        "tier": "mid-high",
         "width": 2560,
         "height": 1440
       },
       {
         "id": "laptop-qhd-plus",
-        "tier": "mid-high-16-10",
+        "tier": "mid-high",
         "width": 2560,
         "height": 1600
       },
       {
-        "id": "ultrawide-uwqhd",
-        "tier": "mid-high-ultrawide",
-        "width": 3440,
-        "height": 1440
+        "id": "hidpi-2880",
+        "tier": "high-dpi",
+        "width": 2880,
+        "height": 1800
+      },
+      {
+        "id": "hidpi-3200",
+        "tier": "high-dpi",
+        "width": 3200,
+        "height": 2000
       },
       {
         "id": "high-end-4k",
-        "tier": "high-end",
+        "tier": "high-dpi",
         "width": 3840,
         "height": 2160
       }
@@ -70,6 +94,6 @@
     "visualRegression": "Linux strict screenshot baseline remains a separate pixel authority and is not part of the platform experience viewport matrix.",
     "windowsIme": "Real Microsoft Pinyin composition remains a dedicated Windows native IME gate.",
     "packageSmoke": "Packaged startup remains independent and cannot substitute for the author experience flow.",
-    "lowResolution": "FHD and lower physical displays are not formal support or release-blocking tiers; narrow CSS/DIP viewports remain fallback-only."
+    "lowResolution": "Only listed resolutions are release targets. Narrow CSS/DIP windows remain supported for scaling and recovery."
   }
 }

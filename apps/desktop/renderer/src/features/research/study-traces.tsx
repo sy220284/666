@@ -196,6 +196,23 @@ export function TraceBoard({
             {g.seeds.length > 0 && ' · 待回收的埋设在第' + g.seeds.join('、') + '章'}
             {g.goals.length > 0 && ' · 待兑现的目标在第' + g.goals.join('、') + '章'}
           </p>
+          {g.pairs.map(({ start, end, distance }) => (
+            <p key={end.key}>
+              <button onClick={() => void locate(start.r, start.f.offset, start.f.quote)}>
+                第{start.r.ordinal}章{start.t.phase} · {start.f.quote}
+              </button>
+              {distance === 0 ? ' 同章 ' : ' 相隔 ' + distance + ' 章 '}
+              <button onClick={() => void locate(end.r, end.f.offset, end.f.quote)}>
+                第{end.r.ordinal}章{end.t.phase} · {end.f.quote}
+              </button>
+            </p>
+          ))}
+          {g.unmatched.map((row) => (
+            <p key={row.key}>
+              第{row.r.ordinal}章{row.t.phase}在筛选范围内未找到对应的
+              {row.t.phase === '回收' ? '埋设' : '目标'}，请核对前文或筛选条件。
+            </p>
+          ))}
           <svg
             width="240"
             height="55"

@@ -109,7 +109,8 @@ export function weightedTerms(
     }
   }
   // Related characters can contribute retrieval anchors, but only from a relation supported by a
-  // still-current final version of an earlier chapter. Never inject the relation as a new fact.
+  // still-current final version of an earlier chapter. The end is exclusive, even when
+  // that chapter is outside the author's selected search range.
   if (linked.size > 0) {
     const related = db
       .prepare(
@@ -119,6 +120,17 @@ export function weightedTerms(
        JOIN chapters ch ON ch.id = rel.valid_from_chapter_id AND ch.final_version_id = rel.source_version_id
        JOIN json_each(?) prior ON prior.value = ch.id
        WHERE rel.project_id = ? AND rel.record_status <> 'invalid'
+         AND (rel.valid_until_chapter_id IS NULL OR EXISTS (
+           SELECT 1 FROM chapters ending
+           JOIN volumes ev ON ev.id = ending.volume_id
+           JOIN chapters target ON target.id = ?
+           JOIN volumes tv ON tv.id = target.volume_id
+           WHERE ending.id = rel.valid_until_chapter_id
+             AND ev.project_id = rel.project_id AND tv.project_id = rel.project_id
+             AND ending.deleted_at IS NULL AND ev.deleted_at IS NULL
+             AND target.deleted_at IS NULL AND tv.deleted_at IS NULL
+             AND (tv.order_key, target.order_key) < (ev.order_key, ending.order_key)
+         ))
          AND (rel.from_character_id IN (SELECT value FROM json_each(?))
            OR rel.to_character_id IN (SELECT value FROM json_each(?)))`,
       )
@@ -126,6 +138,7 @@ export function weightedTerms(
         JSON.stringify([...linked]),
         JSON.stringify(priorChapterIds),
         projectId,
+        chapterId,
         JSON.stringify([...linked]),
         JSON.stringify([...linked]),
       );

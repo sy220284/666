@@ -13,6 +13,7 @@ import {
   sellingPoints,
   signals,
   genreDelta,
+  marketChanges,
   bestRanks,
   headings,
   history,
@@ -262,6 +263,8 @@ function Rankings({
       included: new Set(cohortRows.map(identity)),
     };
   });
+  const uniqueKeys = new Set(unique.map(identity));
+  const changes = previous[0] && marketChanges(rows, previous[0].cohortRows);
   const selected = sample.map((e) => e.rank);
   const stats = summary(sample.length ? sample : rows);
   return (
@@ -321,6 +324,24 @@ function Rankings({
         {signals(sample.length ? sample : rows).map((x) => (
           <p key={x}>{x}</p>
         ))}
+        {changes && (
+          <details>
+            <summary>
+              两期筛选结果 · 连续出现 {changes.retained} 本 · 仅本期 {changes.added} 本 · 仅上期{' '}
+              {changes.missing.length} 本
+            </summary>
+            <p>
+              连续出现作品中，上升 {changes.rising} 本、持平 {changes.unchanged} 本、下降{' '}
+              {changes.falling} 本。仅在一期出现可能源于筛选或采集范围变化。
+            </p>
+            {changes.missing.map((entry) => (
+              <p key={identity(entry)}>
+                上期第 {entry.rank} 名 · {entry.title} · {entry.author} ·{' '}
+                {uniqueKeys.has(identity(entry)) ? '本期不在筛选范围' : '本期未采到'}
+              </p>
+            ))}
+          </details>
+        )}
         {previous[0] && (
           <p>
             同范围分类数量变化（上期 → 本期，不限勾选） {genreDelta(rows, previous[0].cohortRows)}

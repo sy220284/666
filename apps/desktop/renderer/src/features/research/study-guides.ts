@@ -32,6 +32,72 @@ export function conflict(items: StudyItem[], title: string, m: StudyMethod, id?:
       i.payload.stages.some((s) => m.stages.includes(s)),
   );
 }
+export function reportGroups(items: StudyItem[], books: string[], commercial?: boolean) {
+  const groups = new Map<string, { label: string; sources: Set<string>; parts: number }>();
+  const selected = new Set(books);
+  for (const item of items) {
+    const report = item.payload;
+    if (
+      report.kind !== 'report' ||
+      report.material ||
+      !selected.has(report.origin.id) ||
+      (commercial !== undefined && item.commercial !== commercial)
+    )
+      continue;
+    const group = groups.get(report.analysisKey) ?? {
+      label: [
+        item.commercial ? '网文' : '通用',
+        report.mode,
+        report.model,
+        report.focus || '默认关注点',
+      ].join(' · '),
+      sources: new Set<string>(),
+      parts: 0,
+    };
+    group.sources.add(report.origin.id);
+    group.parts++;
+    groups.set(report.analysisKey, group);
+  }
+  return [...groups].sort((a, b) => b[1].sources.size - a[1].sources.size);
+}
+export function chapterPacing(reports: Report[]) {
+  const chapters = new Map<
+    number,
+    {
+      length: number;
+      dialogue: number;
+      turns: number;
+      suspense: number;
+      emotion: number;
+      parts: number;
+    }
+  >();
+  for (const r of reports) {
+    const chapter = chapters.get(r.ordinal) ?? {
+      length: 0,
+      dialogue: 0,
+      turns: 0,
+      suspense: 0,
+      emotion: 0,
+      parts: 0,
+    };
+    chapter.length += r.length;
+    chapter.dialogue += r.dialogue * r.length;
+    chapter.turns += r.turns;
+    chapter.suspense += r.suspense;
+    chapter.emotion += r.emotion;
+    chapter.parts++;
+    chapters.set(r.ordinal, chapter);
+  }
+  return [...chapters].map(([ordinal, chapter]) => ({
+    ...chapter,
+    ordinal,
+    dialogue: chapter.length ? Math.round(chapter.dialogue / chapter.length) : 0,
+    turnsPerThousand: chapter.length
+      ? Math.round((10000 * chapter.turns) / chapter.length) / 10
+      : 0,
+  }));
+}
 export function comparisons(
   rows: {
     i: StudyItem;
@@ -174,21 +240,28 @@ export function threads(rows: Point[]) {
     const narration = [...group].sort(
       (a, b) => a.r.ordinal - b.r.ordinal || a.f.offset - b.f.offset,
     );
-    const seeds: number[] = [];
-    const goals: number[] = [];
-    for (const { t, r } of narration) {
-      if (t.phase === '埋设') seeds.push(r.ordinal);
-      if (t.phase === '目标') goals.push(r.ordinal);
-      if (t.phase === '回收') seeds.pop();
-      if (t.phase === '兑现') goals.pop();
+    const seeds: Point[] = [];
+    const goals: Point[] = [];
+    const pairs: { start: Point; end: Point; distance: number }[] = [];
+    const unmatched: Point[] = [];
+    for (const end of narration) {
+      const phase = end.t.phase;
+      if (phase === '埋设') seeds.push(end);
+      if (phase === '目标') goals.push(end);
+      if (phase !== '回收' && phase !== '兑现') continue;
+      const start = phase === '回收' ? seeds.pop() : goals.pop();
+      if (start) pairs.push({ start, end, distance: end.r.ordinal - start.r.ordinal });
+      else unmatched.push(end);
     }
     return {
       key,
       title: first.title,
       name: first.t.thread,
       pending: seeds.length + goals.length > 0,
-      seeds,
-      goals,
+      seeds: seeds.map((p) => p.r.ordinal),
+      goals: goals.map((p) => p.r.ordinal),
+      pairs,
+      unmatched,
       tentative: group.some((x) => x.t.decision === '待核对'),
       path: group.map((x) => '第' + x.r.ordinal + '章 ' + x.t.phase).join(' → '),
       curve: group

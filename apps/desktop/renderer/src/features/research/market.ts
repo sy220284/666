@@ -56,7 +56,7 @@ function csv(raw: string) {
   return rows;
 }
 export function parseBoard(input: string, scope: Scope) {
-  const raw = input.trim().replaceAll('\r', '');
+  const raw = input.trim().replace(/\r\n?/gu, '\n');
   let rows: unknown;
   if (raw.startsWith('[') || raw.startsWith('{')) {
     const data: unknown = JSON.parse(raw);
@@ -77,8 +77,15 @@ export function parseBoard(input: string, scope: Scope) {
     return Object.fromEntries(
       keys.map((key, i) => {
         const value = fields.get(key) ?? fields.get(headings[i]!) ?? '';
-        if (['rank', 'words', 'value'].includes(key))
-          return [key, value === '' ? null : Number(value)];
+        if (['rank', 'words', 'value'].includes(key)) {
+          if (typeof value === 'number') return [key, value];
+          if (typeof value !== 'string') throw new Error('榜单数字无效');
+          const rawNumber = value.normalize('NFKC').trim();
+          if (!rawNumber) return [key, null];
+          if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/u.test(rawNumber))
+            throw new Error('榜单数字无效');
+          return [key, Number(rawNumber.replaceAll(',', ''))];
+        }
         return [key, key === 'published' && !value ? null : value];
       }),
     );
@@ -304,6 +311,21 @@ export function sellingPoints(entry: StudyEntry) {
           : ' · 简介未见对应词'),
     ];
   });
+}
+export function marketChanges(current: StudyEntry[], prior: StudyEntry[]) {
+  const now = new Map(current.map((e) => [identity(e), e]));
+  const before = new Map(prior.map((e) => [identity(e), e]));
+  const matched = current.filter((e) => before.has(identity(e)));
+  const missing = prior.filter((e) => !now.has(identity(e)));
+  const movement = matched.map((e) => before.get(identity(e))!.rank - e.rank);
+  return {
+    retained: matched.length,
+    added: current.length - matched.length,
+    missing,
+    rising: movement.filter((d) => d > 0).length,
+    falling: movement.filter((d) => d < 0).length,
+    unchanged: movement.filter((d) => d === 0).length,
+  };
 }
 export function genreDelta(now: StudyEntry[], prev: StudyEntry[]) {
   const tally = (rows: StudyEntry[]) => {

@@ -41,6 +41,28 @@ export function finalBatches(ids: readonly string[]) {
   });
 }
 
+export function splitPosition(text: string) {
+  const middle = Math.floor(text.length / 2);
+  const segments = new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(text);
+  let best = 0;
+  let distance = Infinity;
+  const first = text.length - text.trimStart().length;
+  const last = text.trimEnd().length;
+  for (const { index } of segments) {
+    if (index <= first || index >= last) continue;
+    const delta = Math.abs(index - middle);
+    const score =
+      delta +
+      (/[。！？!?；…」”]/u.test(text[index - 1]!) ? 0 : Math.min(60, Math.floor(text.length / 6)));
+    if (score < distance) {
+      best = index;
+      distance = score;
+    }
+    if (index > middle && delta >= distance) break;
+  }
+  return best;
+}
+
 export function batchFileName(name: string, suffix: string) {
   const base = name
     .trim()

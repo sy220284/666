@@ -22,6 +22,20 @@ it('does not silently substitute missing fixed versions and explicitly reports c
     followFinals: false,
   };
   expect(resolvePreset(preset, catalog).ids).toEqual([]);
+  const large = resolvePreset(
+    { ...preset, followFinals: true },
+    {
+      ...catalog,
+      versions: Array.from({ length: 1001 }, (_, i) => ({
+        ...version,
+        chapterId: String(i),
+        versionId: 'v' + i,
+      })),
+    },
+  );
+  expect(large.ids).toHaveLength(1000);
+  expect(large.ids.at(-1)).toBe('v999');
+  expect(large.notice).toContain('仅载入首批');
   const changed = resolvePreset({ ...preset, followFinals: true }, catalog);
   expect(changed.ids).toEqual(['new']);
   expect(changed.notice).toContain('变化');

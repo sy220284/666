@@ -47,6 +47,8 @@ export function ManuscriptTools({
         text: block.textBetween(from - start, to - start),
         from,
         locked: block.attrs.locked === true,
+        partialStart: from > start,
+        partialEnd: to < start + block.content.size,
       });
     });
     const items = reviewText(lines, mode);
@@ -93,6 +95,7 @@ export function ManuscriptTools({
           <option value="chapter">当前章</option>
           <option value="selection">选中文字</option>
         </select>
+        {selection && <span>缩进与去空格只调整选区包含的段首或段尾。</span>}
         <button type="button" disabled={disabled} onClick={() => run('check')}>
           检查文字
         </button>

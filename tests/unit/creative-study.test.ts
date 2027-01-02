@@ -26,6 +26,7 @@ import { parseFeed } from '../../packages/core-service/src/study/feeds.js';
 import { stageMethods, chapter } from '../../packages/core-service/src/study/store.js';
 import {
   history,
+  marketChanges,
   identity,
   median,
   parseBoard,
@@ -579,7 +580,7 @@ it('绑定作者选定的上榜书和授权附件，拒绝串用与重复关联�
   db.close();
 });
 it('按证据生成待核对的双时间线，作者修订优先，跨批次不误报章末', async () => {
-  const { traceRows, threads, comparisons, relationships } =
+  const { chapterPacing, traceRows, threads, comparisons, relationships } =
     await import('../../apps/desktop/renderer/src/features/research/study-guides.js');
   const { db, run } = fixture();
   const book = (await run({ type: 'import', attachmentId: randomUUID(), update: null })).items[0]!;
@@ -613,9 +614,22 @@ it('按证据生成待核对的双时间线，作者修订优先，跨批次不�
   const rows = traceRows([book, ...reports], book.id, '约定', true);
   expect(rows.map((x) => x.r.ordinal)).toEqual([2, 1]);
   expect(threads(rows)[0]?.pending).toBe(false);
+  expect(threads(rows)[0]?.pairs[0]).toMatchObject({
+    distance: 1,
+    start: { r: { ordinal: 1 } },
+    end: { r: { ordinal: 2 } },
+  });
+  expect(threads(rows.slice(0, 1))[0]?.unmatched).toHaveLength(1);
   expect(threads(rows.slice(1))[0]?.pending).toBe(true);
   expect(relationships(rows)[0]?.group.map((x) => x.r.ordinal)).toEqual([2, 1]);
   expect(relationships(rows.map((x) => ({ ...x, t: { ...x.t, decision: '忽略' } })))).toEqual([]);
+  const pacing = chapterPacing([
+    { ...rows[0]!.r, length: 1000, dialogue: 40, emotion: 2, turns: 3 },
+    { ...rows[0]!.r, part: 2, length: 3000, dialogue: 20, emotion: -3, turns: 1 },
+  ]);
+  expect(pacing).toMatchObject([
+    { length: 4000, parts: 2, dialogue: 25, emotion: -1, turnsPerThousand: 1 },
+  ]);
   const seed = rows[1]!;
   const payoff = rows[0]!;
   const goal = { ...seed, t: { ...seed.t, phase: '目标' as const } };
@@ -739,4 +753,82 @@ it('只更新作者已授权且到期的榜单，读取失败保留历史，停�
   expect(get).toHaveBeenCalledTimes(2);
   vi.mocked(createBoundedProviderFetch).mockReset();
   db.close();
+});
+
+it('同一本书的拆书设置独立，忽略和撤销会重建综合材料，不外发私人批注', async () => {
+  const { db, run } = fixture();
+  const book = (await run({ type: 'import', attachmentId: randomUUID(), update: null })).items[0]!;
+  const task: Extract<StudyAction, { type: 'analyse' }> = {
+    type: 'analyse',
+    origin: { id: book.id, revision: book.revision },
+    ordinal: 1,
+    part: 1,
+    mode: '标准',
+    commercial: false,
+    focus: '',
+    selection: [],
+    provider: null,
+  };
+  const report = (await run(task)).items[0]!;
+  if (report.payload.kind !== 'report') throw new Error('没有逐章报告');
+  await run({ ...task, ordinal: 2, mode: '深度' });
+  const combined = {
+    ...task,
+    mode: '综合' as const,
+    sourceAnalysisKey: report.payload.analysisKey,
+  };
+  const first = (await run(combined)).items[0]!;
+  if (first.payload.kind !== 'report') throw new Error('没有综合报告');
+  expect(first.payload.material).toContain('第1章');
+  expect(first.payload.material).not.toContain('第2章');
+  await expect(run({ ...combined, sourceAnalysisKey: '0'.repeat(64) })).rejects.toThrow();
+  const result = await run({
+    type: 'trace',
+    item: null,
+    trace: {
+      kind: 'trace',
+      origin: { id: report.id, revision: report.revision },
+      index: 0,
+      phase: '事件',
+      storyOrder: 1,
+      thread: '不发送',
+      actor: '',
+      cause: '',
+      change: '',
+      emotion: 0,
+      decision: '忽略',
+      comment: '私人评语',
+    },
+  });
+  expect(result.items.some((i) => i.id === first.id)).toBe(false);
+  const trace = result.items.find((i) => i.payload.kind === 'trace')!;
+  const updated = (await run(combined)).items[0]!;
+  if (updated.payload.kind !== 'report') throw new Error('没有更新报告');
+  expect(updated.payload.material).not.toContain('私人评语');
+  expect(updated.payload.material.length).toBeLessThan(first.payload.material.length);
+  await run({ type: 'remove', item: { id: trace.id, revision: trace.revision } });
+  expect((await run(combined)).items[0]?.payload).toMatchObject({
+    material: first.payload.material,
+  });
+  db.close();
+});
+it('榜单支持全角和分组数字，不把布尔值或空白当热度，区分留榜与样本变化', () => {
+  const current = parseBoard(
+    '排名,书名,作者,字数\r１,甲,某,"１２,３４５"\r２,乙,某,',
+    scope,
+  ).entries;
+  expect(current.map((e) => e.words)).toEqual([12345, null]);
+  expect(() => parseBoard('[{"rank":true,"title":"甲","author":"某"}]', scope)).toThrow();
+  const old = [
+    { ...current[0]!, rank: 3 },
+    { ...current[1]!, title: '丙' },
+  ];
+  expect(marketChanges(current, old)).toMatchObject({
+    retained: 1,
+    added: 1,
+    rising: 1,
+    falling: 0,
+    unchanged: 0,
+    missing: [old[1]],
+  });
 });

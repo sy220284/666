@@ -41,7 +41,7 @@ function context(db: DatabaseSync, id: string, a?: Analysis) {
     ),
   };
 }
-function source(db: DatabaseSync, list: StudyItem[], action: Analysis) {
+function source(db: DatabaseSync, list: StudyItem[], action: Analysis, actionProjectId: string) {
   const item = requireItem(list, action.origin);
   const data = item.payload;
   if (data.kind === 'snapshot' && action.mode === '扫榜' && action.commercial) {
@@ -70,6 +70,17 @@ function source(db: DatabaseSync, list: StudyItem[], action: Analysis) {
   if (data.kind !== 'book' || action.mode === '扫榜' || action.selection.length)
     reject('Invalid source');
   if (action.mode === '综合') {
+    const ignored = new Set(
+      db
+        .prepare(
+          `SELECT json_extract(t.payload,'$.origin.id') AS reportId, json_extract(t.payload,'$.index') AS findingIndex
+       FROM creative_studies t JOIN creative_studies r ON r.id=json_extract(t.payload,'$.origin.id') AND r.project_id=t.project_id
+       WHERE t.project_id=? AND t.kind='trace' AND t.commercial=? AND r.kind='report'
+         AND json_extract(r.payload,'$.origin.id')=? AND json_extract(t.payload,'$.decision')='忽略'`,
+        )
+        .all(actionProjectId, Number(action.commercial), item.id)
+        .map((row) => String(row.reportId) + ':' + String(row.findingIndex)),
+    );
     const notes = list
       .flatMap((x) => {
         const r = x.payload;
@@ -77,16 +88,20 @@ function source(db: DatabaseSync, list: StudyItem[], action: Analysis) {
           r.origin.id === item.id &&
           r.mode !== '综合' &&
           x.commercial === action.commercial
-          ? [r]
+          ? [{ ...r, findings: r.findings.filter((_, index) => !ignored.has(x.id + ':' + index)) }]
           : [];
       })
       .sort((a, b) => a.ordinal - b.ordinal || a.part - b.part);
+    const key = action.sourceAnalysisKey ?? notes[0]?.analysisKey;
+    if (!key || !notes.some((note) => note.analysisKey === key)) reject('Missing analysis group');
     const latest = new Map<string, StudyReport>();
     for (const note of notes) {
-      const key = note.ordinal + '-' + note.part;
-      if (!latest.has(key)) latest.set(key, note);
+      if (note.analysisKey !== key) continue;
+      const partKey = note.ordinal + '-' + note.part;
+      if (!latest.has(partKey)) latest.set(partKey, note);
     }
     const text = Array.from(latest.values())
+      .filter((note) => note.findings.length)
       .map(
         (n) =>
           '第' +
@@ -106,7 +121,7 @@ function source(db: DatabaseSync, list: StudyItem[], action: Analysis) {
             .join(' / '),
       )
       .join('\n');
-    return { text, hash: digest(text), title: item.title };
+    return { text, hash: digest(JSON.stringify([key, text])), title: item.title };
   }
   const c = chapter(db, item, action.ordinal);
   return {
@@ -179,6 +194,11 @@ export async function runStudy(
         const item = requireItem(s.items, action.item);
         if (item.payload.kind === 'report' && item.payload.mode !== '综合')
           invalidateSummaries(db, id, item.payload.origin.id, item.commercial);
+        if (item.payload.kind === 'trace' && item.payload.decision === '忽略') {
+          const report = requireItem(s.items, item.payload.origin);
+          if (report.payload.kind === 'report')
+            invalidateSummaries(db, id, report.payload.origin.id, report.commercial);
+        }
         removeStudy(db, id, item);
       });
     case 'benchmark':
@@ -225,6 +245,11 @@ export async function runStudy(
             i.payload.index === t.index,
         );
         if (prev !== existing) reject('Trace changed');
+        if (
+          (prev?.payload.kind === 'trace' && prev.payload.decision === '忽略') !==
+          (t.decision === '忽略')
+        )
+          invalidateSummaries(db, id, report.payload.origin.id, report.commercial);
         save(db, id, t.thread, report.commercial, t, prev);
       });
     case 'method':
@@ -387,6 +412,7 @@ export async function runStudy(
       });
     }
     case 'analyse': {
+      if (action.sourceAnalysisKey && action.mode !== '综合') reject('Invalid analysis group');
       const { provider, part, ordinal, commercial, focus, mode } = action;
       if (
         provider
@@ -399,7 +425,7 @@ export async function runStudy(
       )
         reject('Model mismatch');
       const state = read((db) => context(db, id, action));
-      const data = read((db) => source(db, state.items, action));
+      const data = read((db) => source(db, state.items, action, id));
       const { body, start, more } = sample(data.text, part);
       if (!body.trim()) reject('No material');
       const exists = (s: StudyResponse) =>
@@ -436,7 +462,7 @@ export async function runStudy(
         (db) => {
           const s = context(db, id, action);
           authorize(action, s.commercial);
-          if (source(db, s.items, action).hash !== data.hash) reject('Source changed');
+          if (source(db, s.items, action, id).hash !== data.hash) reject('Source changed');
           if (exists(s)) return { commercial: s.commercial, items: [] };
           if (mode !== '综合' && mode !== '扫榜')
             invalidateSummaries(db, id, action.origin.id, commercial);

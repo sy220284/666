@@ -238,7 +238,9 @@ it('keeps ordinary research free of market controls and gates use on review', as
   await page.click('多书对照');
   await page.check(0);
   await page.check(1);
-  expect(page.content()).toContain('未见标记');
+  expect(page.content()).toContain('已保存稿 · 没有同组报告');
+  expect(page.content()).not.toContain('未见标记');
+  expect(page.content()).not.toContain('参考区间');
 });
 it('scopes commercial reports, validates pasted data and sends only selected ranks', async () => {
   const page = await render(true);
@@ -331,8 +333,10 @@ it('选择附件、快照、更新、范围、连接和费用预算，发送前�
   expect(p.content()).toContain('本轮已调用');
   await p.click('参考书库');
   await p.change('select', '拆书深度', '综合');
+  expect(p.find('select', '综合依据').props.value).toBe('a'.repeat(64));
   await p.click('开始或续跑');
   await p.click('确认继续');
+  expect(p.requests.at(-1)).toMatchObject({ sourceAnalysisKey: 'a'.repeat(64) });
   await p.click('返回资料');
 });
 it('作者筛选内置方法，编辑审核并可停止使用', async () => {
@@ -421,6 +425,8 @@ it('同榜连续两期分开计算，筛选与参考书关联后打开对应书�
   expect(p.content()).toContain('持平');
   expect(p.content()).toContain('上升 1');
   expect(p.content()).toContain('明示新人 4 本');
+  expect(p.content()).toContain('连续出现 3 本');
+  expect(p.content()).toContain('本期未采到');
   expect(p.content()).toContain('下降 1');
   expect(p.content()).toContain('新出现');
   await p.change('input', '最低字数', '10');
@@ -476,6 +482,9 @@ it('对比多个章节报告，过滤来源，拒绝定位变更原文', async (
   await p.check(0);
   await p.check(1);
   expect(p.content()).toContain('参考区间');
+  expect(p.content()).toContain('未见标记');
+  expect(p.content()).toContain('按章合并已分析批次');
+  expect(p.find('select', '对照依据').props.value).toBe('a'.repeat(64));
   await p.fire(p.controls('input').at(-1)!, 'onChange', { target: { value: '不存在' } });
   await p.fire(p.controls('input')[0]!, 'onChange', { target: { checked: false } });
   expect(p.content()).toContain('请选择至少两本');
@@ -493,6 +502,8 @@ it('模型批次达到作者上限后暂停', async () => {
   await p.click('确认继续');
   expect(p.requests.filter((x) => x.type === 'analyse')).toHaveLength(1);
   expect(p.content()).toContain('已暂停');
+  expect(p.content()).toContain('未填写完整单价');
+  expect(p.content()).toContain('第2批');
 });
 it('方法草稿切换页面保留，退出与替换须经作者确认', async () => {
   const p = await render(false);

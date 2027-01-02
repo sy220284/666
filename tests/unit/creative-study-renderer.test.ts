@@ -371,6 +371,8 @@ it('市场分组、追踪、选题和订阅', async () => {
   await p.click('勾选前百本');
   await p.click('用样本构思选题');
   expect(p.content()).toContain('选题对照');
+  expect(p.content()).toContain('开书前核对');
+  expect(p.content()).toContain('首个目标达成后如何继续推进');
 });
 it('同榜连续两期分开计算，筛选与参考书关联后打开对应书籍', async () => {
   const p = await render(true);
@@ -397,7 +399,19 @@ it('同榜连续两期分开计算，筛选与参考书关联后打开对应书�
   ] as const) {
     await p.change('input', '日期', date);
     const rows = Array.from(order, (k, i) =>
-      [i + 1, k, '某', '文学', '群像', 100, '新人', '2026-09-30', '一句', '收藏', 0].join(','),
+      [
+        i + 1,
+        k,
+        '某',
+        '文学',
+        '群像',
+        date === '2026-10-01' && k === '甲' ? 5 : 100,
+        '新人',
+        '2026-09-30',
+        '一句',
+        '收藏',
+        0,
+      ].join(','),
     ).join('\n');
     await p.fire(file, 'onChange', {
       target: { files: [{ size: rows.length, text: async () => rows }] },
@@ -406,9 +420,12 @@ it('同榜连续两期分开计算，筛选与参考书关联后打开对应书�
   }
   expect(p.content()).toContain('持平');
   expect(p.content()).toContain('上升 1');
+  expect(p.content()).toContain('明示新人 4 本');
   expect(p.content()).toContain('下降 1');
   expect(p.content()).toContain('新出现');
   await p.change('input', '最低字数', '10');
+  expect(p.content()).toContain('上期不在筛选范围');
+  expect(p.content()).toContain('1（不在筛选范围）');
   await p.change('input', '最高字数', '300');
   await p.change('input', '发布不早于', '2026-01-01');
   await p.change('input', '追踪书名或作者', '甲');
@@ -540,4 +557,21 @@ it('模型推测的伏笔由作者核对后可改判为回收', async () => {
     item: { id: expect.any(String) },
     trace: { phase: '回收', decision: '采纳' },
   });
+});
+
+it('忽略推测后保留原文入口并移出伏笔统计', async () => {
+  const p = await render(false, true, 'event');
+  await p.change('select', '分析方式', 'local');
+  await p.click('开始或续跑');
+  await p.click('确认继续');
+  expect(p.content()).toContain('待回收的埋设在第1章');
+  expect(p.content()).toContain('人物与关系演变');
+  await p.click('核对关系 · 他停住了');
+  expect(p.content()).toContain('【他停住了】');
+  await p.click('记录线索与复盘');
+  await p.change('select', '作者决定', '忽略');
+  await p.click('保存线索与复盘');
+  expect(p.content()).not.toContain('待回收的埋设');
+  await p.click('原文 · 他停住了');
+  expect(p.content()).toContain('【他停住了】');
 });

@@ -1,4 +1,4 @@
-import { traceRows, threads } from './study-guides.js';
+import { relationships, traceRows, threads } from './study-guides.js';
 import { useState } from 'react';
 import type { StudyAction, StudyItem, StudyReport, StudyResponse } from '@worldforge/contracts';
 import { refOf } from './study-methods.js';
@@ -141,7 +141,10 @@ export function TraceBoard({
 }) {
   const [filter, set] = useState('');
   const [story, order] = useState(false);
-  const rows = traceRows(items, book, filter, story);
+  const [verified, restrict] = useState(false);
+  const rows = traceRows(items, book, filter, story).filter(
+    (x) => !verified || x.t.decision === '采纳' || x.t.decision === '有意设计',
+  );
   return (
     <details>
       <summary>因果、人物、伏笔与情绪复盘 · {rows.length}</summary>
@@ -152,14 +155,46 @@ export function TraceBoard({
         onChange={(e) => set(e.target.value)}
       />
       <button onClick={() => order(!story)}>{story ? '按叙述顺序' : '按故事顺序'}</button>
-      <p>同书同名线索按所选顺序串联。模型推测可在报告中核对和修订。筛选后仅展示匹配记录。</p>
+      <label>
+        <input type="checkbox" checked={verified} onChange={(e) => restrict(e.target.checked)} />
+        仅看采纳与有意设计
+      </label>
+      <p>
+        已忽略的记录仅供回查。按筛选范围内的叙述顺序，每次回收对应最近一次埋设，兑现对应最近一个目标。
+        同一伏笔的后续提示请标作强化。
+      </p>
+      <details>
+        <summary>人物与关系演变</summary>
+        <p>按相同的人物与关系名称串联不同线索。事件顺序随上方时间线切换。</p>
+        {relationships(rows).map(({ key, group, first }) => (
+          <details key={key}>
+            <summary>
+              {first.title} · {first.t.actor} · {group.length} 处
+            </summary>
+            {group.map(({ t, f, r, key: id }) => (
+              <p key={id}>
+                第{r.ordinal}章 · {t.thread} · {t.decision} · {t.cause || '前因待补'} →{' '}
+                {t.change || '变化待补'}
+                <button onClick={() => void locate(r, f.offset, f.quote)}>
+                  核对关系 · {f.quote}
+                </button>
+              </p>
+            ))}
+          </details>
+        ))}
+      </details>
       {threads(rows).map((g) => (
         <section key={g.key}>
           <strong>
             {g.title} · {g.name}
           </strong>
           <p>
-            {g.path} {g.pending ? ' · 当前范围未见回收或兑现' : ''}
+            {g.path} {g.tentative && ' · 含待核对记录'}
+          </p>
+          <p>
+            {g.pending && '当前范围未见回收或兑现'}
+            {g.seeds.length > 0 && ' · 待回收的埋设在第' + g.seeds.join('、') + '章'}
+            {g.goals.length > 0 && ' · 待兑现的目标在第' + g.goals.join('、') + '章'}
           </p>
           <svg
             width="240"

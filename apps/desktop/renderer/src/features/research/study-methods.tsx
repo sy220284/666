@@ -36,6 +36,28 @@ const labels = {
   evidence: '参考作品与证据',
 };
 const stages = { skeleton: '大纲', chapter: '正文', validate: '审稿' };
+function TopicReview({ method }: { method: StudyMethod }) {
+  const questions = [
+    [method.evidence, '哪些样本支持这个判断'],
+    [method.conditions, '为谁写，读者为什么愿意读'],
+    [method.mechanism, '开篇给出什么承诺'],
+    [method.variants, '主角的选择和代价有何不同'],
+    [method.steps, '首个目标达成后如何继续推进'],
+    [method.risks, '哪些条件会使卖点失效'],
+  ] as const;
+  const missing = questions.filter(([answer]) => !answer.trim());
+  return (
+    <p>
+      开书前核对 ·{' '}
+      {missing.length
+        ? missing.map(([, question]) => question + '？').join(' ')
+        : '已填写六项，请核对市场依据和原创性。'}
+      {method.mechanism.trim() &&
+        method.mechanism.trim() === method.variants.trim() &&
+        '原创变体与核心卖点相同，请说明具体差异。'}
+    </p>
+  );
+}
 export function StudyMethods({
   items,
   initial: draft,
@@ -158,6 +180,8 @@ export function StudyMethods({
                   <article key={i.id}>
                     <strong>{i.title}</strong>
                     <p>市场依据 · {i.payload.evidence}</p>
+                    <p>读者与切入点 · {i.payload.conditions}</p>
+                    <TopicReview method={i.payload} />
                     <p>
                       卖点 · {i.payload.mechanism} · 差异 · {i.payload.variants}
                     </p>
@@ -217,6 +241,7 @@ export function StudyMethods({
             用作用机制记录核心卖点，成立条件说明目标读者与切入点，实施步骤写阶段目标和长线动力。证据与评价不会写入灵感。
           </p>
         )}
+        {m.category === '原创选题' && <TopicReview method={m} />}
         <p>
           先移除原作专名、原句和具体情节。启用后，所选用途会参考机制、题材、条件、步骤、风险和变体。评价与证据留在本机。
         </p>

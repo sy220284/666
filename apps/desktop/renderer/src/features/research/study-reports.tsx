@@ -9,15 +9,22 @@ export function StudyCompare({ items }: { items: StudyItem[] }) {
   const [ids, set] = useState<string[]>([]);
   const [query, filter] = useState('');
   const books = items.filter((i) => i.payload.kind === 'book');
+  const ignored = new Set(
+    items.flatMap((x) =>
+      x.payload.kind === 'trace' && x.payload.decision === '忽略'
+        ? [x.payload.origin.id + ':' + x.payload.index]
+        : [],
+    ),
+  );
   const rows = books
     .filter((i) => ids.includes(i.id))
     .map((i) => {
       const reports = items.flatMap((x) =>
         x.payload.kind === 'report' && x.payload.origin.id === i.id && x.payload.mode !== '综合'
-          ? [x.payload]
+          ? [{ ...x.payload, reportId: x.id }]
           : [],
       );
-      const byPart = new Map<string, StudyReport>();
+      const byPart = new Map<string, StudyReport & { reportId: string }>();
       for (const r of reports)
         if (!byPart.has(r.ordinal + '-' + r.part)) byPart.set(r.ordinal + '-' + r.part, r);
       const sequence = [...byPart.values()].sort(
@@ -25,8 +32,11 @@ export function StudyCompare({ items }: { items: StudyItem[] }) {
       );
       const found = sequence.flatMap((r) =>
         r.findings
-          .filter((f) => (f.angle + f.observation).includes(query))
-          .map((f) => ({ ...f, n: r.ordinal })),
+          .filter(
+            (f, index) =>
+              !ignored.has(r.reportId + ':' + index) && (f.angle + f.observation).includes(query),
+          )
+          .map((f) => ({ ...f, n: r.ordinal, part: r.part })),
       );
       return { i, sequence, found };
     });
@@ -34,7 +44,9 @@ export function StudyCompare({ items }: { items: StudyItem[] }) {
   return (
     <section>
       <h3>多书对照与自己的作品复盘</h3>
-      <p>每段取最新一次分析。情绪值为正负提示字数量差，只用于定位原文。仅在有覆盖的范围内比较。</p>
+      <p>
+        每段取最新一次分析，排除作者已忽略的标记。情绪值为正负提示字数量差，只用于定位原文。仅在有覆盖的范围内比较。
+      </p>
       {books.map((i) => (
         <label key={i.id}>
           <input
@@ -79,7 +91,8 @@ export function StudyCompare({ items }: { items: StudyItem[] }) {
                       '%）「' +
                       p.first.quote +
                       '」 · ' +
-                      p.first.mechanism
+                      p.first.mechanism +
+                      (p.gap ? '（前文分析有空缺，不计入区间）' : '')
                     : '缺少证据'}
                 </p>
               ))}

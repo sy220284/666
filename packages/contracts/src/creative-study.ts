@@ -194,6 +194,7 @@ export const StudyActionSchema = z.discriminatedUnion('type', [
     ordinal: pos,
     part: pos,
     mode: StudyReportSchema.shape.mode,
+    sourceAnalysisKey: hash.optional(),
     focus: field,
     commercial: z.boolean(),
     selection: z.array(pos).max(100),

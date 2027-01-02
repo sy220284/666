@@ -53,7 +53,9 @@ export function prepareMemoryRecall(
     maxCharacters: raw.maxCharacters,
   });
 
-  const best: { score: number; passage: MemoryRecallPreview['passages'][number] }[] = [];
+  type Hit = { score: number; passage: MemoryRecallPreview['passages'][number] };
+  const best: Hit[] = [];
+  const leaders: Hit[] = [];
   const prior = chapters(db, projectId, chapterId);
   const selected = prior.slice(scope.rangeStart - 1, scope.rangeEnd);
   const rank = offline
@@ -76,6 +78,7 @@ export function prepareMemoryRecall(
   let nextOffset: number | null = null;
   for (const [position, chapter] of selected.entries()) {
     if (typeof chapter.versionId !== 'string') continue;
+    let leader: Hit | undefined;
     const blocks = db
       .prepare(
         `SELECT b.logical_block_id AS blockId,b.text,b.content_hash AS blockHash
@@ -100,7 +103,11 @@ export function prepareMemoryRecall(
         const score = rank?.(body) ?? 0;
         if (
           rank
-            ? score > 0 && (best.length < 8 || score > best[best.length - 1]!.score)
+            ? score > 0 &&
+              (!leader ||
+                score > leader.score ||
+                best.length < 8 ||
+                score > best[best.length - 1]!.score)
             : index >= scope.offset && nextOffset === null
         ) {
           if (
@@ -124,7 +131,9 @@ export function prepareMemoryRecall(
               text: body,
             };
             if (rank) {
-              best.push({ score, passage });
+              const hit = { score, passage };
+              if (!leader || score > leader.score) leader = hit;
+              best.push(hit);
               best.sort((a, b) => b.score - a.score);
               if (best.length > 8) best.pop();
             } else {
@@ -136,9 +145,16 @@ export function prepareMemoryRecall(
         start = end;
       }
     }
+    if (leader) leaders.push(leader);
   }
-  for (const { passage } of best) {
-    if (sentCharacters + passage.text.length > scope.maxCharacters) continue;
+  // An equally relevant chapter should be represented before repeated hits in one chapter.
+  // Keep the original passage offsets and online approval windows unchanged.
+  const seen = new Set<string>();
+  for (const { passage } of [...leaders, ...best].sort((a, b) => b.score - a.score)) {
+    if (passages.length >= 8) break;
+    if (seen.has(passage.id) || sentCharacters + passage.text.length > scope.maxCharacters)
+      continue;
+    seen.add(passage.id);
     passages.push(passage);
     sentCharacters += passage.text.length;
   }

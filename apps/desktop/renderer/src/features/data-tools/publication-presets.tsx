@@ -4,7 +4,12 @@ import type {
   ExportVersionCatalog,
   ProjectPreference,
 } from '@worldforge/contracts';
-import { finalizedVersionIds, selectedAllFinalized } from './text-export-selection.js';
+import {
+  finalBatches,
+  batchFileName,
+  finalizedVersionIds,
+  selectedAllFinalized,
+} from './text-export-selection.js';
 
 type Presets = NonNullable<ProjectPreference['publicationPresets']>;
 type Preset = Presets[number];
@@ -18,6 +23,14 @@ export function resolvePreset(preset: Preset, catalog: ExportVersionCatalog) {
       notice: '原选范围有 ' + missing + ' 个版本不可用。已保留当前选择，请重新核对。',
     };
   const ids = preset.followFinals ? finalizedVersionIds(catalog.versions) : preset.versionIds;
+  if (preset.followFinals && ids.length > 1000) {
+    const batches = finalBatches(ids);
+    return {
+      ids: batches[0]!.ids,
+      notice: '最新定稿已分为 ' + batches.length + ' 批，仅载入首批。请逐批核对并导出。',
+      suffix: batches[0]!.suffix,
+    };
+  }
   if (!ids.length || ids.length > 1000)
     return { ids: [], notice: '当前定稿数量不在 1 至 1000 之间，请手动分批选择。' };
   const old = new Set(preset.versionIds);
@@ -83,7 +96,13 @@ export function PublicationPresets({
             disabled={disabled || pending}
             onClick={() => {
               const resolved = resolvePreset(p, catalog);
-              if (resolved.ids.length) apply(p, resolved.ids);
+              if (resolved.ids.length)
+                apply(
+                  resolved.suffix
+                    ? { ...p, fileName: batchFileName(p.fileName, resolved.suffix) }
+                    : p,
+                  resolved.ids,
+                );
               setNotice(resolved.notice);
             }}
           >

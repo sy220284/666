@@ -20,6 +20,7 @@ import { PublicationPresets } from './publication-presets.js';
 import { ExportScope } from './export-scope.js';
 import {
   finalBatches,
+  splitPosition,
   batchFileName,
   finalizedVersionIds,
   wholeBookExportLabel,
@@ -534,6 +535,9 @@ function TextIoPanel({
     await exports.refresh();
   };
   const batches = useMemo(() => finalBatches(finalizedIds), [finalizedIds]);
+  const [receipts, record] = useState<Map<string, string>>(new Map());
+  const batchKey = (ids: readonly string[]) => JSON.stringify([projectId, format, ids]);
+  const completed = batches.filter((b) => receipts.has(batchKey(b.ids))).length;
   const mixedFinals =
     finalizedIds.length > 0 &&
     selectedVersions.size > finalizedIds.length &&
@@ -556,7 +560,17 @@ function TextIoPanel({
         fileName,
       }),
     );
-    if (result) setStatus(`已原子导出 ${result.fileName} · ${formatBytes(result.sizeBytes)}`);
+    if (result) {
+      const batch = batches.find(
+        (b) =>
+          b.ids.length === selectedVersions.size && b.ids.every((id) => selectedVersions.has(id)),
+      );
+      if (batch) {
+        const key = batchKey(batch.ids);
+        record((old) => new Map(old).set(key, result.fileName));
+      }
+      setStatus(`已原子导出 ${result.fileName} · ${formatBytes(result.sizeBytes)}`);
+    }
   };
   const splitChapter = (index: number): void => {
     setChapters((current) => {
@@ -564,11 +578,12 @@ function TextIoPanel({
       if (!source) return current;
       if (source.blocks.length === 1) {
         const block = source.blocks[0];
-        if (!block || block.text.length < 2) {
+        const point = block ? splitPosition(block.text) : 0;
+        if (!block || !point) {
           setStatus('该章节内容不足，无法在预览中拆分。');
           return current;
         }
-        const point = Math.max(1, Math.floor(block.text.length / 2));
+
         return [
           ...current.slice(0, index),
           { ...source, blocks: [{ ...block, text: block.text.slice(0, point) }] },
@@ -746,6 +761,10 @@ function TextIoPanel({
               <legend>
                 {finalizedIds.length} 章定稿已按目录分为 {batches.length} 批，每批单独预览和导出
               </legend>
+              <p role="status">
+                本次打开交稿页 · 当前格式已导出 {completed} / {batches.length}{' '}
+                批。更换定稿后请重新核对批次。
+              </p>
               {batches.map((batch) => (
                 <button
                   type="button"
@@ -760,6 +779,8 @@ function TextIoPanel({
                   }}
                 >
                   {batch.label}
+                  {receipts.has(batchKey(batch.ids)) &&
+                    ' · 已导出 ' + receipts.get(batchKey(batch.ids))}
                 </button>
               ))}
             </fieldset>

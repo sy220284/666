@@ -1,3 +1,4 @@
+import { reportGroups } from './study-guides.js';
 import { registerStudyWindow } from '../../runtime/study-refresh.js';
 import { startSingleFlightPolling } from '../../runtime/single-flight-polling.js';
 import { useEffect, useRef, useState, useCallback } from 'react';
@@ -75,6 +76,9 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
   const [confirm, ask] = useState<StudyItem | null>(null);
   const books = state.items.filter((i) => i.payload.kind === 'book');
   const current = books.find((i) => i.id === bookId) ?? books[0];
+  const [basis, chooseBasis] = useState('');
+  const groups = mode === '综合' && current ? reportGroups(state.items, [current.id], web) : [];
+  const selectedBasis = groups.find(([key]) => key === basis) ?? groups[0];
   const count = current?.payload.kind === 'book' ? current.payload.count : 0;
   const saved = providers.find((p) => p.id === connection);
 
@@ -242,7 +246,14 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
               : '，第 ' + start + ' 至 ' + end + ' 章') +
           '，每批约一万字符，本轮最多调用 ' +
           limit +
-          ' 次。请确认拥有分析权限。',
+          ' 次。' +
+          (single && !market && selectedBasis
+            ? '综合依据为' + selectedBasis[1].label + '，共 ' + selectedBasis[1].parts + ' 批。'
+            : '') +
+          (rates.total > 0
+            ? '本轮预算 ' + rates.total + ' 元，按填写的单价估算。'
+            : '本轮未设置费用预算。') +
+          '请确认拥有分析权限。',
       ))
     )
       return;
@@ -265,13 +276,29 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
             paused.current ||
             (saved && (calls >= limit || (rates.total > 0 && spent + reserve > rates.total)))
           ) {
-            notice('已暂停。再次运行同一范围将复用已有分析。');
+            const reason = paused.current
+              ? '已按要求暂停'
+              : calls >= limit
+                ? '已达到调用上限'
+                : '剩余预算不足一批';
+            notice(
+              '已暂停。' +
+                reason +
+                '。下一批在' +
+                (single ? '所选材料' : '第' + n + '章') +
+                '第' +
+                part +
+                '批。再次运行同一范围将复用已有分析。',
+            );
             return;
           }
           notice('正在分析第 ' + n + ' 章或样本，第 ' + part + ' 批。');
           const result: StudyResponse | null = await send({
             type: 'analyse',
             origin: refOf(item),
+            ...(!market && mode === '综合' && selectedBasis
+              ? { sourceAnalysisKey: selectedBasis[0] }
+              : {}),
             mode: market ? '扫榜' : mode,
             commercial: market || (state.commercial && web),
             focus: saved ? focus : '',
@@ -654,6 +681,22 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
                         <option key={m}>{m}</option>
                       ))}
                     </select>
+                    {mode === '综合' && selectedBasis && (
+                      <label>
+                        综合依据
+                        <select
+                          aria-label="综合依据"
+                          value={selectedBasis[0]}
+                          onChange={(e) => chooseBasis(e.target.value)}
+                        >
+                          {groups.map(([key, g], index) => (
+                            <option key={key} value={key}>
+                              第{index + 1}组 · {g.label} · {g.parts} 批
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     {mode !== '综合' && (
                       <>
                         <label>

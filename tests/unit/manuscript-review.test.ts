@@ -32,3 +32,17 @@ it('空段隔开重复内容，纯空白段仍能定位隐藏字符且排版不�
   ]);
   expect(reviewText(lines, 'trim')).toEqual([]);
 });
+
+it('选区落在段中时保留词间空格，不插入段首缩进', () => {
+  const partial = { from: 4, text: ' 甲 Ｂ ', locked: false, partialStart: true, partialEnd: true };
+  for (const mode of ['trim', 'indent', 'check'] as const)
+    expect(reviewText([partial], mode)).toEqual([]);
+  expect(reviewText([partial], 'width')[0]?.after).toBe(' 甲 B ');
+  expect(reviewText([{ ...partial, partialStart: false }], 'indent')[0]?.after).toBe('　　甲 Ｂ ');
+  expect(reviewText([{ ...partial, partialEnd: false }], 'trim')[0]?.after).toBe(' 甲 Ｂ');
+});
+it('角引号嵌套中保留锁定段的未配对符号位置', () => {
+  const line = { from: 2, text: '「他说『甲』」〔注〕(a)[b]〈书〉', locked: true };
+  expect(reviewText([line])).toEqual([]);
+  expect(reviewText([{ ...line, text: '「甲』' }]).map((x) => x.from)).toEqual([2, 4]);
+});

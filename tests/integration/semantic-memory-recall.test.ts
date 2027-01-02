@@ -187,6 +187,21 @@ describe('bounded semantic candidates and evidence authority (injected selector,
       expect(lookup('来客').passages).toHaveLength(0);
       expect(lookup('凭证').passages[0]?.text).toBe(f.examples[0]!.text);
       expect(lookup('未来揭晓').passages).toHaveLength(0);
+      const insert = f.db.prepare('INSERT INTO version_blocks VALUES(?,?,?,?,?)');
+      for (let index = 0; index < 10; index++) {
+        const value = '远山钟声' + index;
+        insert.run(
+          f.ids[index === 9 ? 1 : 0]!.versionId,
+          randomUUID(),
+          index + 2,
+          value,
+          digest(value),
+        );
+      }
+      const hits = lookup('远山钟声').passages;
+      expect(hits).toHaveLength(8);
+      expect(hits.slice(0, 2).map((p) => p.chapterId)).toEqual(f.ids.slice(0, 2).map((v) => v.id));
+      expect(new Set(hits.map((p) => p.id)).size).toBe(8);
       f.db.exec('UPDATE chapters SET final_version_id=NULL WHERE order_key=1');
       expect(lookup('阿远').passages).toHaveLength(0);
       expect(lookup('信物').passages).toHaveLength(0);

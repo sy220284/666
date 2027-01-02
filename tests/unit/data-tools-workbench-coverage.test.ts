@@ -380,6 +380,7 @@ describe('DataToolsWorkbench coverage', () => {
     expect(adapter.textIo.exportVersions).toHaveBeenCalledWith(
       expect.objectContaining({ versionIds: ['v1000'] }),
     );
+    expect(text(renderer.root)).toContain('当前格式已导出 1 / 2 批');
     expect(recordPublication).not.toHaveBeenCalled();
     await act(async () => renderer.unmount());
   });

@@ -1,4 +1,4 @@
-import { comparisons } from './study-guides.js';
+import { comparisons, reportGroups } from './study-guides.js';
 import { TraceBoard, TraceEditor } from './study-traces.js';
 import { useState } from 'react';
 import type { StudyItem, StudyReport, StudyAction, StudyResponse } from '@worldforge/contracts';
@@ -8,6 +8,9 @@ import { counts } from './market.js';
 export function StudyCompare({ items }: { items: StudyItem[] }) {
   const [ids, set] = useState<string[]>([]);
   const [query, filter] = useState('');
+  const [group, selectGroup] = useState('');
+  const groups = reportGroups(items, ids);
+  const active = groups.find(([key]) => key === group) ?? groups[0];
   const books = items.filter((i) => i.payload.kind === 'book');
   const ignored = new Set(
     items.flatMap((x) =>
@@ -20,7 +23,10 @@ export function StudyCompare({ items }: { items: StudyItem[] }) {
     .filter((i) => ids.includes(i.id))
     .map((i) => {
       const reports = items.flatMap((x) =>
-        x.payload.kind === 'report' && x.payload.origin.id === i.id && x.payload.mode !== '综合'
+        x.payload.kind === 'report' &&
+        x.payload.origin.id === i.id &&
+        x.payload.analysisKey === active?.[0] &&
+        !x.payload.material
           ? [{ ...x.payload, reportId: x.id }]
           : [],
       );
@@ -45,7 +51,7 @@ export function StudyCompare({ items }: { items: StudyItem[] }) {
     <section>
       <h3>多书对照与自己的作品复盘</h3>
       <p>
-        每段取最新一次分析，排除作者已忽略的标记。情绪值为正负提示字数量差，只用于定位原文。仅在有覆盖的范围内比较。
+        按相同模式、深度、连接设置与关注点对照，排除作者已忽略的标记。情绪值为正负提示字数量差，只用于定位原文。仅在有覆盖的范围内比较。
       </p>
       {books.map((i) => (
         <label key={i.id}>
@@ -57,12 +63,28 @@ export function StudyCompare({ items }: { items: StudyItem[] }) {
           {i.title}
         </label>
       ))}
+      {active && (
+        <label>
+          对照依据
+          <select
+            aria-label="对照依据"
+            value={active[0]}
+            onChange={(e) => selectGroup(e.target.value)}
+          >
+            {groups.map(([key, g], index) => (
+              <option key={key} value={key}>
+                第{index + 1}组 · {g.label} · {g.sources.size} 本
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         按分析维度或观察筛选
         <input value={query} onChange={(e) => filter(e.target.value)} />
       </label>
-      {rows.length < 2 ? (
-        <p>请选择至少两本已有报告的作品。</p>
+      {rows.filter((row) => row.sequence.length).length < 2 ? (
+        <p>请选择至少两本已有报告的作品，并确保至少两本使用同一组分析设置。</p>
       ) : (
         <>
           <p>

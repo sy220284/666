@@ -2,6 +2,8 @@ export interface ReviewLine {
   text: string;
   from: number;
   locked: boolean;
+  partialStart?: boolean;
+  partialEnd?: boolean;
 }
 export interface ReviewItem {
   label: string;
@@ -22,11 +24,17 @@ export function reviewText(
     ['（', '）'],
     ['【', '】'],
     ['《', '》'],
+    ['「', '」'],
+    ['『', '』'],
+    ['〈', '〉'],
+    ['〔', '〕'],
+    ['(', ')'],
+    ['[', ']'],
   ]);
   const closing = new Set(pairs.values());
   const stack: { close: string; item: ReviewItem }[] = [];
   let previous = '';
-  for (const { text, from, locked } of lines) {
+  for (const { text, from, locked, partialStart, partialEnd } of lines) {
     const trimmed = text.trim();
     const add = (label: string, start: number, end: number, after?: string) => {
       const item = {
@@ -41,22 +49,26 @@ export function reviewText(
     };
     if (format !== 'check') {
       if (!trimmed) continue;
+      const left = partialStart ? text : text.trimStart();
+      const edges = partialEnd ? left : left.trimEnd();
       const after =
         format === 'indent'
-          ? '　　' + trimmed
+          ? (partialStart ? '' : '　　') + edges
           : format === 'width'
             ? text.replace(/[０-９Ａ-Ｚａ-ｚ]/gu, (char) =>
                 String.fromCharCode(char.charCodeAt(0) - 0xfee0),
               )
-            : trimmed;
+            : edges;
       if (text !== after) add('排版', 0, text.length, after);
       continue;
     }
-    if (trimmed && trimmed === previous) add('相邻段落重复', 0, text.length);
-    previous = trimmed;
+    if (!partialStart && !partialEnd && trimmed && trimmed === previous)
+      add('相邻段落重复', 0, text.length);
+    previous = partialStart || partialEnd ? '' : trimmed;
     for (const match of text.matchAll(/[\u200b\ufeff\u00ad]|[ \t\u3000]+$/gu))
-      add('不可见字符或段尾空格', match.index, match.index + match[0].length);
-    for (const match of text.matchAll(/[“”‘’（）【】《》]/gu)) {
+      if (!partialEnd || /[\u200b\ufeff\u00ad]/u.test(match[0]))
+        add('不可见字符或段尾空格', match.index, match.index + match[0].length);
+    for (const match of text.matchAll(/[“”‘’（）【】《》「」『』〈〉〔〕()[\]]/gu)) {
       const char = match[0];
       const close = pairs.get(char);
       if (close)

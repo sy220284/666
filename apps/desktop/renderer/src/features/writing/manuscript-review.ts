@@ -27,10 +27,7 @@ export function reviewText(
   const stack: { close: string; item: ReviewItem }[] = [];
   let previous = '';
   for (const { text, from, locked } of lines) {
-    if (!text.trim()) {
-      previous = '';
-      continue;
-    }
+    const trimmed = text.trim();
     const add = (label: string, start: number, end: number, after?: string) => {
       const item = {
         label,
@@ -43,19 +40,20 @@ export function reviewText(
       items.push(item);
     };
     if (format !== 'check') {
+      if (!trimmed) continue;
       const after =
         format === 'indent'
-          ? '　　' + text.trim()
+          ? '　　' + trimmed
           : format === 'width'
             ? text.replace(/[０-９Ａ-Ｚａ-ｚ]/gu, (char) =>
                 String.fromCharCode(char.charCodeAt(0) - 0xfee0),
               )
-            : text.trim();
+            : trimmed;
       if (text !== after) add('排版', 0, text.length, after);
       continue;
     }
-    if (text.trim() === previous) add('相邻段落重复', 0, text.length);
-    previous = text.trim();
+    if (trimmed && trimmed === previous) add('相邻段落重复', 0, text.length);
+    previous = trimmed;
     for (const match of text.matchAll(/[\u200b\ufeff\u00ad]|[ \t\u3000]+$/gu))
       add('不可见字符或段尾空格', match.index, match.index + match[0].length);
     for (const match of text.matchAll(/[“”‘’（）【】《》]/gu)) {

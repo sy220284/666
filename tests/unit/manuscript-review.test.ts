@@ -18,3 +18,17 @@ describe('当前稿本地核对', () => {
     expect(reviewText(lines)[0]?.from).toBe(10);
   });
 });
+
+it('空段隔开重复内容，纯空白段仍能定位隐藏字符且排版不改空段', () => {
+  const lines = [
+    { from: 1, text: '相同', locked: false },
+    { from: 5, text: '', locked: false },
+    { from: 7, text: '相同', locked: false },
+    { from: 11, text: '\ufeff  ', locked: true },
+  ];
+  expect(reviewText(lines).map(({ from, to, locked }) => [from, to, locked])).toEqual([
+    [11, 12, true],
+    [12, 14, true],
+  ]);
+  expect(reviewText(lines, 'trim')).toEqual([]);
+});

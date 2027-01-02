@@ -32,7 +32,11 @@ export function ManuscriptTools({
     }
     const lines: ReviewLine[] = [];
     doc.forEach((block, pos) => {
-      if (!block.isTextblock) return;
+      if (!block.isTextblock || block.content.size === 0) {
+        // Preserve paragraph boundaries when checking for adjacent duplicates.
+        lines.push({ text: '', from: pos, locked: false });
+        return;
+      }
       const start = pos + 1;
       const from = selection ? Math.max(start, range.from) : start;
       const to = selection

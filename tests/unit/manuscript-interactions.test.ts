@@ -70,6 +70,27 @@ const click = (label: string) => invoke(find('button', label));
 const input = (type: string, value: string) =>
   invoke(find(type), 'onChange', { target: { value }, currentTarget: { value } });
 const status = () => find('p').children.join('');
+it('空行和分隔线两侧的正文不算相邻重复', async () => {
+  const line = (text: string) => ({
+    isTextblock: true,
+    attrs: {},
+    content: { size: text.length },
+    textBetween: () => text,
+  });
+  const blocks = [line('甲'), line(''), line('甲'), { isTextblock: false }, line('甲'), line('甲')];
+  const doc = {
+    forEach: (fn: (node: unknown, pos: number) => void) =>
+      blocks.forEach((item, index) => fn(item, index * 3)),
+  };
+  const editor = { current: contractInput<Editor>({ state: { doc, selection: { empty: true } } }) };
+  await render(
+    createElement(ManuscriptTools, { editor, close: vi.fn(), disabled: false, readOnly: false }),
+  );
+  await click('检查文字');
+  expect(status()).toBe('发现 1 处可核对内容');
+  expect(find('button', '相邻段落重复')).toBeDefined();
+});
+
 it('预览仅修改未锁定段，原文变化须重新核对，支持选区及分页', async () => {
   const tr = { docChanged: true, insertText: vi.fn() };
   const dispatch = vi.fn();

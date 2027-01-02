@@ -130,3 +130,22 @@ export async function assertAccessibleSurface(page: Page, label: string): Promis
     await expect(dialog, `${label}: visible dialog ${index + 1}`).toHaveAccessibleName(/\S/u);
   }
 }
+
+/** Assert the system accessibility preference independently of the rendered CSS. */
+export async function assertStudyBackdrop(page: Page, highContrast: boolean) {
+  const art = page.locator('[data-react-shell] > .study-backdrop');
+  await expect(art).toHaveCount(1);
+  const reduced = await page.evaluate(
+    () =>
+      window.matchMedia('(forced-colors: active)').matches ||
+      window.matchMedia('(prefers-reduced-transparency: reduce)').matches,
+  );
+  if (highContrast || reduced) {
+    await expect(art).toHaveCSS('display', 'none');
+    await expect(art).toBeHidden();
+    expect(await art.boundingBox()).toBeNull();
+  } else {
+    await expect(art).toBeVisible();
+  }
+  return { art, visible: !highContrast && !reduced };
+}

@@ -133,3 +133,30 @@ jobs:
           );
           if (!maintenance.ok) throw new Error(`Cannot request verified snapshot maintenance: ${maintenance.status}`);
           NODE
+
+  request-stable-release:
+    needs: main-verification
+    if: >-
+      needs.main-verification.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      github.sha == inputs.expected_sha &&
+      github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+      - name: Request stable release only on a verified version increase
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/auto-release.mjs

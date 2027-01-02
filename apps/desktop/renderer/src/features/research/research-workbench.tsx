@@ -20,6 +20,7 @@ import { authorErrorSummary } from '../../presentation/author-error-message.js';
 import { useUnsavedChangesGuard } from '../../runtime/unsaved-changes.js';
 import type { AuthorNavigationTarget } from '../../shell/navigation-target.js';
 import { useRendererUiStore } from '../../state/ui-store.js';
+import { CreativeStudy } from './creative-study.js';
 import { useResearchTargetOptions } from './research-target-options.js';
 
 interface ResearchEditingSnapshot {
@@ -98,6 +99,7 @@ export function ResearchWorkbench({
   onReturn,
   onClose,
 }: ResearchWorkbenchProps) {
+  const [studyOpen, setStudyOpen] = useState(false);
   const returnLocation = useRendererUiStore((state) => state.returnLocation);
   const [catalog, setCatalog] = useState<ResearchCatalog | null>(null);
   const [editingSnapshot, setEditingSnapshot] = useState<ResearchEditingSnapshot | null>(null);
@@ -543,6 +545,15 @@ export function ResearchWorkbench({
   const Container = embedded ? 'section' : 'main';
   return (
     <Container className="workspace-page research-workbench" data-testid="research-workbench">
+      {studyOpen && !readOnly && catalog && (
+        <CreativeStudy
+          key={projectId}
+          bridge={bridge}
+          projectId={projectId}
+          attachments={catalog.attachments}
+          close={() => setStudyOpen(false)}
+        />
+      )}
       {returnLocation && onReturn ? (
         <section className="feature-card navigation-return" data-navigation-return role="status">
           <span>已从来源页面打开研究资料。</span>
@@ -569,6 +580,13 @@ export function ResearchWorkbench({
           <p>仅勾选的笔记或附件会作为本次参考，关联到章节不会自动选用。</p>
         </div>
         <div className="button-row">
+          <button
+            type="button"
+            disabled={readOnly || pending !== null || !catalog}
+            onClick={() => setStudyOpen(true)}
+          >
+            创作研究
+          </button>
           <button
             type="button"
             className="quiet-button"

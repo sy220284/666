@@ -137,6 +137,7 @@ export const PROJECT_OPERATION_SEMANTICS = {
   [IDEA_CAPSULE_COMMANDS.setStatus]: 'mutation',
   [IDEA_CAPSULE_COMMANDS.previewConversion]: 'query',
   [IDEA_CAPSULE_COMMANDS.applyConversion]: 'mutation',
+  [RESEARCH_COMMANDS.study]: 'mutation',
   [RESEARCH_COMMANDS.list]: 'query',
   [RESEARCH_COMMANDS.createNote]: 'mutation',
   [RESEARCH_COMMANDS.updateNote]: 'mutation',

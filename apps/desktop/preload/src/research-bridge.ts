@@ -1,5 +1,7 @@
 import {
   RESEARCH_COMMANDS,
+  StudyCommandSchema,
+  StudyResultSchema,
   RESEARCH_IPC_CHANNELS,
   ResearchAddLinkCommandSchema,
   ResearchAttachmentPreviewResultSchema,
@@ -20,6 +22,14 @@ import { contextBridge } from 'electron';
 import { invokeCommand } from './bridge-runtime.js';
 
 const researchBridge: ResearchBridge = {
+  study: (input) =>
+    invokeCommand(
+      RESEARCH_IPC_CHANNELS.study,
+      StudyCommandSchema,
+      StudyResultSchema,
+      RESEARCH_COMMANDS.study,
+      input,
+    ),
   list: (input) =>
     invokeCommand(
       RESEARCH_IPC_CHANNELS.list,

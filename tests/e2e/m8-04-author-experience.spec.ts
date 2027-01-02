@@ -1,3 +1,4 @@
+import { openAuthorCommand } from './author-shell-navigation.js';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -172,5 +173,53 @@ test('写作辅助精准跳转场景节拍并恢复来源位置与焦点', async
     });
   } finally {
     await closeGracefully(application);
+  }
+});
+
+test('普通模式从已保存稿拆书，核对证据并重开报告', async () => {
+  test.setTimeout(90000);
+  const userDataPath = await mkdtemp(path.join(tmpdir(), 'worldforge-study-'));
+  temporaryDirectories.push(userDataPath);
+  const folder = path.join(userDataPath, 'works');
+  await mkdir(folder);
+  const app = await launch(userDataPath, folder);
+  try {
+    const page = await app.firstWindow();
+    await page.waitForFunction(() => document.body.dataset.rendererReady === 'true');
+    await page.locator('[data-create-project]').click();
+    await page.locator('[data-project-name]').fill('研究与写作隔离');
+    await page.locator('[data-confirm-create-project]').click();
+    const editor = page.locator('[data-draft-content]');
+    await editor.click();
+    const passage = '窗前的灯亮了，她却决定留在河岸。';
+    await page.keyboard.insertText(passage);
+    await expect(editor).toContainText(passage);
+    await expect(page.locator('[data-draft-state]')).toContainText('自动保存完成', {
+      timeout: 15000,
+    });
+    await openAuthorCommand(page, 'route.research', '研究资料');
+    const open = page.getByRole('button', { name: '创作研究', exact: true });
+    await open.click();
+    const dialog = page.getByRole('dialog', { name: '创作研究' });
+    const click = async (name: string) => dialog.getByRole('button', { name, exact: true }).click();
+    await expect(dialog.getByRole('button', { name: '扫榜中心' })).toHaveCount(0);
+    await click('保存本书快照');
+    await click('预览起章');
+    await expect(dialog).toContainText(passage);
+    await click('开始或续跑');
+    await expect(dialog).toContainText('拆书与市场报告 · 1 份');
+    await click('返回资料');
+    await open.click();
+    await click('研究报告');
+    const report = dialog.locator('summary').filter({ hasText: '本地统计' }).first();
+    await report.click();
+    await dialog
+      .getByRole('button', { name: '核对「' + passage + '」' })
+      .first()
+      .click();
+    await expect(dialog).toContainText('【' + passage + '】');
+    await click('返回资料');
+  } finally {
+    await closeGracefully(app);
   }
 });

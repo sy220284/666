@@ -12,6 +12,7 @@ import {
   type CoreProjectResult,
 } from '@worldforge/contracts';
 
+import { runStudy } from './study/service.js';
 import { mixesWholeBookFinalsWithOtherVersions } from './export-selection-guard.js';
 import { ImportExportServiceError } from './import-export.js';
 import type { UtilityProjectServices } from './utility-project-services.js';
@@ -92,6 +93,17 @@ export async function routeContentProjectOperation(
       return success(
         operation.operation,
         await services.versions.restore(requestId, operation.input),
+      );
+    case RESEARCH_COMMANDS.study:
+      return success(
+        operation.operation,
+        await runStudy(
+          services,
+          requestId,
+          operation.input,
+          operation.provider,
+          operation.credential,
+        ),
       );
     case RESEARCH_COMMANDS.list:
       return success(operation.operation, services.research.list(operation.input));

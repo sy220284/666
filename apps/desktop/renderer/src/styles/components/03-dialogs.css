@@ -428,3 +428,78 @@
     }
   }
 }
+
+@layer components {
+  .creative-study {
+    width: min(1120px, 94vw);
+    height: min(880px, 90vh);
+    margin: auto;
+    padding: 0 24px 24px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 16px;
+    color: var(--color-text-primary);
+    background: var(--color-bg-paper);
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  .creative-study::backdrop {
+    background: color-mix(in srgb, var(--color-nav-bg) 50%, transparent);
+  }
+  .creative-study > header {
+    position: sticky;
+    top: 0;
+    padding: 16px 0 4px;
+    z-index: 1;
+    background: var(--color-bg-paper);
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .creative-study fieldset {
+    padding: 12px 0;
+    min-inline-size: 0;
+    border: none;
+  }
+  .creative-study .button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .creative-study .study-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+    gap: 24px;
+  }
+  .creative-study button[aria-pressed='true'] {
+    color: var(--color-on-accent);
+    background: var(--color-accent-primary);
+  }
+  .creative-study :is(input, select, textarea, button) {
+    max-width: 100%;
+  }
+  .creative-study input[type='number'] {
+    width: 7em;
+  }
+  .creative-study textarea {
+    display: block;
+    width: 100%;
+    margin-block: 6px;
+  }
+  .creative-study table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .creative-study :is(th, td) {
+    text-align: left;
+    padding: 8px;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .creative-study summary {
+    cursor: pointer;
+    padding-block: 10px;
+    color: var(--color-accent-primary);
+  }
+  .creative-study p {
+    white-space: pre-wrap;
+    line-height: 1.65;
+  }
+}

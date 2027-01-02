@@ -91,7 +91,18 @@ function source(db: DatabaseSync, list: StudyItem[], action: Analysis) {
           '第' +
           n.ordinal +
           '章 · ' +
-          n.findings.map((f) => f.angle + ' ' + f.observation + ' ' + f.quote).join(' / '),
+          n.findings
+            .map(
+              (f) =>
+                f.angle +
+                ' ' +
+                f.observation +
+                ' ' +
+                (f.event ? JSON.stringify(f.event) : '') +
+                ' ' +
+                f.quote,
+            )
+            .join(' / '),
       )
       .join('\n');
     return { text, hash: digest(text), title: item.title };
@@ -104,7 +115,7 @@ function source(db: DatabaseSync, list: StudyItem[], action: Analysis) {
   };
 }
 function analysisKey(a: Analysis) {
-  return digest(JSON.stringify(['study.analysis', 2, a.provider, a.commercial, a.focus, a.mode]));
+  return digest(JSON.stringify(['study.analysis', 3, a.provider, a.commercial, a.focus, a.mode]));
 }
 function sameSample(r: StudyReport, a: Analysis, hash: string) {
   return (
@@ -122,7 +133,7 @@ function sameSample(r: StudyReport, a: Analysis, hash: string) {
 function authorize(action: StudyAction, enabled: boolean) {
   if (
     !enabled &&
-    (['fetch', 'watch', 'snapshot'].includes(action.type) ||
+    (['fetch', 'watch', 'snapshot', 'benchmark'].includes(action.type) ||
       ('commercial' in action && action.commercial))
   )
     reject('Web mode required');
@@ -168,6 +179,32 @@ export async function runStudy(
         if (item.payload.kind === 'report' && item.payload.mode !== '综合')
           invalidateSummaries(db, id, item.payload.origin.id, item.commercial);
         removeStudy(db, id, item);
+      });
+    case 'benchmark':
+      return write((db, s) => {
+        const snapshot = requireItem(s.items, action.snapshot);
+        const book = requireItem(s.items, action.book);
+        if (
+          snapshot.payload.kind !== 'snapshot' ||
+          book.payload.kind !== 'book' ||
+          book.payload.own
+        )
+          reject('Invalid benchmark');
+        const entry = snapshot.payload.entries.find((e) => e.rank === action.rank);
+        if (!entry) reject('Rank not found');
+        const previous = s.items.find(
+          (i) =>
+            i.payload.kind === 'benchmark' &&
+            i.payload.snapshot.id === snapshot.id &&
+            i.payload.rank === entry.rank,
+        );
+        if (previous) reject('Already linked');
+        save(db, id, entry.title, true, {
+          kind: 'benchmark',
+          snapshot: action.snapshot,
+          rank: action.rank,
+          bookId: book.id,
+        });
       });
     case 'trace':
       return write((db, s) => {
@@ -337,7 +374,7 @@ export async function runStudy(
                 usage = { input, output };
               },
             )
-          : observe(body, commercial, ordinal, mode, start);
+          : observe(body, commercial, ordinal, mode, start, !more);
       const result = await ws.writeProject(
         requestId,
         id,

@@ -1,3 +1,4 @@
+import { traceRows, threads } from './study-guides.js';
 import { useState } from 'react';
 import type { StudyAction, StudyItem, StudyReport, StudyResponse } from '@worldforge/contracts';
 import { refOf } from './study-methods.js';
@@ -38,6 +39,7 @@ export function TraceEditor({
           phase: '事件',
           storyOrder: report.ordinal,
           emotion: 0,
+          ...f.event,
           decision: '待核对',
           comment: '',
         },
@@ -139,25 +141,7 @@ export function TraceBoard({
 }) {
   const [filter, set] = useState('');
   const [story, order] = useState(false);
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const rows = items
-    .flatMap((i) => {
-      const t = i.payload;
-      if (t.kind !== 'trace') return [];
-      const r = byId.get(t.origin.id)?.payload;
-      if (r?.kind !== 'report' || (book && book !== r.origin.id)) return [];
-      const f = r.findings[t.index];
-      if (!f || ![t.actor, t.thread, t.decision, t.phase].some((v) => v.includes(filter)))
-        return [];
-      return [{ i, t, r, f, title: byId.get(r.origin.id)?.title }];
-    })
-    .sort(
-      (a, b) =>
-        a.r.origin.id.localeCompare(b.r.origin.id) ||
-        (story ? a.t.storyOrder - b.t.storyOrder : 0) ||
-        a.r.ordinal - b.r.ordinal ||
-        a.f.offset - b.f.offset,
-    );
+  const rows = traceRows(items, book, filter, story);
   return (
     <details>
       <summary>因果、人物、伏笔与情绪复盘 · {rows.length}</summary>
@@ -168,9 +152,30 @@ export function TraceBoard({
         onChange={(e) => set(e.target.value)}
       />
       <button onClick={() => order(!story)}>{story ? '按叙述顺序' : '按故事顺序'}</button>
-      <p>以下为作者标记。按同名线索串联，筛选后仅展示匹配记录。</p>
-      {rows.map(({ i, t, r, f, title }) => (
-        <article key={i.id} className="feature-card">
+      <p>同书同名线索按所选顺序串联。模型推测可在报告中核对和修订。筛选后仅展示匹配记录。</p>
+      {threads(rows).map((g) => (
+        <section key={g.key}>
+          <strong>
+            {g.title} · {g.name}
+          </strong>
+          <p>
+            {g.path} {g.pending ? ' · 当前范围未见回收或兑现' : ''}
+          </p>
+          <svg
+            width="240"
+            height="55"
+            viewBox="-2 0 104 24"
+            role="img"
+            aria-label={'情绪变化 ' + g.emotions}
+          >
+            <path d="M0 12H100" stroke="currentColor" strokeWidth=".3" />
+            <polyline points={g.curve} fill="none" stroke="currentColor" strokeWidth="1" />
+          </svg>
+          <p>{g.emotions}</p>
+        </section>
+      ))}
+      {rows.map(({ i, t, r, f, title, key, proposed }) => (
+        <article key={key} className="feature-card">
           <strong>
             {title} · 第{r.ordinal}章 · 故事顺序 {t.storyOrder} · {t.thread} · {t.phase}
           </strong>
@@ -182,7 +187,11 @@ export function TraceBoard({
             {t.emotion} · {t.decision} {t.comment}
           </p>
           <button onClick={() => void locate(r, f.offset, f.quote)}>原文 · {f.quote}</button>
-          <button onClick={() => remove(i)}>删除标记</button>
+          {proposed ? (
+            <span>模型推测 · 待核对</span>
+          ) : (
+            <button onClick={() => remove(i)}>删除标记</button>
+          )}
         </article>
       ))}
     </details>

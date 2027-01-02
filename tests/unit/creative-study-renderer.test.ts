@@ -45,7 +45,7 @@ afterEach(async () => {
   tree = undefined;
   vi.unstubAllGlobals();
 });
-async function render(commercial: boolean, connected = false) {
+async function render(commercial: boolean, connected = false, fault = '') {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('window', { setInterval, clearInterval, confirm: () => true });
   const body = '他停住了。';
@@ -55,8 +55,34 @@ async function render(commercial: boolean, connected = false) {
   const requests: StudyAction[] = [];
   const study = async ({ action: a }: { action: StudyAction }) => {
     requests.push(a);
+    if (fault === 'network' && a.type === 'fetch') return { state: 'failure' };
+    if (fault === 'network' && a.type === 'analyse')
+      return { state: 'failure', error: { code: 'RESEARCH_INVALID', message: '分析失败' } };
+    if (fault === 'network' && a.type === 'own') throw new Error('offline');
+    if (fault === 'network' && a.type === 'import') return { state: 'cancelled' };
+    if (a.type === 'snapshot') entries.unshift(record('市场', a.snapshot, true));
+    if (a.type === 'watch')
+      entries.unshift(record(a.feed, { kind: 'watch', feed: a.feed, interval: a.interval }, true));
+    if (a.type === 'benchmark')
+      entries.unshift(
+        record(
+          '对标',
+          { kind: 'benchmark', snapshot: a.snapshot, rank: a.rank, bookId: a.book.id },
+          true,
+        ),
+      );
+    if (a.type === 'remove') {
+      const ix = entries.findIndex((i) => i.id === a.item.id);
+      if (ix >= 0) entries.splice(ix, 1);
+    }
     const data: StudyResponse = { commercial, items: [...entries] };
-    if (a.type === 'read') data.chapter = { body, title: '第一章', digest, ordinal: 1 };
+    if (a.type === 'read')
+      data.chapter = {
+        body,
+        title: '第一章',
+        digest: fault === 'stale' ? '0'.repeat(64) : digest,
+        ordinal: 1,
+      };
     if (a.type === 'analyse') {
       const row = record(
         '分析',
@@ -67,7 +93,7 @@ async function render(commercial: boolean, connected = false) {
           part: 1,
           mode: a.mode,
           digest,
-          material: '',
+          material: a.mode === '扫榜' ? '他停住了' : '',
           sampleStart: 0,
           analysisKey: digest,
           model: '本地统计',
@@ -94,13 +120,14 @@ async function render(commercial: boolean, connected = false) {
       );
       entries.unshift(row);
       data.items = [row];
+      if (fault === 'pause') data.nextPart = 2;
     }
     if (a.type === 'trace') {
       entries.unshift(record(a.trace.thread, a.trace));
       data.items = [...entries];
     }
     if (a.type === 'method') data.items = [record(a.title, a.method, a.commercial), ...entries];
-    if (a.type === 'snapshot') data.items = [record('市场', a.snapshot, true), ...entries];
+
     return { state: 'success', data };
   };
   const bridge = contractInput<RendererBridgeAdapter>({
@@ -316,4 +343,109 @@ it('市场分组、追踪、选题和订阅', async () => {
   await p.click('勾选前百本');
   await p.click('用样本构思选题');
   expect(p.content()).toContain('选题对照');
+});
+it('同榜连续两期分开计算，筛选与参考书关联后打开对应书籍', async () => {
+  const p = await render(true);
+  await p.click('扫榜中心');
+  const file = p.controls('input').find((n) => n.props.type === 'file')!;
+  await p.fire(file, 'onChange', { target: { files: [] } });
+  expect(p.content()).toContain('八兆');
+  await p.fire(file, 'onChange', {
+    target: {
+      files: [
+        {
+          size: 2,
+          text: async () => {
+            throw new Error('read');
+          },
+        },
+      ],
+    },
+  });
+  expect(p.content()).toContain('读取文件失败');
+  for (const [date, order] of [
+    ['2026-10-01', '甲乙丙丁'],
+    ['2026-11-01', '乙甲丙戊'],
+  ] as const) {
+    await p.change('input', '日期', date);
+    const rows = Array.from(order, (k, i) =>
+      [i + 1, k, '某', '文学', '群像', 100, '新人', '2026-09-30', '一句', '收藏', 0].join(','),
+    ).join('\n');
+    await p.fire(file, 'onChange', {
+      target: { files: [{ size: rows.length, text: async () => rows }] },
+    });
+    await p.click('保存快照');
+  }
+  expect(p.content()).toContain('持平');
+  expect(p.content()).toContain('上升 1');
+  expect(p.content()).toContain('下降 1');
+  expect(p.content()).toContain('新出现');
+  await p.change('input', '最低字数', '10');
+  await p.change('input', '最高字数', '300');
+  await p.change('input', '发布不早于', '2026-01-01');
+  await p.change('input', '追踪书名或作者', '甲');
+  await p.check(0);
+  const ref = p.find('select', '关联参考书');
+  const option = p.controls('option').find((n) => text(n) === '参考')!;
+  await p.fire(ref, 'onChange', { target: { value: option.props.value } });
+  await p.click('确认关联');
+  expect(p.requests.at(-1)?.type).toBe('benchmark');
+  await p.click('解除关联');
+  await p.click('确认关联');
+  await p.click('进入拆书');
+  expect(p.content()).toContain('预览起章');
+  await p.click('扫榜中心');
+  await p.check(0);
+  await p.click('分析已选作品');
+  await p.click('核对「他停住了」');
+  expect(p.content()).toContain('本批材料');
+});
+it('来源失效和请求失败不覆盖正文或提示虚假的成功', async () => {
+  const p = await render(true, true, 'network');
+  await p.click('导入参考书');
+  expect(p.content()).toContain('操作未完成');
+  await p.click('保存本书快照');
+  expect(p.content()).toContain('已保存的结果仍可使用');
+  await p.click('开始或续跑');
+  expect(p.content()).toContain('本批未能完成');
+  await p.click('扫榜中心');
+  await p.click('读取公开榜单');
+  expect(p.content()).toContain('保留历史快照');
+  await p.click('允许定期更新');
+  await p.click('停止更新 起点新书 · 每 24 小时');
+  expect(p.requests.at(-1)?.type).toBe('remove');
+});
+it('对比多个章节报告，过滤来源，拒绝定位变更原文', async () => {
+  const p = await render(false, false, 'stale');
+  await p.click('开始或续跑');
+  await p.click('核对「他停住了」');
+  expect(p.content()).toContain('未能核对出处');
+  await p.change('select', '报告来源', 'missing');
+  expect(p.content()).toContain('0 份');
+  await p.click('参考书库');
+  await p.click('开始或续跑');
+  await p.click('参考书库');
+  await p.click('已保存稿 · 1 章');
+  await p.click('开始或续跑');
+  await p.click('多书对照');
+  await p.check(0);
+  await p.check(1);
+  expect(p.content()).toContain('参考区间');
+  await p.fire(p.controls('input').at(-1)!, 'onChange', { target: { value: '不存在' } });
+  await p.fire(p.controls('input')[0]!, 'onChange', { target: { checked: false } });
+  expect(p.content()).toContain('请选择至少两本');
+});
+it('模型批次达到作者上限后暂停', async () => {
+  const p = await render(true, true, 'pause');
+  await p.change('select', '分析方式', 'local');
+  const numbers = p.controls('input').filter((n) => n.props.type === 'number');
+  await p.fire(numbers[0]!, 'onChange', { target: { value: '0' } });
+  await p.click('开始或续跑');
+  expect(p.content()).toContain('请检查章节范围');
+  await p.fire(numbers[0]!, 'onChange', { target: { value: '1' } });
+  await p.fire(numbers[1]!, 'onChange', { target: { value: '1024' } });
+  await p.click('开始或续跑');
+  await p.click('确认继续');
+  expect(p.requests.filter((x) => x.type === 'analyse')).toHaveLength(1);
+  expect(p.content()).toContain('已暂停');
 });

@@ -1,7 +1,7 @@
 CREATE TABLE creative_studies (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('book','report','snapshot','method','watch','trace')),
+  kind TEXT NOT NULL CHECK (kind IN ('book','report','snapshot','method','watch','trace','benchmark')),
   commercial INTEGER NOT NULL CHECK (commercial IN (0,1)),
   title TEXT NOT NULL,
   revision TEXT NOT NULL,

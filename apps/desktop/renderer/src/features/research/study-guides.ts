@@ -74,3 +74,92 @@ export function comparisons(
     return { a, points, missing, range, advice };
   });
 }
+
+type ChapterTrace = Extract<StudyItem['payload'], { kind: 'trace' }>;
+type Report = Extract<StudyItem['payload'], { kind: 'report' }>;
+type Point = {
+  i: StudyItem;
+  t: ChapterTrace;
+  r: Report;
+  f: Report['findings'][number];
+  title: string;
+  key: string;
+  proposed: boolean;
+};
+export function traceRows(items: StudyItem[], book: string, filter: string, story: boolean) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const confirmed = new Map<string, StudyItem>();
+  for (const item of items)
+    if (item.payload.kind === 'trace')
+      confirmed.set(item.payload.origin.id + ':' + item.payload.index, item);
+  const rows: Point[] = [];
+  for (const report of items) {
+    const r = report.payload;
+    if (r.kind !== 'report' || r.material || (book && book !== r.origin.id)) continue;
+    r.findings.forEach((f, index) => {
+      const key = report.id + ':' + index;
+      const saved = confirmed.get(key);
+      const t: ChapterTrace | undefined =
+        saved?.payload.kind === 'trace'
+          ? saved.payload
+          : f.event
+            ? {
+                kind: 'trace',
+                origin: { id: report.id, revision: report.revision },
+                index,
+                ...f.event,
+                decision: '待核对',
+                comment: '',
+              }
+            : undefined;
+      if (!t || ![t.actor, t.thread, t.decision, t.phase].some((v) => v.includes(filter))) return;
+      rows.push({
+        i: saved ?? report,
+        t,
+        r,
+        f,
+        title: byId.get(r.origin.id)?.title ?? '来源已变化',
+        key,
+        proposed: !saved,
+      });
+    });
+  }
+  return rows.sort(
+    (a, b) =>
+      a.r.origin.id.localeCompare(b.r.origin.id) ||
+      (story ? a.t.storyOrder - b.t.storyOrder : 0) ||
+      a.r.ordinal - b.r.ordinal ||
+      a.f.offset - b.f.offset,
+  );
+}
+export function threads(rows: Point[]) {
+  const groups = new Map<string, Point[]>();
+  for (const row of rows) {
+    const key = JSON.stringify([row.r.origin.id, row.t.thread, row.i.commercial]);
+    const g = groups.get(key) ?? [];
+    g.push(row);
+    groups.set(key, g);
+  }
+  return [...groups].map(([key, group]) => {
+    const first = group[0]!;
+    const narration = [...group].sort(
+      (a, b) => a.r.ordinal - b.r.ordinal || a.f.offset - b.f.offset,
+    );
+    let pending = false;
+    for (const r of narration) {
+      if (['埋设', '目标'].includes(r.t.phase)) pending = true;
+      if (['回收', '兑现'].includes(r.t.phase)) pending = false;
+    }
+    return {
+      key,
+      title: first.title,
+      name: first.t.thread,
+      pending,
+      path: group.map((x) => '第' + x.r.ordinal + '章 ' + x.t.phase).join(' → '),
+      curve: group
+        .map((x, i) => [(i * 100) / Math.max(1, group.length - 1), 12 - 2 * x.t.emotion].join(','))
+        .join(' '),
+      emotions: group.map((x) => x.t.emotion).join(' → '),
+    };
+  });
+}

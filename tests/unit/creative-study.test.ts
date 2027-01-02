@@ -541,3 +541,136 @@ it('按快照时间比较新人、新书、长篇和组合标签，不推断缺�
     '<a href="/shuku/12/">1</a><a href="/shuku/12/">春日</a><a href="https://other.example/shuku/13/">外站</a>';
   expect(parseFeed('七猫大热', html, scope.date).entries.map((x) => x.title)).toEqual(['春日']);
 });
+it('绑定作者选定的上榜书和授权附件，拒绝串用与重复关联，删榜保留书', async () => {
+  const { db, run, enable } = fixture();
+  const book = (await run({ type: 'import', attachmentId: randomUUID(), update: null })).items[0]!;
+  enable();
+  const snap = (await run({ type: 'snapshot', snapshot: board })).items.find(
+    (x) => x.payload.kind === 'snapshot',
+  )!;
+  const snapshot = { id: snap.id, revision: snap.revision };
+  const link: StudyAction = {
+    type: 'benchmark',
+    snapshot,
+    rank: 1,
+    book: { id: book.id, revision: book.revision },
+  };
+  await expect(run({ ...link, rank: 900 })).rejects.toThrow();
+  await expect(run({ ...link, book: snapshot })).rejects.toThrow();
+  expect((await run(link)).items.some((i) => i.payload.kind === 'benchmark')).toBe(true);
+  await expect(run(link)).rejects.toThrow();
+  db.exec('DELETE FROM project_settings');
+  expect((await run({ type: 'list' })).items).toHaveLength(1);
+  await expect(run(link)).rejects.toThrow();
+  enable();
+  expect((await run({ type: 'remove', item: snapshot })).items.map((i) => i.id)).toEqual([book.id]);
+  db.close();
+});
+it('按证据生成待核对的双时间线，作者修订优先，跨批次不误报章末', async () => {
+  const { traceRows, threads, comparisons } =
+    await import('../../apps/desktop/renderer/src/features/research/study-guides.js');
+  const { db, run } = fixture();
+  const book = (await run({ type: 'import', attachmentId: randomUUID(), update: null })).items[0]!;
+  const reports = [];
+  for (const ordinal of [1, 2]) {
+    const i = (
+      await run({
+        type: 'analyse',
+        origin: { id: book.id, revision: book.revision },
+        ordinal,
+        part: 1,
+        mode: '深度',
+        commercial: false,
+        provider: null,
+        selection: [],
+        focus: '',
+      })
+    ).items[0]!;
+    if (i.payload.kind !== 'report') throw new Error('没有报告');
+    i.payload.findings[0]!.event = {
+      thread: '约定',
+      storyOrder: 3 - ordinal,
+      phase: ordinal === 1 ? '埋设' : '回收',
+      actor: '甲乙',
+      cause: '约定',
+      change: '到达',
+      emotion: ordinal,
+    };
+    reports.push(i);
+  }
+  const rows = traceRows([book, ...reports], book.id, '约定', true);
+  expect(rows.map((x) => x.r.ordinal)).toEqual([2, 1]);
+  expect(threads(rows)[0]?.pending).toBe(false);
+  expect(threads(rows.slice(1))[0]?.pending).toBe(true);
+  const found = rows.map((x) => ({ ...x.f, n: x.r.ordinal }));
+  expect(comparisons([{ i: book, found, sequence: rows }], [found[0]!.angle])[0]?.range).toEqual([
+    100, 100,
+  ]);
+  expect(
+    observe('“我一定要找到你。”', true, 1, '深度', 0, false).map((x) => x.angle),
+  ).not.toContain('章末追读');
+  expect(observe('终于见面', true, 1, '深度', 10000, true).map((x) => x.angle)).toContain(
+    '章末追读',
+  );
+  expect(observe('青'.repeat(39) + '😊，转折', false, 1, '快速', 0)[0]?.quote).toContain('😊');
+  db.close();
+});
+it('百万字完整逐章分析、复用、综合及校验证据', async () => {
+  const { db, run, projectId } = fixture();
+  const sections = Array.from({ length: 250 }, (_, i) => ({
+    title: '第' + (i + 1) + '章',
+    body: '那一年，雨过天晴。他为了赶路决定离开，却记得约定。'.repeat(160),
+  }));
+  expect(sections.reduce((n, s) => n + s.body.length, 0)).toBeGreaterThanOrEqual(1000000);
+  const book = indexBook(db, projectId, '长篇压力验证', '授权附件', false, sections);
+  const task: Extract<StudyAction, { type: 'analyse' }> = {
+    type: 'analyse',
+    origin: { id: book.id, revision: book.revision },
+    ordinal: 1,
+    part: 1,
+    mode: '深度',
+    commercial: false,
+    provider: null,
+    selection: [],
+    focus: '',
+  };
+  for (let i = 0; i < sections.length; i++) {
+    const action = { ...task, ordinal: i + 1 };
+    const result = (await run(action)).items[0]!.payload;
+    if (result.kind !== 'report') throw new Error('缺少报告');
+    for (const f of result.findings)
+      expect(sections[i]!.body.slice(f.offset, f.offset + f.quote.length)).toBe(f.quote);
+  }
+  expect((await run(task)).notice).toContain('复用');
+  expect((await run({ ...task, mode: '综合' })).nextPart).toBe(2);
+  expect((await run({ type: 'list' })).items).toHaveLength(252);
+  db.close();
+});
+it('仅从同站公开书籍页读取可核对标题，固定请求上限并禁用重定向', async () => {
+  const { createBoundedProviderFetch } =
+    await import('../../packages/core-service/src/provider-adapter-runtime.js');
+  const { fetchBoard } = await import('../../packages/core-service/src/study/feeds.js');
+  const html =
+    Array.from(
+      { length: 10 },
+      (_, i) =>
+        '<div class="rank-book-item"><div class="title"><a href="/page/' +
+        i +
+        '">\ue011</a></div></div>',
+    ).join('') + '<a href="https://other.example/page/22">外站</a>';
+  const get = vi.fn(
+    async (url: RequestInfo | URL) =>
+      new Response(
+        String(url).endsWith('/rank') ? html : '<title>原创测试书完整版在线免费阅读_样本</title>',
+      ),
+  );
+  vi.mocked(createBoundedProviderFetch).mockReturnValueOnce(get);
+  const data = await fetchBoard('番茄阅读');
+  expect(get).toHaveBeenCalledTimes(6);
+  expect(data.entries).toHaveLength(5);
+  expect(get).toHaveBeenCalledWith(
+    'https://fanqienovel.com/page/0',
+    expect.objectContaining({ redirect: 'error', credentials: 'omit' }),
+  );
+  expect(data.entries[0]?.title).toBe('原创测试书');
+});

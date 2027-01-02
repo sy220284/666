@@ -90,6 +90,18 @@ export const StudyFindingSchema = z.strictObject({
   mechanism: label,
   risk: field,
   variation: field,
+  event: trace
+    .pick({
+      thread: true,
+      phase: true,
+      actor: true,
+      cause: true,
+      change: true,
+      storyOrder: true,
+      emotion: true,
+    })
+    .nullable()
+    .optional(),
 });
 export const StudyAnalysisSchema = z.strictObject({
   findings: z.array(StudyFindingSchema).min(1).max(25),
@@ -130,6 +142,7 @@ export const StudyPayloadSchema = z.discriminatedUnion('kind', [
     own: z.boolean(),
   }),
   trace,
+  z.strictObject({ kind: z.literal('benchmark'), snapshot: ref, rank: pos, bookId: z.uuid() }),
   StudyReportSchema,
   StudySnapshotSchema,
   StudyMethodSchema,
@@ -153,6 +166,7 @@ const provider = z.strictObject({
 });
 export const StudyActionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('trace'), item: ref.nullable(), trace }),
+  z.strictObject({ type: z.literal('benchmark'), snapshot: ref, rank: pos, book: ref }),
   z.strictObject({ type: z.literal('list') }),
   z.strictObject({ type: z.literal('read'), book: ref, ordinal: pos }),
   z.strictObject({ type: z.literal('import'), attachmentId: z.uuid(), update: ref.nullable() }),

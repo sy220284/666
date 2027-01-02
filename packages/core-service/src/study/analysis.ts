@@ -30,6 +30,10 @@ const signals = [
 ] as const;
 const serialSignals = [
   ['期待与兑现', '终于|果然|原来|成功|赢了', '对照先前承诺、付出的代价和真实结果。'],
+  ['期待建立', '发誓|迟早|一定要|总有一天', '标出读者期待的具体结果和阻碍。'],
+  ['压力升级', '逼近|绝境|包围|倒计时|来不及', '观察压力是否使原来的选择失效。'],
+  ['认知反转', '真相|竟是|恍然|原来如此', '对照旧认知、信息差与揭示后的行动。'],
+  ['兑现余波', '从此|此后|代价|后果|再也', '观察阶段兑现是否改变人物关系或下一步目标。'],
   ['能力与限制', '能力|升级|只能|代价|获得|解锁', '核对能力的限制能否形成下一轮阻力。'],
 ] as const;
 export function metrics(text: string) {
@@ -50,15 +54,19 @@ export function observe(
   ordinal: number,
   mode: StudyReport['mode'],
   start: number,
+  lastPart = true,
 ) {
   const found: StudyReport['findings'] = [];
   function mark(angle: string, index: number, mechanism: string) {
     if (index < 0 || text.length < 2) return;
-    const at = Math.min(Math.max(index - 12, 0), Math.max(0, text.length - 40));
+    const pos = Math.min(Math.max(index - 12, 0), Math.max(0, text.length - 40));
+    const at = pos > 0 && /[\uDC00-\uDFFF]/u.test(text[pos]!) ? pos - 1 : pos;
+    const excerpt = text.slice(at, at + (/[\uDC00-\uDFFF]/u.test(text[at + 40] ?? '') ? 41 : 40));
+
     found.push({
       angle,
       offset: start + at,
-      quote: text.slice(at, at + 40),
+      quote: excerpt,
       observation: '本地文本标记，需结合上下文核对。',
       mechanism,
       risk: '关键词不证明叙事效果。',
@@ -103,7 +111,7 @@ export function observe(
       if (mode === '快速' && found.length >= 2) break;
     }
     mark(
-      commercial ? '段末追读' : '段落收束',
+      commercial && lastPart ? '章末追读' : '段落收束',
       text.length - 1,
       '核对本段产生的变化，区分完成收束和未决后果。',
     );

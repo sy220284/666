@@ -15,7 +15,7 @@ const clean = (html: string) =>
     .replaceAll('&amp;', '&')
     .replaceAll('&nbsp;', ' ')
     .trim();
-function fanqie(source: string, html: string) {
+function fanqie(source: string, html: string, details = new Map<string, string>()) {
   const rows: StudyEntry[] = [];
   for (const [i, block] of html
     .split(/<div\s+class=["']rank-book-item["']\s*>/iu)
@@ -26,20 +26,21 @@ function fanqie(source: string, html: string) {
     );
     if (!link?.[1]) continue;
     const url = new URL(link[1], source);
-    if (url.origin !== new URL(source).origin || !/^\/page\/\d+/u.test(url.pathname)) continue;
-    const title = clean(link[2] ?? '');
+    if (url.origin !== new URL(source).origin || !/^\/page\/\d+$/u.test(url.pathname)) continue;
+    const rawTitle = clean(link[2] ?? '');
+    const title = details.get(url.pathname) ?? rawTitle;
     const author = clean(
       block.match(/class=["']author["'][^>]*>[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/iu)?.[1] ?? '',
     );
     const intro = clean(block.match(/class=["']desc abstract[^>]*>([\s\S]*?)<\/div>/iu)?.[1] ?? '');
-    if (/[\ue000-\uf8ff]/u.test(title + author)) continue;
+    if (!title || /[\ue000-\uf8ff]/u.test(title)) continue;
     const heat = clean(
       block.match(/class=["']book-item-footer["'][^>]*>([\s\S]*?)<\/div>/iu)?.[1] ?? '',
     ).match(/在读\s*([\d]+(?:\.\d+)?)\s*(万?)/u);
     rows.push({
       rank: Number(block.match(/book-item-index[^>]*>\s*<h1>(\d+)/iu)?.[1] ?? i + 1),
       title,
-      author: author || '未标注',
+      author: /[\ue000-\uf8ff]/u.test(author) ? '未标注' : author || '未标注',
       genre: '',
       tags: '',
       level: '',
@@ -53,7 +54,12 @@ function fanqie(source: string, html: string) {
   }
   return rows;
 }
-export function parseFeed(feed: StudyFeed, html: string, date: string) {
+export function parseFeed(
+  feed: StudyFeed,
+  html: string,
+  date: string,
+  details = new Map<string, string>(),
+) {
   const source = feeds[feed],
     jj = feed === '晋江新晋作者';
   if (feed === '七猫大热') {
@@ -106,7 +112,7 @@ export function parseFeed(feed: StudyFeed, html: string, date: string) {
       list: feed.slice(2) + '榜',
       source,
       date,
-      entries: fanqie(source, html),
+      entries: fanqie(source, html, details),
     });
   const entries: StudyEntry[] = [];
   const seen = new Set<string>();
@@ -154,15 +160,45 @@ export function parseFeed(feed: StudyFeed, html: string, date: string) {
   });
 }
 export async function fetchBoard(feed: StudyFeed) {
-  const response = await createBoundedProviderFetch(fetch, 4 * 1024 * 1024)(feeds[feed], {
-    redirect: 'error',
-    credentials: 'omit',
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok) throw new Error('Ranking page unavailable');
+  const bounded = createBoundedProviderFetch(fetch, 4 * 1024 * 1024);
+  const signal = AbortSignal.timeout(15000);
+  const get = async (url: string) => {
+    const response = await bounded(url, { redirect: 'error', credentials: 'omit', signal });
+    if (!response.ok) throw new Error('Ranking page unavailable');
+    return response.text();
+  };
+  const html = await get(feeds[feed]);
+  const details = new Map<string, string>();
+  if (feed.startsWith('番茄') && /[\ue000-\uf8ff]/u.test(html)) {
+    // A public book page can have a readable title even when the list uses icon fonts.
+    const paths = Array.from(
+      new Set(
+        Array.from(
+          html.matchAll(/href=["'](?:https:\/\/fanqienovel\.com)?(\/page\/\d+)["']/gu),
+          (m) => m[1]!,
+        ),
+      ),
+    ).slice(0, 5);
+    const results = await Promise.allSettled(
+      paths.map(async (path) => {
+        const page = await get('https://fanqienovel.com' + path);
+        const title = clean(page.match(/<title[^>]*>([^<]+)<\/title>/iu)?.[1] ?? '').split(
+          '完整版在线免费阅读_',
+        );
+        if (title.length === 2 && title[0] && title[0].length <= 240) details.set(path, title[0]);
+      }),
+    );
+    if (
+      results.length &&
+      results.every((r) => r.status === 'rejected') &&
+      !fanqie(feeds[feed], html).length
+    )
+      throw new Error('Public titles unavailable');
+  }
   return parseFeed(
     feed,
-    await response.text(),
+    html,
     new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
+    details,
   );
 }

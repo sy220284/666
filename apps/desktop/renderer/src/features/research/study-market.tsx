@@ -26,7 +26,9 @@ export function StudyMarket({
   analyse,
   notice,
   edit,
+  openBook,
 }: {
+  openBook: (id: string) => void;
   items: StudyItem[];
   run: (a: StudyAction) => Promise<boolean>;
   analyse: (i: StudyItem, ranks: number[]) => void;
@@ -97,7 +99,7 @@ export function StudyMarket({
           </button>
         </div>
         <p>
-          仅在创作研究打开且处于网文模式时更新。读取公开页面，无需登录，不会发送作品。若页面不可用，可手动导入。
+          仅在创作研究打开且处于网文模式时更新。只读取公开页面，不发送作品。番茄榜单出现不可读字符时最多另查五个站内书籍页的公开标题。仅收录可核对条目，晋江与七猫按页面出现顺序记名次。若页面不可用，可手动导入。
         </p>
         {items.map(
           (i) =>
@@ -117,6 +119,7 @@ export function StudyMarket({
                   {name}
                   <input
                     type={i === 4 ? 'date' : 'text'}
+                    aria-label={name}
                     value={scope[k]}
                     onChange={(e) => setScope({ ...scope, [k]: e.target.value })}
                   />
@@ -195,6 +198,9 @@ export function StudyMarket({
           </label>
           <Rankings
             key={current.item.id}
+            items={items}
+            run={run}
+            openBook={openBook}
             item={current.item}
             board={current.data}
             all={snapshots.map((s) => s.data)}
@@ -210,12 +216,18 @@ export function StudyMarket({
 }
 
 function Rankings({
+  items,
+  run,
+  openBook,
   item,
   board,
   all,
   analyse,
   edit,
 }: {
+  items: StudyItem[];
+  run: (a: StudyAction) => Promise<boolean>;
+  openBook: (id: string) => void;
   item: StudyItem;
   board: StudySnapshot;
   all: StudySnapshot[];
@@ -224,6 +236,7 @@ function Rankings({
 }) {
   const [filter, set] = useState({ query: '', genre: '', level: '', low: '', high: '', after: '' });
   const [group, groupBy] = useState('全部');
+  const [target, link] = useState('');
   const [picked, pick] = useState<number[]>([]);
   const { unique, dates, appearances } = history(board, all);
   const match = (e: StudyEntry, date: string) =>
@@ -276,6 +289,7 @@ function Rankings({
               <label key={key}>
                 {name}
                 <input
+                  aria-label={name}
                   value={filter[key]}
                   type={i === 5 ? 'date' : i >= 3 ? 'number' : 'text'}
                   onChange={(e) => {
@@ -347,6 +361,48 @@ function Rankings({
           用样本构思选题
         </button>
       </div>
+      <section className="feature-card">
+        <h3>从样本到参考书</h3>
+        <p>勾选一本样本并匹配已导入的授权文本。此处只建立关联，不下载作品或修改正文。</p>
+        <select aria-label="关联参考书" value={target} onChange={(e) => link(e.target.value)}>
+          <option value="">选择参考书</option>
+          {items.map(
+            (i) =>
+              i.payload.kind === 'book' &&
+              !i.payload.own && (
+                <option key={i.id} value={i.id}>
+                  {i.title}
+                </option>
+              ),
+          )}
+        </select>
+        <button
+          disabled={!target || selected.length !== 1}
+          onClick={() => {
+            const book = items.find((i) => i.id === target);
+            if (book && selected.length === 1)
+              void run({
+                type: 'benchmark',
+                book: refOf(book),
+                rank: selected[0]!,
+                snapshot: refOf(item),
+              });
+          }}
+        >
+          确认关联
+        </button>
+        {items.map((i) => {
+          const t = i.payload;
+          if (t.kind !== 'benchmark' || t.snapshot.id !== item.id) return null;
+          return (
+            <p key={i.id}>
+              第{t.rank}名 · {i.title} → {items.find((b) => b.id === t.bookId)?.title}{' '}
+              <button onClick={() => openBook(t.bookId)}>进入拆书</button>
+              <button onClick={() => void run({ type: 'remove', item: refOf(i) })}>解除关联</button>
+            </p>
+          );
+        })}
+      </section>
       <table>
         <thead>
           <tr>

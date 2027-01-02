@@ -727,6 +727,15 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
         )}
         {tab === '扫榜中心' && state.commercial && (
           <StudyMarket
+            openBook={(id) => {
+              select(id);
+              first(1);
+              last(1);
+              change('深度');
+              commercial(true);
+              show('');
+              open('参考书库');
+            }}
             items={state.items}
             run={run}
             analyse={(i, r) => void analyse(i, r)}

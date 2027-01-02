@@ -68,6 +68,9 @@ export function removeStudy(
   db.prepare(
     "DELETE FROM creative_studies WHERE project_id=? AND kind='trace' AND (json_extract(payload,'$.origin.id')=? OR json_extract(payload,'$.origin.id') IN (SELECT id FROM creative_studies WHERE project_id=? AND kind='report' AND json_extract(payload,'$.origin.id')=?))",
   ).run(id, root.id, id, root.id);
+  db.prepare(
+    "DELETE FROM creative_studies WHERE project_id=? AND kind='benchmark' AND (json_extract(payload,'$.bookId')=? OR json_extract(payload,'$.snapshot.id')=?)",
+  ).run(id, root.id, root.id);
   // Invalidate all derived reports, including hidden commercial ones. Keep author cards as inactive drafts.
   db.prepare(
     "UPDATE creative_studies SET payload=json_set(payload,'$.approved',json('false'),'$.origin',NULL),revision=?,updated_at=? WHERE project_id=? AND kind='method' AND (json_extract(payload,'$.origin.id')=? OR json_extract(payload,'$.origin.id') IN (SELECT id FROM creative_studies WHERE project_id=? AND kind='report' AND json_extract(payload,'$.origin.id')=?))",

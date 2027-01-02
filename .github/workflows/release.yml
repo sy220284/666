@@ -1,5 +1,5 @@
 name: Release
-run-name: Release ${{ inputs.version || '1.0.1' }} (${{ github.event_name }}, attempt ${{ github.run_attempt }})
+run-name: Release ${{ inputs.version }} (${{ github.event_name }}, attempt ${{ github.run_attempt }})
 
 on:
   workflow_dispatch:
@@ -17,8 +17,10 @@ on:
           - draft
           - prerelease
           - stable
-  issue_comment:
-    types: [created]
+      expected_sha:
+        description: Verified main revision for automatic publication
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -32,19 +34,19 @@ env:
   SOURCE_AUTHORITY_CONTEXT: main-verification
 
 concurrency:
-  group: release-${{ inputs.version || '1.0.1' }}
-  cancel-in-progress: true
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
 
 jobs:
   release-status-start:
     name: Mark release pending
-    if: ${{ github.event_name != 'issue_comment' || (github.event.issue.number == 416 && github.event.issue.pull_request && github.event.comment.body == '/release-v1.0.1' && github.event.comment.author_association == 'OWNER') }}
+    if: ${{ github.ref == 'refs/heads/main' && (!inputs.expected_sha || inputs.expected_sha == github.sha) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       statuses: write
     env:
-      STATUS_CONTEXT: release-${{ inputs.version || '1.0.1' }}
+      STATUS_CONTEXT: release-${{ inputs.version }}
       STATUS_SHA: ${{ github.sha }}
       STATUS_TARGET_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -302,7 +304,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      RELEASE_VERSION: ${{ inputs.version || '1.0.1' }}
+      RELEASE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -344,7 +346,7 @@ jobs:
             platform: macos
     runs-on: ${{ matrix.os }}
     env:
-      RELEASE_VERSION: ${{ inputs.version || '1.0.1' }}
+      RELEASE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -432,7 +434,7 @@ jobs:
     permissions:
       statuses: write
     env:
-      STATUS_CONTEXT: release-${{ inputs.version || '1.0.1' }}
+      STATUS_CONTEXT: release-${{ inputs.version }}
       STATUS_SHA: ${{ github.sha }}
       STATUS_TARGET_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -463,7 +465,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_KIND: ${{ inputs.release_kind || 'stable' }}
-      RELEASE_VERSION: ${{ inputs.version || '1.0.1' }}
+      RELEASE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -521,7 +523,7 @@ jobs:
 
   release-status-final:
     name: Publish final release status
-    if: ${{ always() && (github.event_name != 'issue_comment' || (github.event.issue.number == 416 && github.event.issue.pull_request && github.event.comment.body == '/release-v1.0.1' && github.event.comment.author_association == 'OWNER')) }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && (!inputs.expected_sha || inputs.expected_sha == github.sha) }}
     needs:
       - quality
       - release-e2e-authority
@@ -538,7 +540,7 @@ jobs:
       GATE_RESULT: ${{ needs.release-gate.result }}
       PUBLISH_RESULT: ${{ needs.publish.result }}
       QUALITY_RESULT: ${{ needs.quality.result }}
-      STATUS_CONTEXT: release-${{ inputs.version || '1.0.1' }}
+      STATUS_CONTEXT: release-${{ inputs.version }}
       STATUS_SHA: ${{ github.sha }}
       STATUS_TARGET_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:

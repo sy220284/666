@@ -1,3 +1,4 @@
+import { registerStudyWindow } from '../../runtime/study-refresh.js';
 import { startSingleFlightPolling } from '../../runtime/single-flight-polling.js';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type {
@@ -80,6 +81,7 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
   useEffect(() => {
     const el = dialog.current;
     el?.showModal();
+    const unregister = registerStudyWindow(bridge, projectId);
     mounted.current = true;
     let active = true;
     void bridge.research
@@ -106,6 +108,7 @@ export function CreativeStudy({ bridge, projectId, attachments, close }: Props) 
       active = false;
       mounted.current = false;
       paused.current = true;
+      unregister();
       el?.close();
     };
   }, [bridge, projectId]);

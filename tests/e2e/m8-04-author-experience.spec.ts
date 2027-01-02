@@ -194,7 +194,9 @@ test('普通模式从已保存稿拆书，核对证据并重开报告', async ()
     const passage = '窗前的灯亮了，她却决定留在河岸。';
     await page.keyboard.insertText(passage);
     await expect(editor).toContainText(passage);
-    await expect(page.locator('[data-draft-state]')).toContainText('已保存', { timeout: 15000 });
+    await expect(page.locator('[data-draft-state]')).toContainText('自动保存完成', {
+      timeout: 15000,
+    });
     await openAuthorCommand(page, 'route.research', '研究资料');
     const open = page.getByRole('button', { name: '创作研究', exact: true });
     await open.click();

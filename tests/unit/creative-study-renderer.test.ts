@@ -1,3 +1,4 @@
+import { refreshOutsideStudy } from '../../apps/desktop/renderer/src/runtime/study-refresh.js';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -43,6 +44,7 @@ afterEach(async () => {
     tree?.unmount();
   });
   tree = undefined;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 async function render(commercial: boolean, connected = false, fault = '') {
@@ -101,6 +103,18 @@ async function render(commercial: boolean, connected = false, fault = '') {
           selection: a.selection,
           findings: [
             {
+              event:
+                fault === 'event'
+                  ? {
+                      thread: '归程',
+                      actor: '少年',
+                      cause: '出发',
+                      change: '归来',
+                      phase: '埋设',
+                      storyOrder: 2,
+                      emotion: -2,
+                    }
+                  : null,
               angle: '转折',
               offset: 0,
               quote: '他停住了',
@@ -186,7 +200,17 @@ async function render(commercial: boolean, connected = false, fault = '') {
   const change = (type: string, label: string, value: string) =>
     fire(find(type, label), 'onChange', { target: { value } });
   const controls = (type: string) => tree!.root.findAll((n) => n.type === type);
-  return { requests, change, controls, click, check, find, fire, content: () => text(tree!.root) };
+  return {
+    bridge,
+    requests,
+    change,
+    controls,
+    click,
+    check,
+    find,
+    fire,
+    content: () => text(tree!.root),
+  };
 }
 it('keeps ordinary research free of market controls and gates use on review', async () => {
   const page = await render(false);
@@ -238,6 +262,10 @@ it('scopes commercial reports, validates pasted data and sends only selected ran
   await page.check(1);
   await page.click('分析已选作品');
   expect(page.requests.at(-1)).toMatchObject({ type: 'analyse', mode: '扫榜', selection: [2] });
+  const before = page.requests.length;
+  await page.click('核对「他停住了」');
+  expect(page.content()).toContain('【他停住了】');
+  expect(page.requests.slice(before).some((a) => a.type === 'read')).toBe(false);
 });
 
 it('记录原文证据、切换双时间线和复盘选择', async () => {
@@ -464,4 +492,52 @@ it('方法草稿切换页面保留，退出与替换须经作者确认', async (
   await p.click('新建方法');
   await p.click('确认继续');
   expect(p.controls('textarea')[1]?.props.value).toBe('');
+});
+it('研究窗口接管定期更新，关闭后交回作品，未授权不发起轮询请求', async () => {
+  vi.useFakeTimers();
+  const p = await render(true);
+  const count = () => p.requests.filter((a) => a.type === 'refresh').length;
+  await refreshOutsideStudy(p.bridge, projectId);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60000);
+  });
+  expect(count()).toBe(0);
+  await p.click('扫榜中心');
+  await p.click('允许定期更新');
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(60000);
+  });
+  await refreshOutsideStudy(p.bridge, projectId);
+  expect(count()).toBe(1);
+  await act(async () => {
+    tree!.unmount();
+  });
+  tree = undefined;
+  await vi.advanceTimersByTimeAsync(120000);
+  expect(count()).toBe(1);
+  await refreshOutsideStudy(p.bridge, projectId);
+  expect(count()).toBe(2);
+});
+it('模型推测的伏笔由作者核对后可改判为回收', async () => {
+  const p = await render(false, true, 'event');
+  await p.change('select', '分析方式', 'local');
+  await p.click('开始或续跑');
+  await p.click('确认继续');
+  expect(p.content()).toContain('模型推测 · 待核对');
+  expect(p.content()).toContain('当前范围未见回收或兑现');
+  await p.click('记录线索与复盘');
+  expect(p.find('input', '线索名称').props.value).toBe('归程');
+  await p.change('select', '阶段', '回收');
+  await p.change('select', '作者决定', '采纳');
+  await p.change('input', '复盘意见与修改效果', '已结合前文核对');
+  await p.click('保存线索与复盘');
+  expect(p.content()).not.toContain('模型推测 · 待核对');
+  expect(p.content()).not.toContain('当前范围未见回收或兑现');
+  expect(p.content()).toContain('已结合前文核对');
+  await p.click('保存线索与复盘');
+  expect(p.requests.at(-1)).toMatchObject({
+    type: 'trace',
+    item: { id: expect.any(String) },
+    trace: { phase: '回收', decision: '采纳' },
+  });
 });

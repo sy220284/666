@@ -1,3 +1,4 @@
+import { refreshOutsideStudy } from '../runtime/study-refresh.js';
 import { startSingleFlightPolling } from '../runtime/single-flight-polling.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -43,10 +44,7 @@ export function AppShell({ applicationController, bridge }: AppShellProps) {
     if (!projectId || activeProject?.databaseMode === 'read-only') return;
     return startSingleFlightPolling({
       intervalMs: 300000,
-      poll: async () => {
-        if (document.querySelector('dialog.creative-study[open]')) return;
-        await bridge.research.study({ projectId, action: { type: 'refresh' } });
-      },
+      poll: () => refreshOutsideStudy(bridge, projectId),
       onResult: () => true,
     });
   }, [bridge, activeProject?.databaseMode, activeProject?.projectId]);

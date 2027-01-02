@@ -149,6 +149,17 @@ export function traceRows(items: StudyItem[], book: string, filter: string, stor
       a.f.offset - b.f.offset,
   );
 }
+export function relationships(rows: Point[]) {
+  const groups = new Map<string, Point[]>();
+  for (const row of rows) {
+    if (row.t.decision === '忽略' || !row.t.actor) continue;
+    const key = JSON.stringify([row.r.origin.id, row.i.commercial, row.t.actor]);
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  return [...groups].map(([key, group]) => ({ key, group, first: group[0]! }));
+}
 export function threads(rows: Point[]) {
   const groups = new Map<string, Point[]>();
   for (const row of rows) {

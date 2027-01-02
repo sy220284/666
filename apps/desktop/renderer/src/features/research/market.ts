@@ -194,6 +194,12 @@ export function cohort(e: StudyEntry, date: string, group: string) {
       return true;
   }
 }
+const promises = [
+  ['身份', /成为|身为|本是|原是|穿成|重生/u],
+  ['冲突', /却|危机|追杀|被迫|背叛|必须/u],
+  ['机制', /系统|绑定|能力|获得|规则|只要/u],
+  ['期待', /能否|终将|究竟|如何|逆袭|[?？]/u],
+] as const;
 export function signals(entries: StudyEntry[]) {
   const terms = entries.flatMap((e) => [
     ...new Set(
@@ -207,12 +213,6 @@ export function signals(entries: StudyEntry[]) {
     return tags.flatMap((t, i) => tags.slice(i + 1).map((u) => t + ' × ' + u));
   });
   const profiles = entries.filter((e) => e.intro.trim());
-  const patterns = [
-    ['身份', '成为|身为|本是|原是|穿成|重生'],
-    ['冲突', '却|危机|追杀|被迫|背叛|必须'],
-    ['机制', '系统|绑定|能力|获得|规则|只要'],
-    ['期待', '能否|终将|究竟|如何|逆袭|[?？]'],
-  ] as const;
   const common = new Map<string, number>();
   for (const e of entries) if (e.genre) common.set(e.genre, (common.get(e.genre) ?? 0) + 1);
   const n = [...common.values()].reduce((a, b) => a + b, 0);
@@ -223,8 +223,8 @@ export function signals(entries: StudyEntry[]) {
     '简介线索（有简介 ' +
       profiles.length +
       ' 本）' +
-      patterns
-        .map(([k, p]) => k + ' ' + profiles.filter((e) => new RegExp(p, 'u').test(e.intro)).length)
+      promises
+        .map(([k, p]) => k + ' ' + profiles.filter((e) => p.test(e.intro)).length)
         .join(' · '),
     n < 5
       ? '分类样本不足，暂不判断集中程度'
@@ -235,6 +235,72 @@ export function signals(entries: StudyEntry[]) {
         ' 本）',
     '仅统计明示词与分类。可保持核心期待，尝试改变人物身份、选择代价或冲突场景，另行验证。',
   ];
+}
+
+export function newcomerReview(rows: StudyEntry[], date: string, previous?: StudyEntry[]) {
+  const known = rows.filter((e) => e.level && e.level !== '未标注' && e.level !== '未知');
+  const entrants = known.filter((e) => cohort(e, date, '新人作者'));
+  const prior = new Map(
+    previous?.filter((e) => cohort(e, date, '新人作者')).map((e) => [identity(e), e.rank]),
+  );
+  const movement = entrants.flatMap((e) => {
+    const rank = prior.get(identity(e));
+    return rank === undefined ? [] : [rank - e.rank];
+  });
+  const authors = new Set(
+    entrants.filter((e) => e.author !== '未标注').map((e) => normalize(e.author)),
+  );
+  const ranks = entrants.map((e) => e.rank);
+  return [
+    '作者等级有记录 ' +
+      known.length +
+      ' / ' +
+      rows.length +
+      ' 本，明示新人 ' +
+      entrants.length +
+      ' 本，已署名新人 ' +
+      authors.size +
+      ' 位（按署名去重）',
+    '新人名次中位数 ' +
+      (median(ranks) ?? '无数据') +
+      ' · 新人题材 ' +
+      counts(entrants.map((e) => e.genre)),
+    ...(previous
+      ? [
+          '两期均明示新人且同范围可比 ' +
+            movement.length +
+            ' 本 · 上升 ' +
+            movement.filter((n) => n > 0).length +
+            ' 本 · 持平 ' +
+            movement.filter((n) => n === 0).length +
+            ' 本 · 下降 ' +
+            movement.filter((n) => n < 0).length +
+            ' 本',
+        ]
+      : []),
+    entrants.length < 5
+      ? '新人样本不足，请补充等级记录或扩大范围。'
+      : '仅观察已上榜作品，无法据此估算新人的上榜概率。',
+  ];
+}
+
+export function sellingPoints(entry: StudyEntry) {
+  const sentences = entry.intro.split(/[。！？!?\n]/u);
+  return promises.flatMap(([label, pattern]) => {
+    const title = entry.title.match(pattern)?.[0];
+    const sentence = sentences.find((s) => pattern.test(s));
+    if (!title && !sentence) return [];
+    const start = sentence ? Math.max(0, sentence.search(pattern) - 16) : 0;
+    const snippet = sentence?.slice(start).replace(/^[\uDC00-\uDFFF]/u, '') ?? '';
+    return [
+      label +
+        ' · ' +
+        (title ? '书名「' + title + '」' : '书名未见明示词') +
+        (sentence
+          ? ' · 简介「' + Array.from(snippet).slice(0, 48).join('') + '」'
+          : ' · 简介未见对应词'),
+    ];
+  });
 }
 export function genreDelta(now: StudyEntry[], prev: StudyEntry[]) {
   const tally = (rows: StudyEntry[]) => {

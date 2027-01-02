@@ -521,7 +521,7 @@ it('方法按用途排除重名冲突，修改保留旧版', async () => {
   db.close();
 });
 it('按快照时间比较新人、新书、长篇和组合标签，不推断缺失数据', async () => {
-  const { cohort, signals, genreDelta } =
+  const { cohort, signals, genreDelta, newcomerReview, sellingPoints } =
     await import('../../apps/desktop/renderer/src/features/research/market.js');
   const row = {
     ...board.entries[0]!,
@@ -536,6 +536,15 @@ it('按快照时间比较新人、新书、长篇和组合标签，不推断缺�
   expect(cohort({ ...row, published: null }, scope.date, '近九十天')).toBe(false);
   expect(cohort({ ...row, words: 500000 }, '2027-12-01', '成熟长篇')).toBe(true);
   expect(signals(Array(6).fill(row)).join('')).toContain('100%');
+  const review = newcomerReview([row, { ...row, title: '山海' }], scope.date, [
+    { ...row, rank: row.rank + 1 },
+  ]).join(' ');
+  expect(review).toContain('已署名新人 1 位');
+  expect(review).toContain('上升 1 本');
+  expect(newcomerReview([], scope.date).join(' ')).toContain('新人样本不足');
+  expect(sellingPoints(row).join(' ')).toContain('书名「重生」');
+  expect(sellingPoints(row).join(' ')).toContain('必须离开');
+  expect(sellingPoints({ ...row, title: '甲', intro: '' })).toEqual([]);
   expect(genreDelta([row], [])).toContain('0 → 1');
   expect(genreDelta([row], [])).toContain('无样本 → 100.0%');
   expect(cohort({ ...row, level: '非新人' }, '2026-01-01', '新人作者')).toBe(false);
@@ -569,7 +578,7 @@ it('绑定作者选定的上榜书和授权附件，拒绝串用与重复关联�
   db.close();
 });
 it('按证据生成待核对的双时间线，作者修订优先，跨批次不误报章末', async () => {
-  const { traceRows, threads, comparisons } =
+  const { traceRows, threads, comparisons, relationships } =
     await import('../../apps/desktop/renderer/src/features/research/study-guides.js');
   const { db, run } = fixture();
   const book = (await run({ type: 'import', attachmentId: randomUUID(), update: null })).items[0]!;
@@ -604,6 +613,8 @@ it('按证据生成待核对的双时间线，作者修订优先，跨批次不�
   expect(rows.map((x) => x.r.ordinal)).toEqual([2, 1]);
   expect(threads(rows)[0]?.pending).toBe(false);
   expect(threads(rows.slice(1))[0]?.pending).toBe(true);
+  expect(relationships(rows)[0]?.group.map((x) => x.r.ordinal)).toEqual([2, 1]);
+  expect(relationships(rows.map((x) => ({ ...x, t: { ...x.t, decision: '忽略' } })))).toEqual([]);
   const seed = rows[1]!;
   const payoff = rows[0]!;
   const goal = { ...seed, t: { ...seed.t, phase: '目标' as const } };

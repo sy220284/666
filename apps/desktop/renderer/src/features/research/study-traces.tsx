@@ -1,4 +1,4 @@
-import { traceRows, threads } from './study-guides.js';
+import { relationships, traceRows, threads } from './study-guides.js';
 import { useState } from 'react';
 import type { StudyAction, StudyItem, StudyReport, StudyResponse } from '@worldforge/contracts';
 import { refOf } from './study-methods.js';
@@ -163,6 +163,26 @@ export function TraceBoard({
         已忽略的记录仅供回查。按筛选范围内的叙述顺序，每次回收对应最近一次埋设，兑现对应最近一个目标。
         同一伏笔的后续提示请标作强化。
       </p>
+      <details>
+        <summary>人物与关系演变</summary>
+        <p>按相同的人物与关系名称串联不同线索。事件顺序随上方时间线切换。</p>
+        {relationships(rows).map(({ key, group, first }) => (
+          <details key={key}>
+            <summary>
+              {first.title} · {first.t.actor} · {group.length} 处
+            </summary>
+            {group.map(({ t, f, r, key: id }) => (
+              <p key={id}>
+                第{r.ordinal}章 · {t.thread} · {t.decision} · {t.cause || '前因待补'} →{' '}
+                {t.change || '变化待补'}
+                <button onClick={() => void locate(r, f.offset, f.quote)}>
+                  核对关系 · {f.quote}
+                </button>
+              </p>
+            ))}
+          </details>
+        ))}
+      </details>
       {threads(rows).map((g) => (
         <section key={g.key}>
           <strong>

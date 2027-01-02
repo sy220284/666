@@ -9,6 +9,8 @@ import {
 } from '@worldforge/contracts';
 import {
   cohort,
+  newcomerReview,
+  sellingPoints,
   signals,
   genreDelta,
   bestRanks,
@@ -308,6 +310,12 @@ function Rankings({
         )}
       </div>
       <div className="feature-card">
+        <details>
+          <summary>新人市场 · 全部筛选结果</summary>
+          {newcomerReview(rows, board.date, previous[0]?.cohortRows).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </details>
         <h3>{sample.length ? '选中样本' : '筛选范围'} · 题材与竞争分布</h3>
         <p>{stats.join(' ')}</p>
         {signals(sample.length ? sample : rows).map((x) => (
@@ -445,6 +453,10 @@ function Rankings({
                       {e.title} · {e.author}
                     </summary>
                     {e.intro || '无简介'}
+                    <p>书名与简介的卖点线索 · 仅核对明示词</p>
+                    {sellingPoints(e).map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
                     <p>
                       {e.tags} {e.published} {e.level}
                     </p>

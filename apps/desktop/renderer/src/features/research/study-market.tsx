@@ -250,12 +250,16 @@ function Rankings({
     (!filter.after || (e.published !== null && e.published >= filter.after));
   const rows = unique.filter((e) => match(e, board.date));
   const sample = rows.filter((e) => picked.includes(e.rank));
-  const previous = dates.map(
-    (s) =>
-      new Map(
-        bestRanks(s.entries.filter((e) => match(e, s.date))).map((e) => [identity(e), e.rank]),
-      ),
-  );
+  const previous = dates.map((s) => {
+    const entries = bestRanks(s.entries);
+    const cohortRows = entries.filter((e) => match(e, s.date));
+    return {
+      date: s.date,
+      cohortRows,
+      ranks: new Map(entries.map((e) => [identity(e), e.rank])),
+      included: new Set(cohortRows.map(identity)),
+    };
+  });
   const selected = sample.map((e) => e.rank);
   const stats = summary(sample.length ? sample : rows);
   return (
@@ -309,20 +313,18 @@ function Rankings({
         {signals(sample.length ? sample : rows).map((x) => (
           <p key={x}>{x}</p>
         ))}
-        {dates[0] && (
+        {previous[0] && (
           <p>
-            同范围分类数量变化（上期 → 本期，不限勾选）{' '}
-            {genreDelta(rows, bestRanks(dates[0].entries.filter((e) => match(e, dates[0]!.date))))}
+            同范围分类数量变化（上期 → 本期，不限勾选） {genreDelta(rows, previous[0].cohortRows)}
           </p>
         )}
         {(sample.length || rows.length) < 5 && <p>样本偏少，优先核对个例。</p>}
         {dates.length ? (
           <details>
             <summary>同平台、同频道、同榜历史分布 · {dates.length} 期</summary>
-            {dates.map((s) => (
+            {previous.map((s) => (
               <p key={s.date}>
-                {s.date} ·{' '}
-                {summary([...bestRanks(s.entries.filter((e) => match(e, s.date)))]).join(' ')}
+                {s.date} · {s.cohortRows.length} 本 · {summary(s.cohortRows).join(' ')}
               </p>
             ))}
           </details>
@@ -417,7 +419,7 @@ function Rankings({
         <tbody>
           {rows.map((e) => {
             const key = identity(e),
-              last = previous[0]?.get(key);
+              last = previous[0]?.ranks.get(key);
             return (
               <tr key={key}>
                 <td>
@@ -447,9 +449,10 @@ function Rankings({
                       {e.tags} {e.published} {e.level}
                     </p>
                     <p>{e.url}</p>
-                    {dates.map((s, i) => (
+                    {previous.map((s) => (
                       <span key={s.date}>
-                        {s.date} · {previous[i]?.get(key) ?? '未出现'}
+                        {s.date} · {s.ranks.get(key) ?? '未采到'}
+                        {s.ranks.has(key) && !s.included.has(key) && '（不在筛选范围）'}
                       </span>
                     ))}
                   </details>
@@ -463,11 +466,13 @@ function Rankings({
                     ? '—'
                     : !last
                       ? '新出现'
-                      : last === e.rank
-                        ? '持平'
-                        : last > e.rank
-                          ? '上升 ' + (last - e.rank)
-                          : '下降 ' + (e.rank - last)}
+                      : !previous[0]?.included.has(key)
+                        ? '上期不在筛选范围'
+                        : last === e.rank
+                          ? '持平'
+                          : last > e.rank
+                            ? '上升 ' + (last - e.rank)
+                            : '下降 ' + (e.rank - last)}
                 </td>
               </tr>
             );

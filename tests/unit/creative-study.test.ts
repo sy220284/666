@@ -537,6 +537,8 @@ it('按快照时间比较新人、新书、长篇和组合标签，不推断缺�
   expect(cohort({ ...row, words: 500000 }, '2027-12-01', '成熟长篇')).toBe(true);
   expect(signals(Array(6).fill(row)).join('')).toContain('100%');
   expect(genreDelta([row], [])).toContain('0 → 1');
+  expect(genreDelta([row], [])).toContain('无样本 → 100.0%');
+  expect(cohort({ ...row, level: '非新人' }, '2026-01-01', '新人作者')).toBe(false);
   const html =
     '<a href="/shuku/12/">1</a><a href="/shuku/12/">春日</a><a href="https://other.example/shuku/13/">外站</a>';
   expect(parseFeed('七猫大热', html, scope.date).entries.map((x) => x.title)).toEqual(['春日']);
@@ -602,8 +604,21 @@ it('按证据生成待核对的双时间线，作者修订优先，跨批次不�
   expect(rows.map((x) => x.r.ordinal)).toEqual([2, 1]);
   expect(threads(rows)[0]?.pending).toBe(false);
   expect(threads(rows.slice(1))[0]?.pending).toBe(true);
-  const found = rows.map((x) => ({ ...x.f, n: x.r.ordinal }));
-  expect(comparisons([{ i: book, found, sequence: rows }], [found[0]!.angle])[0]?.range).toEqual([
+  const seed = rows[1]!;
+  const payoff = rows[0]!;
+  const goal = { ...seed, t: { ...seed.t, phase: '目标' as const } };
+  expect(threads([payoff, seed, goal])[0]?.goals).toEqual([1]);
+  expect(threads([seed, seed, payoff])[0]?.seeds).toEqual([1]);
+  expect(threads([seed, { ...payoff, t: { ...payoff.t, decision: '忽略' } }])[0]?.pending).toBe(
+    true,
+  );
+  expect(threads([{ ...seed, t: { ...seed.t, decision: '忽略' } }])).toEqual([]);
+  const found = rows.map((x) => ({ ...x.f, n: x.r.ordinal, part: x.r.part }));
+  const sequence = rows.map((x) => x.r).reverse();
+  const partial = comparisons([{ i: book, found, sequence: sequence.slice(1) }], [found[0]!.angle]);
+  expect(partial[0]?.range).toEqual([]);
+  expect(partial[0]?.points[0]?.gap).toBe(true);
+  expect(comparisons([{ i: book, found, sequence }], [found[0]!.angle])[0]?.range).toEqual([
     100, 100,
   ]);
   expect(

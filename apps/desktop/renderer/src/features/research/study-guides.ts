@@ -35,14 +35,28 @@ export function conflict(items: StudyItem[], title: string, m: StudyMethod, id?:
 export function comparisons(
   rows: {
     i: StudyItem;
-    found: { angle: string; n: number; quote: string; mechanism: string }[];
-    sequence: unknown[];
+    found: { angle: string; n: number; part: number; quote: string; mechanism: string }[];
+    sequence: { ordinal: number; part: number }[];
   }[],
   angles: string[],
 ) {
+  const coverage = rows.map((r) => {
+    let chapter = 0;
+    let part = 0;
+    for (const batch of r.sequence) {
+      if (batch.ordinal === chapter + 1 && batch.part === 1) {
+        chapter++;
+        part = 1;
+      } else if (batch.ordinal === chapter && batch.part === part + 1) part++;
+      else break;
+    }
+    const firstByAngle = new Map<string, (typeof r.found)[number]>();
+    for (const f of r.found) if (!firstByAngle.has(f.angle)) firstByAngle.set(f.angle, f);
+    return { r, chapter, part, firstByAngle };
+  });
   return angles.map((a) => {
-    const points = rows.map((r) => {
-      const first = r.found.find((x) => x.angle === a);
+    const points = coverage.map(({ r, chapter, part, firstByAngle }) => {
+      const first = firstByAngle.get(a);
       const book = r.i.payload;
       return {
         title: r.i.title,
@@ -50,9 +64,10 @@ export function comparisons(
         first,
         percent: first && book.kind === 'book' ? Math.round((first.n / book.count) * 100) : null,
         analysed: r.sequence.length > 0,
+        gap: first ? first.n > chapter || (first.n === chapter && first.part > part) : false,
       };
     });
-    const refs = points.filter((p) => !p.own && p.first);
+    const refs = points.filter((p) => !p.own && p.first && !p.gap);
     const own = points.filter((p) => p.own && p.analysed);
     const missing = points.filter((p) => p.analysed && !p.first).map((p) => p.title);
     const positions = refs.map((p) => p.percent!).sort((x, y) => x - y);
@@ -63,13 +78,15 @@ export function comparisons(
         ' · ' +
         (!range.length
           ? '参考证据不足'
-          : p.percent === null
-            ? '已分析部分未见同类标记，核对是否刻意留白'
-            : p.percent > range[1]!
-              ? '首次标记较晚，检查前段铺垫是否足够'
-              : p.percent < range[0]!
-                ? '首次标记较早，检查后续是否延展'
-                : '首次标记在参考区间内，核对作用是否相同'),
+          : p.gap
+            ? '前文分析有空缺，补齐后再判断早晚'
+            : p.percent === null
+              ? '已分析部分未见同类标记，核对是否刻意留白'
+              : p.percent > range[1]!
+                ? '首次标记较晚，检查前段铺垫是否足够'
+                : p.percent < range[0]!
+                  ? '首次标记较早，检查后续是否延展'
+                  : '首次标记在参考区间内，核对作用是否相同'),
     );
     return { a, points, missing, range, advice };
   });
@@ -135,6 +152,7 @@ export function traceRows(items: StudyItem[], book: string, filter: string, stor
 export function threads(rows: Point[]) {
   const groups = new Map<string, Point[]>();
   for (const row of rows) {
+    if (row.t.decision === '忽略') continue;
     const key = JSON.stringify([row.r.origin.id, row.t.thread, row.i.commercial]);
     const g = groups.get(key) ?? [];
     g.push(row);
@@ -145,16 +163,22 @@ export function threads(rows: Point[]) {
     const narration = [...group].sort(
       (a, b) => a.r.ordinal - b.r.ordinal || a.f.offset - b.f.offset,
     );
-    let pending = false;
-    for (const r of narration) {
-      if (['埋设', '目标'].includes(r.t.phase)) pending = true;
-      if (['回收', '兑现'].includes(r.t.phase)) pending = false;
+    const seeds: number[] = [];
+    const goals: number[] = [];
+    for (const { t, r } of narration) {
+      if (t.phase === '埋设') seeds.push(r.ordinal);
+      if (t.phase === '目标') goals.push(r.ordinal);
+      if (t.phase === '回收') seeds.pop();
+      if (t.phase === '兑现') goals.pop();
     }
     return {
       key,
       title: first.title,
       name: first.t.thread,
-      pending,
+      pending: seeds.length + goals.length > 0,
+      seeds,
+      goals,
+      tentative: group.some((x) => x.t.decision === '待核对'),
       path: group.map((x) => '第' + x.r.ordinal + '章 ' + x.t.phase).join(' → '),
       curve: group
         .map((x, i) => [(i * 100) / Math.max(1, group.length - 1), 12 - 2 * x.t.emotion].join(','))

@@ -183,7 +183,7 @@ export function cohort(e: StudyEntry, date: string, group: string) {
   const age = e.published ? (Date.parse(date) - Date.parse(e.published)) / 86400000 : null;
   switch (group) {
     case '新人作者':
-      return /新人|新晋|新手|签约新秀/u.test(e.level);
+      return /新人|新晋|新手|签约新秀/u.test(e.level) && !/非|不是|不属/u.test(e.level);
     case '近九十天':
       return age !== null && age >= 0 && age <= 90;
     case '十万字以内':
@@ -244,12 +244,24 @@ export function genreDelta(now: StudyEntry[], prev: StudyEntry[]) {
   };
   const a = tally(now),
     b = tally(prev);
+  const share = (n: number, rows: StudyEntry[]) =>
+    rows.length ? ((100 * n) / rows.length).toFixed(1) + '%' : '无样本';
   return [...new Set([...a.keys(), ...b.keys()])]
     .map((k) => ({ k, n: a.get(k) ?? 0, p: b.get(k) ?? 0 }))
     .sort((l, r) => Math.abs(r.n - r.p) - Math.abs(l.n - l.p))
     .slice(0, 8)
     .map(
-      ({ k, n, p }) => k + ' ' + p + ' → ' + n + ' 本' + (Math.min(n, p) < 5 ? '（小样本）' : ''),
+      ({ k, n, p }) =>
+        k +
+        ' ' +
+        p +
+        ' → ' +
+        n +
+        ' 本 · 占比 ' +
+        share(p, prev) +
+        ' → ' +
+        share(n, now) +
+        (Math.min(n, p) < 5 ? '（小样本）' : ''),
     )
     .join('　');
 }
